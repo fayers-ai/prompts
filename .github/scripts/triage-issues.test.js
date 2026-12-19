@@ -65,7 +65,8 @@ function fakeTools(t, ghCases, piOutput) {
   return log;
 }
 
-const repoEnv = () => ({ ...process.env, GITHUB_REPOSITORY: 'org/a', TRIAGE_MODEL: 'm', TRIAGE_MERGE: 'false' });
+const SCORE_RULES = JSON.stringify({ kinds: [{ name: 'Breaks feature', definition: 'd' }], modifiers: [{ name: 'Every session', definition: 'd' }], effort: [{ name: 'Several areas', definition: 'd' }] });
+const repoEnv = () => ({ ...process.env, GITHUB_REPOSITORY: 'org/a', TRIAGE_MODEL: 'm', TRIAGE_MERGE: 'false', TRIAGE_SCORE_RULES: SCORE_RULES });
 
 test('a failed pin fails the run and keeps the summary issue for the next run to pin', (t) => {
   const log = fakeTools(t, `  *--search*) echo '[{"number":9,"title":"Daily issue triage summary"}]' ;;
@@ -186,6 +187,57 @@ test('only duplicates close, as duplicates of the oldest, with the reason and la
   assert.equal(calls.match(/^issue close /gm).length, 1);
   assert.match(calls, new RegExp(`^issue close ${url(2)} --duplicate-of ${url(1)} --comment \\[LLM\\] .*same crash$`, 'm'));
   assert.match(calls, new RegExp(`^issue edit ${url(1)} --add-label bug$`, 'm'));
+});
+
+test('an in-progress issue is grouped like any other, and never closed even as a duplicate', (t) => {
+  const listed = [
+    { number: 1, title: 'a', body: '', labels: [], createdAt: '2026-01-01T00:00:00Z' },
+    { number: 2, title: 'b', body: '', labels: [], createdAt: '2026-02-01T00:00:00Z', projectItems: [{ status: { name: 'In Progress' } }] },
+    { number: 3, title: 'c', body: '', labels: [], createdAt: '2026-03-01T00:00:00Z' },
+  ];
+  const cases = `  *--search*) echo '[]' ;;
+  api*) echo org/a ;;
+  *--limit*) echo '${JSON.stringify(listed)}' ;;
+  *create*) echo ${url(9)} ;;`;
+  const grouped = fakeTools(t, cases, '## Topic\nAbout t.\n- org/a#1 a: x\n- org/a#2 b: y\n- org/a#3 c: z');
+  main({ ...repoEnv(), TRIAGE_MERGE: 'true' });
+  const calls = fs.readFileSync(grouped, 'utf8');
+  assert.match(calls, new RegExp(`^issue comment ${url(2)} `, 'm'));
+  assert.match(calls, new RegExp(`^issue edit ${url(9)} --add-sub-issue`, 'm'));
+  const dup = fakeTools(t, cases, '## Duplicates\n- org/a#2 duplicate of org/a#1: same\n## Topic\n- org/a#1 a: x\n- org/a#3 c: z');
+  main({ ...repoEnv(), TRIAGE_MERGE: 'true' });
+  assert.doesNotMatch(fs.readFileSync(dup, 'utf8'), /^issue close/m);
+});
+
+// The fake pi answers every request with the same text, so one line serves as summary line and type-and-flags answer.
+const tidyCases = (issue, listed) => `  *--search*) echo '[]' ;;
+  *mutation*) ;;
+  *issueFields*) echo '[{"name":"Priority flags","id":"F1","options":[{"name":"Breaks feature","id":"o1"}]},{"name":"Effort flags","id":"F2","options":[]},{"name":"Est lines","id":"F3"}]' ;;
+  *issueTypes*) echo '{"types":[{"name":"Bug","id":"T1"}],"issues":[${JSON.stringify(issue)}]}' ;;
+  api*) echo org/a ;;
+  *--limit*) echo '${JSON.stringify(listed)}' ;;`;
+const tidyOut = '- org/a#1: type=Bug; flags=Breaks feature; effort=none; lines=50';
+const tidyListed = [{ number: 1, title: 'a', body: '', labels: [], projectItems: [{ status: { name: 'In Progress' } }] }];
+
+test('an open issue with no type or flags gets them, an in-progress one too, and no project status is written', (t) => {
+  const log = fakeTools(t, tidyCases({ number: 1, id: 'I1', issueType: null, issueFieldValues: { nodes: [] } }, tidyListed), tidyOut);
+  main({ ...repoEnv(), TRIAGE_MERGE: 'true' });
+  const calls = fs.readFileSync(log, 'utf8');
+  assert.match(calls, /updateIssue\(input: \{id: "I1", issueTypeId: "T1"\}\)/);
+  assert.match(calls, /setIssueFieldValue\(input: \{issueId: "I1", issueFields: \[\{fieldId: "F1", multiSelectOptionIds: \["o1"\]\}, \{fieldId: "F3", numberValue: 50\}\]\}\)/);
+  assert.doesNotMatch(calls, /Done|setIssueStatus|issue close/);
+  assert.match(calls, /## Set type and flags\n- org\/a#1: type Bug, flags Breaks feature/);
+});
+
+test('an issue that already has a type and flags is written nothing, and a dry run writes nothing', (t) => {
+  const set = { number: 1, id: 'I1', issueType: { name: 'Bug' }, issueFieldValues: { nodes: [{ field: { name: 'Priority flags' }, options: [{ name: 'Harm' }] }] } };
+  const log = fakeTools(t, tidyCases(set, tidyListed), tidyOut);
+  main({ ...repoEnv(), TRIAGE_MERGE: 'true' });
+  assert.doesNotMatch(fs.readFileSync(log, 'utf8'), /mutation/);
+  const dryLog = fakeTools(t, tidyCases({ ...set, issueType: null, issueFieldValues: { nodes: [] } }, tidyListed), tidyOut);
+  t.mock.method(console, 'log', () => {});
+  main({ ...repoEnv(), TRIAGE_MERGE: 'true', TRIAGE_DRY_RUN: 'true' });
+  assert.doesNotMatch(fs.readFileSync(dryLog, 'utf8'), /mutation|issue (create|edit|pin)/);
 });
 
 test('a topic group links its open issues as sub-issues of a new parent in the repo holding most of them, and comments on each issue once', (t) => {

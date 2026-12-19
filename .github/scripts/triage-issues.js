@@ -5,9 +5,12 @@
 // An issue whose merged PRs the model says cover it gets one "maybe done" comment and stays open.
 // Env: GH_TOKEN (must reach every org repo), GITHUB_REPOSITORY, TRIAGE_ORG (default: owner of GITHUB_REPOSITORY), OPENROUTER_API_KEY, TRIAGE_MODEL, TRIAGE_FALLBACK_MODEL (OpenRouter model ids),
 // CLAUDE_CODE_OAUTH_TOKEN (optional, from `claude setup-token`: when set, the Claude Code CLI is tried first and the OpenRouter models are the fallback).
-// Issues with a linked PR or an In progress / In review project status, or with sub-issues, are never closed.
+// Issues with a linked PR or an In progress / In review project status, or with sub-issues, are never closed, but are grouped and tidied like any other issue.
+// Open issues with no type or no score flags get them from one more model request. Issues that hold flags keep them. No Status is ever written.
 // TRIAGE_MERGE=false writes to no issue but the summary. TRIAGE_DRY_RUN=true prints the summary and the planned changes to the log and GITHUB_STEP_SUMMARY and writes nothing to GitHub.
 const { execFileSync } = require('node:child_process');
+const { SYSTEM_PROMPT, DONE_PROMPT } = require('./triage/prompts.js');
+const { tidyPrompt, plannedTidy, applyTidy, tidyNote } = require('./triage/tidy.js');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -20,21 +23,6 @@ const MAX_BATCH_ISSUES = 25;
 // Free OpenRouter models allow 20 requests per minute and 50 per day. One run, fallback included, stays within both.
 const MAX_REQUESTS = 20;
 const ISSUE_LIMIT = 1000;
-
-const SYSTEM_PROMPT =
-  'You triage GitHub issues from several repos. Reply with Markdown only. ' +
-  'Start with a heading called "Duplicates". Under it, list each issue that reports the same problem as another issue as ' +
-  '"- <id> duplicate of <other id>: <one short reason>". List only true duplicates there, not issues that are merely related. ' +
-  'Then group the other issues under short topic headings, and put issues about the same topic together even when they are in different repos. ' +
-  'Under each topic heading, write one or two sentences that describe the topic before its issue lines. ' +
-  'List each issue as "- <id> <title>: <one short sentence on why it belongs to the topic>", where <id> is the issue id exactly as given, such as owner/repo#12. ' +
-  'An issue marked [in progress ...] is already being worked on: put all of those under one heading called "In progress". ' +
-  'Mention every issue exactly once.';
-
-const DONE_PROMPT =
-  'You check whether merged pull requests cover GitHub issues. Reply with Markdown only. ' +
-  'For each issue that its merged pull requests fully cover, write one line "- <id>: <one short reason>", where <id> is the issue id exactly as given. ' +
-  'Write nothing for the other issues.';
 
 // An issue id is owner/repo#number. An issue without a repo has the id #number.
 function refOf(issue) {
@@ -228,7 +216,7 @@ function parseSummary(summary) {
     const item = line.match(ITEM_LINE);
     if (heading) {
       const title = heading[1].replace(/[*_`]/g, '').trim();
-      group = /^duplicates$|in progress/i.test(title) ? null : { title, description: [], items: [] };
+      group = /^duplicates$/i.test(title) ? null : { title, description: [], items: [] };
       if (group) groups.push(group);
     } else if (dup) {
       duplicates.push({ ref: dup[1], of: dup[2], reason: dup[3].trim() });
@@ -385,6 +373,7 @@ function main(env = process.env) {
   let duplicates = [];
   let topics = [];
   let done = [];
+  let tidy = [];
   if (!issues.length) {
     console.log('No open issues to triage.');
     body = `No open issues in ${repos.length} repos of \`${org}\`. The daily triage job rewrites this issue.\n`;
@@ -402,13 +391,22 @@ function main(env = process.env) {
           console.log(`::warning::The maybe-done check failed: ${error.message}`);
         }
       }
+      if (requests + 2 <= MAX_REQUESTS && env.TRIAGE_SCORE_RULES) {
+        try {
+          const rules = JSON.parse(env.TRIAGE_SCORE_RULES);
+          tidy = plannedTidy(issues, closed, (prompt) => askModel(model, prompt, env, { system: tidyPrompt(rules) }), describe, gh, { rules });
+        } catch (error) {
+          console.log(`::warning::The type and flags check failed: ${error.message}`);
+        }
+      }
     }
     if (!dry) {
       closeDuplicates(duplicates, issues);
       applyTopics(topics, org);
       commentDone(done);
+      applyTidy(tidy, gh);
     }
-    body = `${summary}${planNote(duplicates, topics, done, dry)}\n\n---\nSummary of ${issues.length} open issues in ${repos.length} repos of \`${org}\` from \`${model}\`. The daily triage job rewrites this issue.\n`;
+    body = `${summary}${planNote(duplicates, topics, done, dry)}${tidyNote(tidy, dry)}\n\n---\nSummary of ${issues.length} open issues in ${repos.length} repos of \`${org}\` from \`${model}\`. The daily triage job rewrites this issue.\n`;
   }
   if (dry) {
     console.log(`Dry run. Nothing is written to GitHub.\n\n${body}`);
