@@ -1,10 +1,12 @@
 // Daily issue triage: reads every open issue in every non-archived repo of the org, asks a free OpenRouter model through pi in print mode
-// to group them, merges each group of related issues into one new issue (closing the originals), and edits one summary issue. Run by .github/workflows/issue-triage.yml.
-// The summary issue lives in the current repo. Related issues are grouped across repos.
+// to group them across repos, and edits one summary issue in the current repo. Run by .github/workflows/issue-triage.yml. Bot-authored issues are skipped.
+// Only true duplicates are closed, as duplicates of the oldest. Each topic group stays open as sub-issues of one parent issue,
+// an existing epic that holds most of the group or a new issue added to org project 1. Each issue gets one comment the first time it joins a group.
+// An issue whose merged PRs the model says cover it gets one "maybe done" comment and stays open.
 // Env: GH_TOKEN (must reach every org repo), GITHUB_REPOSITORY, TRIAGE_ORG (default: owner of GITHUB_REPOSITORY), OPENROUTER_API_KEY, TRIAGE_MODEL, TRIAGE_FALLBACK_MODEL (OpenRouter model ids),
 // CLAUDE_CODE_OAUTH_TOKEN (optional, from `claude setup-token`: when set, the Claude Code CLI is tried first and the OpenRouter models are the fallback).
-// Issues with a linked PR or an In progress / In review project status are shown as being worked on and never merged.
-// TRIAGE_MERGE=false skips the merging. TRIAGE_DRY_RUN=true prints the summary and the planned merges to the log and GITHUB_STEP_SUMMARY and writes nothing to GitHub.
+// Issues with a linked PR or an In progress / In review project status, or with sub-issues, are never closed.
+// TRIAGE_MERGE=false writes to no issue but the summary. TRIAGE_DRY_RUN=true prints the summary and the planned changes to the log and GITHUB_STEP_SUMMARY and writes nothing to GitHub.
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -21,10 +23,18 @@ const ISSUE_LIMIT = 1000;
 
 const SYSTEM_PROMPT =
   'You triage GitHub issues from several repos. Reply with Markdown only. ' +
-  'Group related issues under short headings, and put issues about the same topic together even when they are in different repos. ' +
-  'List each issue as "- <id> <title>: <one short sentence>", where <id> is the issue id exactly as given, such as owner/repo#12. ' +
+  'Start with a heading called "Duplicates". Under it, list each issue that reports the same problem as another issue as ' +
+  '"- <id> duplicate of <other id>: <one short reason>". List only true duplicates there, not issues that are merely related. ' +
+  'Then group the other issues under short topic headings, and put issues about the same topic together even when they are in different repos. ' +
+  'Under each topic heading, write one or two sentences that describe the topic before its issue lines. ' +
+  'List each issue as "- <id> <title>: <one short sentence on why it belongs to the topic>", where <id> is the issue id exactly as given, such as owner/repo#12. ' +
   'An issue marked [in progress ...] is already being worked on: put all of those under one heading called "In progress". ' +
   'Mention every issue exactly once.';
+
+const DONE_PROMPT =
+  'You check whether merged pull requests cover GitHub issues. Reply with Markdown only. ' +
+  'For each issue that its merged pull requests fully cover, write one line "- <id>: <one short reason>", where <id> is the issue id exactly as given. ' +
+  'Write nothing for the other issues.';
 
 // An issue id is owner/repo#number. An issue without a repo has the id #number.
 function refOf(issue) {
@@ -110,7 +120,7 @@ function triage(issues, models, askModel) {
       return askModel(model, prompt);
     };
     try {
-      return { summary: summarize(issues, ask), model };
+      return { summary: summarize(issues, ask), model, requests };
     } catch (error) {
       errors.push(`${model}: ${error.message}`);
       console.log(`::warning::Model ${model} failed: ${error.message}`);
@@ -130,7 +140,7 @@ const MAX_OUTPUT_TOKENS = 16384;
 const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 // Pi's own retries are off so one failed request cannot spend the daily limit several times. A 429 comes from a shared upstream pool, so askPi retries it once after a short delay.
-function askPi(model, prompt, env = process.env, { exec = execFileSync, sleep = sleepSync } = {}) {
+function askPi(model, prompt, env = process.env, { exec = execFileSync, sleep = sleepSync, system = SYSTEM_PROMPT } = {}) {
   const agentDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pi-triage-'));
   fs.writeFileSync(path.join(agentDir, 'settings.json'), JSON.stringify({ retry: { enabled: false } }));
   // The built-in output limit of openrouter/free is 4096 tokens, too few for a summary.
@@ -140,7 +150,7 @@ function askPi(model, prompt, env = process.env, { exec = execFileSync, sleep = 
   const run = () => exec(
     'pi',
     ['--print', '--no-session', '--no-tools', '--no-extensions', '--no-skills', '--no-prompt-templates',
-      '--no-context-files', '--no-mcp', '--provider', 'openrouter', '--model', model, '--thinking', 'off', '--system-prompt', SYSTEM_PROMPT],
+      '--no-context-files', '--no-mcp', '--provider', 'openrouter', '--model', model, '--thinking', 'off', '--system-prompt', system],
     { input: prompt, encoding: 'utf8', env: { ...env, PI_CODING_AGENT_DIR: agentDir }, maxBuffer: 16 * 1024 * 1024 },
   );
   try {
@@ -159,13 +169,13 @@ function askPi(model, prompt, env = process.env, { exec = execFileSync, sleep = 
 const CLAUDE_MODEL = 'claude';
 
 // Claude Code is the only app that may use a subscription token, so the request goes through its CLI, with no tools.
-function askClaude(prompt, env = process.env, { exec = execFileSync } = {}) {
-  return exec('claude', ['--print', '--tools', '', '--system-prompt', SYSTEM_PROMPT],
+function askClaude(prompt, env = process.env, { exec = execFileSync, system = SYSTEM_PROMPT } = {}) {
+  return exec('claude', ['--print', '--tools', '', '--system-prompt', system],
     { input: prompt, encoding: 'utf8', env, maxBuffer: 16 * 1024 * 1024 });
 }
 
-function askModel(model, prompt, env = process.env, { claude = askClaude, pi = askPi } = {}) {
-  return model === CLAUDE_MODEL ? claude(prompt, env) : pi(model, prompt, env);
+function askModel(model, prompt, env = process.env, { claude = askClaude, pi = askPi, system = SYSTEM_PROMPT } = {}) {
+  return model === CLAUDE_MODEL ? claude(prompt, env, { system }) : pi(model, prompt, env, { system });
 }
 
 function triageModels(env) {
@@ -190,46 +200,175 @@ function listRepos(org) {
 }
 
 function listIssues(repo) {
-  const listed = JSON.parse(gh(['issue', 'list', '-R', repo, '--state', 'open', '--limit', String(ISSUE_LIMIT), '--json', 'number,title,body,labels,assignees,closedByPullRequestsReferences,projectItems']));
+  const listed = JSON.parse(gh(['issue', 'list', '-R', repo, '--state', 'open', '--limit', String(ISSUE_LIMIT), '--json', 'number,title,body,labels,assignees,closedByPullRequestsReferences,projectItems,createdAt,subIssuesSummary,parent,comments,author']));
   if (listed.length >= ISSUE_LIMIT) throw new Error(`${repo} has ${ISSUE_LIMIT} or more open issues. The triage cannot read them all.`);
-  return listed.map((i) => ({ ...i, repo }));
+  return listed.filter((i) => !(i.author && i.author.is_bot)).map((i) => ({ ...i, repo }));
 }
 
-// Groups from the summary: a heading, then the issue ids listed under it.
-function parseGroups(summary) {
+const REF = '((?:[\\w.-]+\\/[\\w.-]+)?#\\d+)';
+const DUPLICATE_LINE = new RegExp(`^\\s*[-*] ${REF} duplicate of ${REF}[^:]*:?\\s*(.*)$`, 'i');
+
+const ITEM_LINE = new RegExp(`^\\s*[-*] ${REF}`);
+const TOPIC_MARKER = '<!-- triage-topic -->';
+const DONE_MARKER = '<!-- triage-maybe-done -->';
+// The org project that new topic parents join.
+const PROJECT_NUMBER = '1';
+
+const urlOf = (issue) => `https://github.com/${issue.repo}/issues/${issue.number}`;
+const hasComment = (issue, marker) => (issue.comments || []).some((c) => (c.body || '').includes(marker));
+
+// The duplicate pairs and the topic groups from the summary. A topic is a heading, its description lines, then its issue lines.
+function parseSummary(summary) {
+  const duplicates = [];
   const groups = [];
+  let group = null;
   for (const line of summary.split('\n')) {
     const heading = line.match(/^#{1,6}\s+(.*\S)/);
-    if (heading) groups.push({ title: heading[1].replace(/[*_`]/g, '').trim(), refs: [] });
-    const item = line.match(/^\s*[-*] ((?:[\w.-]+\/[\w.-]+)?#\d+)/);
-    if (item && groups.length) groups[groups.length - 1].refs.push(item[1]);
+    const dup = line.match(DUPLICATE_LINE);
+    const item = line.match(ITEM_LINE);
+    if (heading) {
+      const title = heading[1].replace(/[*_`]/g, '').trim();
+      group = /^duplicates$|in progress/i.test(title) ? null : { title, description: [], items: [] };
+      if (group) groups.push(group);
+    } else if (dup) {
+      duplicates.push({ ref: dup[1], of: dup[2], reason: dup[3].trim() });
+    } else if (item && group) {
+      const at = line.lastIndexOf(': ');
+      group.items.push({ ref: item[1], reason: at < 0 ? '' : line.slice(at + 2).trim() });
+    } else if (group && !group.items.length && line.trim()) {
+      group.description.push(line.trim());
+    }
   }
-  return groups;
+  return { duplicates, groups };
 }
 
-// The groups to merge: two or more issues, none of them being worked on.
-function plannedMerges(summary, issues) {
+// The top-level ancestor of an issue, as { url, state }. An issue has one parent, so a child with a parent joins a topic through its ancestor.
+function rootOf(issue, byUrl, views) {
+  let node = { url: urlOf(issue), state: 'OPEN', parent: issue.parent, body: issue.body };
+  while (node.parent) {
+    const { url } = node.parent;
+    const listed = byUrl.get(url);
+    if (!listed && !views.has(url)) views.set(url, JSON.parse(gh(['issue', 'view', url, '--json', 'parent,state,body'])));
+    node = listed ? { url, state: 'OPEN', parent: listed.parent, body: listed.body } : { url, ...views.get(url) };
+  }
+  return node;
+}
+
+// Each group of two or more issues gets a parent: the open ancestor of most of them, else a new issue in the repo holding most of them.
+function plannedTopics(groups, issues, closed) {
   const byRef = new Map(issues.map((i) => [refOf(i), i]));
-  return parseGroups(summary)
-    .map((g) => ({ title: g.title, issues: g.refs.map((r) => byRef.get(r)).filter(Boolean) }))
-    .filter((g) => !/in progress/i.test(g.title) && g.issues.length >= 2 && !g.issues.some(progressOf));
+  const byUrl = new Map(issues.map((i) => [urlOf(i), i]));
+  const views = new Map();
+  const topics = [];
+  for (const g of groups) {
+    const members = g.items.map((it) => ({ issue: byRef.get(it.ref), reason: it.reason })).filter((m) => m.issue && !closed.has(m.issue));
+    if (members.length < 2) continue;
+    const roots = new Map();
+    const repos = new Map();
+    for (const m of members) {
+      m.root = rootOf(m.issue, byUrl, views);
+      if (m.root.state === 'OPEN') roots.set(m.root.url, (roots.get(m.root.url) || 0) + 1);
+      repos.set(m.issue.repo, (repos.get(m.issue.repo) || 0) + 1);
+    }
+    const [root, count] = [...roots].sort((a, b) => b[1] - a[1])[0] || [];
+    const repo = [...repos].sort((a, b) => b[1] - a[1])[0][0];
+    topics.push({ title: g.title, description: g.description.join(' '), members, repo, parent: count > members.length / 2 ? root : null });
+  }
+  return topics;
 }
 
-// Opens one combined issue in the current repo per group and closes the originals with a link to it.
-function mergeGroups(merges, current) {
-  return merges.map((g) => {
-    const list = g.issues.map((i) => `- ${refOf(i)} ${i.title}`).join('\n');
-    const url = gh(['issue', 'create', '-R', current, '--title', `Merged: ${g.title}`,
-      '--body', `[LLM] Combines these related issues. The triage job closed them.\n\n${list}\n`]).trim();
-    for (const i of g.issues) gh(['issue', 'close', String(i.number), '-R', i.repo, '--reason', 'not planned', '--comment', `Merged into ${url}`]);
-    return { ...g, url };
-  });
+// Creates the missing parents, links each open ancestor that is not another topic parent once, and comments once on each issue the first time it joins a topic.
+function applyTopics(topics, org) {
+  const linked = new Set();
+  for (const t of topics) {
+    if (!t.parent) {
+      const lines = t.members.map((m) => `- ${refOf(m.issue)}: ${m.reason}`).join('\n');
+      t.parent = gh(['issue', 'create', '-R', t.repo, '--title', t.title, '--body', `[LLM] ${t.description}\n\n${lines}\n\n${TOPIC_MARKER}`]).trim();
+      try {
+        gh(['project', 'item-add', PROJECT_NUMBER, '--owner', org, '--url', t.parent]);
+      } catch (error) {
+        console.log(`::warning::Could not add ${t.parent} to project ${PROJECT_NUMBER}: ${error.message}`);
+      }
+    }
+    linked.add(t.parent);
+    const roots = [...new Set(t.members.filter((m) => m.root.state === 'OPEN' && !(m.root.body || '').includes(TOPIC_MARKER)).map((m) => m.root.url))].filter((u) => !linked.has(u));
+    if (roots.length) gh(['issue', 'edit', t.parent, '--add-sub-issue', roots.join(',')]);
+    for (const u of roots) linked.add(u);
+    for (const m of t.members) {
+      if (urlOf(m.issue) === t.parent || hasComment(m.issue, TOPIC_MARKER)) continue;
+      gh(['issue', 'comment', urlOf(m.issue), '--body', `[LLM] The triage job grouped this issue under ${t.parent}: ${m.reason}\n\n${TOPIC_MARKER}`]);
+    }
+  }
 }
 
-function mergeNote(merges, done) {
-  if (!merges.length) return '';
-  const lines = merges.map((g, k) => `- ${g.title}: ${g.issues.map(refOf).join(', ')}${done ? ` -> ${done[k].url}` : ''}`);
-  return `\n\n## ${done ? 'Merged' : 'Planned merges'}\n${lines.join('\n')}`;
+// Each pair keeps the oldest issue. An issue with sub-issues, being worked on, or already closed by another pair is never closed.
+function plannedDuplicates(duplicates, issues) {
+  const byRef = new Map(issues.map((i) => [refOf(i), i]));
+  const closed = new Set();
+  const plans = [];
+  for (const d of duplicates) {
+    const pair = [byRef.get(d.ref), byRef.get(d.of)];
+    if (!pair[0] || !pair[1] || pair[0] === pair[1]) continue;
+    const [keep, close] = pair.sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || '') || a.number - b.number);
+    if (closed.has(close) || closed.has(keep) || (close.subIssuesSummary && close.subIssuesSummary.total) || progressOf(close)) continue;
+    closed.add(close);
+    plans.push({ keep, close, reason: d.reason });
+  }
+  return plans;
+}
+
+// Closes each duplicate with the reason and adds its labels that the kept issue's repo uses to the kept issue.
+function closeDuplicates(plans, issues) {
+  for (const { keep, close, reason } of plans) {
+    gh(['issue', 'close', urlOf(close), '--duplicate-of', urlOf(keep), '--comment', `[LLM] Duplicate of ${urlOf(keep)}: ${reason}`]);
+    const known = new Set(issues.filter((i) => i.repo === keep.repo).flatMap((i) => (i.labels || []).map((l) => l.name)));
+    const have = new Set((keep.labels || []).map((l) => l.name));
+    const labels = (close.labels || []).map((l) => l.name).filter((n) => known.has(n) && !have.has(n));
+    if (labels.length) gh(['issue', 'edit', urlOf(keep), '--add-label', labels.join(',')]);
+  }
+}
+
+// The merged PRs that mention or close an issue.
+function mergedPrs(issue) {
+  const out = gh(['api', '--paginate', `repos/${issue.repo}/issues/${issue.number}/timeline`, '--jq',
+    '.[] | select(.event == "cross-referenced") | .source.issue | select(.pull_request.merged_at != null) | {url: .html_url, title, body}']);
+  return out.split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l));
+}
+
+// Asks the model once which issues their merged PRs cover. Each issue with merged PRs and no maybe-done comment yet is a candidate.
+function maybeDone(issues, closed, ask) {
+  const candidates = issues.filter((i) => !closed.has(i) && !hasComment(i, DONE_MARKER)).map((issue) => ({ issue, prs: mergedPrs(issue) })).filter((c) => c.prs.length);
+  const asked = [];
+  let size = 0;
+  for (const c of candidates) {
+    const text = `${describe(c.issue)}\nMerged PRs:\n${c.prs.map((p) => `- ${p.url} ${p.title}: ${(p.body || '').replace(/\s+/g, ' ').slice(0, BODY_LIMIT / 2)}`).join('\n')}`;
+    if (size + text.length > BATCH_LIMIT) break;
+    asked.push({ ...c, text });
+    size += text.length;
+  }
+  if (!asked.length) return [];
+  const byRef = new Map(asked.map((c) => [refOf(c.issue), c]));
+  const found = new Map();
+  for (const line of ask(`Check these issues.\n\n${asked.map((c) => c.text).join('\n\n')}`).split('\n')) {
+    const item = line.match(ITEM_LINE);
+    const at = line.lastIndexOf(': ');
+    if (item && byRef.has(item[1])) found.set(item[1], { ...byRef.get(item[1]), reason: at < 0 ? '' : line.slice(at + 2).trim() });
+  }
+  return [...found.values()];
+}
+
+function commentDone(done) {
+  for (const d of done) {
+    gh(['issue', 'comment', urlOf(d.issue), '--body', `[LLM] Maybe done: ${d.reason.replace(/\.$/, '')}. Merged PRs: ${d.prs.map((p) => p.url).join(', ')}. Close this issue if they cover it.\n\n${DONE_MARKER}`]);
+  }
+}
+
+function planNote(plans, topics, done, dry) {
+  const dups = plans.map((p) => `- ${refOf(p.close)} duplicate of ${refOf(p.keep)}: ${p.reason}`);
+  const parents = topics.map((t) => `- ${t.title}: ${t.members.map((m) => refOf(m.issue)).join(', ')} -> ${t.parent || `new issue in ${t.repo}`}`);
+  const maybe = done.map((d) => `- ${refOf(d.issue)}: ${d.reason} (${d.prs.map((p) => p.url).join(', ')})`);
+  return [[dry ? 'Planned duplicate closes' : 'Closed as duplicates', dups], [dry ? 'Planned topic parents' : 'Topic parents', parents], ['Maybe done', maybe]]
+    .filter(([, lines]) => lines.length).map(([title, lines]) => `\n\n## ${title}\n${lines.join('\n')}`).join('');
 }
 
 function main(env = process.env) {
@@ -243,16 +382,33 @@ function main(env = process.env) {
   // A repo that cannot be read aborts the run, so the summary never covers only part of the org.
   for (const repo of repos) issues.push(...listIssues(repo).filter((i) => !(repo === current && i.number === summaryNumber)));
   let body;
-  let merges = [];
-  let done = null;
+  let duplicates = [];
+  let topics = [];
+  let done = [];
   if (!issues.length) {
     console.log('No open issues to triage.');
     body = `No open issues in ${repos.length} repos of \`${org}\`. The daily triage job rewrites this issue.\n`;
   } else {
-    const { summary, model } = triage(issues, triageModels(env), (m, prompt) => askModel(m, prompt, env));
-    if (env.TRIAGE_MERGE !== 'false' && current) merges = plannedMerges(summary, issues);
-    if (!dry) done = mergeGroups(merges, current);
-    body = `${summary}${mergeNote(merges, done)}\n\n---\nSummary of ${issues.length} open issues in ${repos.length} repos of \`${org}\` from \`${model}\`. The daily triage job rewrites this issue.\n`;
+    const { summary, model, requests } = triage(issues, triageModels(env), (m, prompt) => askModel(m, prompt, env));
+    if (env.TRIAGE_MERGE !== 'false') {
+      const parsed = parseSummary(summary);
+      duplicates = plannedDuplicates(parsed.duplicates, issues);
+      const closed = new Set(duplicates.map((d) => d.close));
+      topics = plannedTopics(parsed.groups, issues, closed);
+      if (requests < MAX_REQUESTS) {
+        try {
+          done = maybeDone(issues, closed, (prompt) => askModel(model, prompt, env, { system: DONE_PROMPT }));
+        } catch (error) {
+          console.log(`::warning::The maybe-done check failed: ${error.message}`);
+        }
+      }
+    }
+    if (!dry) {
+      closeDuplicates(duplicates, issues);
+      applyTopics(topics, org);
+      commentDone(done);
+    }
+    body = `${summary}${planNote(duplicates, topics, done, dry)}\n\n---\nSummary of ${issues.length} open issues in ${repos.length} repos of \`${org}\` from \`${model}\`. The daily triage job rewrites this issue.\n`;
   }
   if (dry) {
     console.log(`Dry run. Nothing is written to GitHub.\n\n${body}`);
@@ -272,7 +428,7 @@ function main(env = process.env) {
   }
 }
 
-module.exports = { askClaude, askModel, triageModels, askPi, piModelsConfig, buildBatches, plannedMerges, listRepos, main, summarize, triage, MAX_REQUESTS, MAX_BATCH_ISSUES };
+module.exports = { askClaude, askModel, triageModels, askPi, piModelsConfig, buildBatches, listRepos, main, summarize, triage, MAX_REQUESTS, MAX_BATCH_ISSUES };
 
 if (require.main === module) {
   try {
