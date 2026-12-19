@@ -1,13 +1,35 @@
 // Checks the issue lines of a grouped model summary. Each issue needs one list line "- #<number> ...".
-// Issues the model left out are listed under "Ungrouped" with a warning. Invented or repeated lines, and output with no issue line at all, throw.
+// Issues the model left out are listed under "Ungrouped" with a warning. Repeated lines are dropped with a warning. Invented lines, output missing over 10% of the issues, and output with no issue line at all, throw.
 const LINE = /^\s*[-*] ((?:[\w.-]+\/[\w.-]+)?#\d+)/gm;
+
+// A few left-out issues are tolerated: up to 10% of the input, and at least 3.
+const MISSING_SHARE = 0.1;
+const MIN_MISSING = 3;
+
+// Keeps the first list line of each issue and drops later ones, with a warning.
+function dropRepeats(output) {
+  const seen = new Set();
+  const dropped = [];
+  const kept = output.split('\n').filter((line) => {
+    const m = new RegExp(LINE.source).exec(line);
+    if (!m) return true;
+    if (!seen.has(m[1])) return seen.add(m[1]);
+    dropped.push(m[1]);
+    return false;
+  });
+  if (dropped.length) console.warn(`::warning::Dropped repeated issue lines: ${dropped.join(', ')}`);
+  return kept.join('\n');
+}
 
 function checkLines(output, issues, label) {
   const refs = issues.map((i) => i.ref);
   const listed = [...output.matchAll(LINE)].map((m) => m[1]);
-  const bad = [...listed.filter((n) => !refs.includes(n)), ...refs.filter((n) => listed.filter((l) => l === n).length > 1)];
+  const bad = listed.filter((n) => !refs.includes(n));
   const missing = refs.filter((n) => !listed.includes(n));
-  if (!output || bad.length || missing.length === refs.length) throw new Error(`${label} has wrong issue lines: ${bad.join(', ') || 'all'}`);
+  if (!output || !listed.length || bad.length || missing.length > Math.max(MIN_MISSING, Math.ceil(refs.length * MISSING_SHARE))) {
+    throw new Error(`${label} has wrong issue lines: ${bad.join(', ') || (missing.length === refs.length ? 'all' : `${missing.length} missing`)}`);
+  }
+  output = dropRepeats(output);
   if (!missing.length) return output;
   console.warn(`::warning::${label} left out ${missing.length} issue lines, listed as ungrouped: ${missing.join(', ')}`);
   const titles = new Map(issues.map((i) => [i.ref, i.title]));
