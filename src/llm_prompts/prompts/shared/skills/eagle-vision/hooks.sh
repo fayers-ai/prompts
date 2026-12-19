@@ -1,6 +1,8 @@
 # Build hooks and helpers of the eagle-vision build. Needs EV_PLAN and EV_ROOT; EV_HERE, when set, is the one checkout of the node.
 # EV_TARGET: the branch nodes merge onto, in every repo
 EV_TARGET=main
+# EV_GATE_CHECKS: all runs the plan's Checks in each node's gate, node runs only the node's tests
+EV_GATE_CHECKS=all
 # EV_LINT_RE: matches a lint finding line, <path>:<line>[:<col>]: <message>
 EV_LINT_RE='^[^ :]+:[0-9]+(:[0-9]+)?: '
 # ev_repo <dir>: print the main checkout path of plan dir <dir> (. for a bare node id)

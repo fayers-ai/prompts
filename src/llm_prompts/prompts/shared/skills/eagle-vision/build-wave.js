@@ -6,7 +6,7 @@ export const meta = {
     { title: 'Scout', detail: 'list the wave nodes' },
     { title: 'Setup', detail: 'one probe worktree per dir proves deps, build, smoke and the lint baseline; one node worktree per node, created in parallel' },
     { title: 'Build', detail: 'test writer, implementer, gate fixers' },
-    { title: 'Gate', detail: 'sync, deps, build, new-lint check and focus.py check --node-only per node' },
+    { title: 'Gate', detail: 'sync, deps, build, new-lint check and focus.py check per node' },
     { title: 'Merge', detail: 'rebase + fast-forward onto the target branch, wave build, check-wave per touched dir' },
     { title: 'Triage', detail: 'classify red checks; regressions, lint gaps and plan defects escalate' },
   ],
