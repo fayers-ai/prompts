@@ -26,7 +26,7 @@ if (!Number.isInteger(WAVE) || WAVE < 1 || ![PLAN, SKILL].every(p => typeof p ==
 const FOCUS = `uv run --script "${SKILL}/focus.py"`
 const ROOT = `/tmp/eagle-vision${PLAN}`
 const LOGS = `${ROOT}/wave-${WAVE}/${STAMP}`
-const MAX_FIX_ROUNDS = 1
+const MAX_FIX_ROUNDS = 2
 const MAX_TEST_ATTEMPTS = 2
 const DEFAULT_BUILD_CAP = 4
 const IDLE_LOW = 10
@@ -216,7 +216,7 @@ const gatePrompt = (n, attempt) => focusPrompt(`gate plan node ${n.id} (attempt 
 
 const probePrompt = p => focusPrompt(`prove the toolchain builds and smoke-tests, and record the lint baseline, in the persistent probe worktree of plan dir ${p.dir}`, `${LOGS}/probe-${p.name}`, [`{ ${FOCUS} probe "${PLAN}" ${p.dir} --wave ${WAVE} --stamp ${STAMP}; echo "GATE_EXIT $?"; }`], ['GATE_'])
 
-const implRules = () => 'Edit only files in the node\'s Scope. Use the Edit or Write tool for every file write, never sed -i, heredocs or other shell writes. Minimal diff in the package\'s existing style; no unrequested comments, refactors or reformatting. Run no build or test except a formatter the plan\'s Constraints name. Do not commit. If the brief lacks a fact you need or contradicts the code, stop and return status "blocked" with the gap in one sentence - do not guess. When done, return status "done" with the files you changed. Load the git-usage skill before your first git add, commit or rebase.'
+const implRules = (testRun = '') => 'Edit only files in the node\'s Scope. Use the Edit or Write tool for every file write, never sed -i, heredocs or other shell writes. Minimal diff in the package\'s existing style; no unrequested comments, refactors or reformatting. Run no build or test except a formatter the plan\'s Constraints name' + testRun + '. Do not commit. If the brief lacks a fact you need or contradicts the code, stop and return status "blocked" with the gap in one sentence - do not guess. When done, return status "done" with the files you changed. Load the git-usage skill before your first git add, commit or rebase.'
 
 const implementerPrompt = (n, tests) => `${COMMON}
 
@@ -224,7 +224,7 @@ Your task: implement plan node ${n.id} in ${n.pkgDir} so its acceptance tests pa
 
 const fixerPrompt = (n, g, round) => `${COMMON}
 
-Your task: fix plan node ${n.id} in ${n.pkgDir}; its gate failed (fix round ${round} of ${MAX_FIX_ROUNDS}). Failure: ${g.reason}. Full log: ${g.log} (search it, don't read it whole). Run "cd ${n.pkgDir} && ${FOCUS} show ${PLAN} ${n.id}" once for the plan, the brief and its dependencies' outputs. Fix the cause in code; change a test only where it contradicts its criterion's text, and say so. If the failure is "outside scope: <files>", undo this node's changes to those files rather than widen scope. ${implRules()}`
+Your task: fix plan node ${n.id} in ${n.pkgDir}; its gate failed (fix round ${round} of ${MAX_FIX_ROUNDS}). Failure: ${g.reason}. Full log: ${g.log} (search it, don't read it whole). Run "cd ${n.pkgDir} && ${FOCUS} show ${PLAN} ${n.id}" once for the plan, the brief and its dependencies' outputs. Fix the cause in code; change a test only where it contradicts its criterion's text, and say so. If the failure is "outside scope: <files>", undo this node's changes to those files rather than widen scope. ${implRules(" and the node's own test command, which show prints")}`
 
 const mergeBase = d => `${LOGS}/merge-base-${d}`
 
@@ -452,7 +452,7 @@ const gateLoop = async (n, s) => {
     if (!g.fail) return g.pass ? { ok: true, id: n.id, status: 'passed', commit: g.pass, branch: s.branch } : fail(n, 'escalate', `gate printed no GATE_PASS, GATE_FAIL or GATE_STATE (output: ${r.lines.join(' | ') || 'no markers'})`)
     last = g.fail
     if (round === MAX_FIX_ROUNDS) break
-    const f = await call(fixerPrompt(n, g.fail, round + 1), { label: `fix${round + 1}:${n.id}`, phase: 'Build', agentType: 'worker-sonnet-high', schema: IMPL })
+    const f = await withBuildSlot(() => call(fixerPrompt(n, g.fail, round + 1), { label: `fix${round + 1}:${n.id}`, phase: 'Build', agentType: 'worker-sonnet-high', schema: IMPL }))
     if (!f || f.denied || f.status !== 'done') return fail(n, 'escalate', stopReason(f, 'fixer'), g.fail.log)
   }
   return fail(n, 'failed', `gate still failing after ${MAX_FIX_ROUNDS} fix rounds: ${last.reason}`, last.log)
@@ -497,7 +497,7 @@ const withBuildSlot = async run => {
   else await new Promise(resolve => buildWaiters.push(resolve))
   try {
     const r = await run()
-    if (r) adaptBuildCap(r)
+    if (r?.lines) adaptBuildCap(r)
     return r
   } finally { building--; wakeBuilds() }
 }

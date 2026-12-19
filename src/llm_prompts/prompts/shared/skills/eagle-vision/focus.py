@@ -21,6 +21,7 @@ from typing import Any, NoReturn, TypedDict
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ev_cli
+from ev_run import UNOWNED_EXIT
 from verify.scope import code_warnings, report_outside
 
 SECTION_ORDER = [
@@ -792,10 +793,10 @@ def cmd_fail(base: Path, node_id: str, reason: str) -> None:
     write_atomic(path, update_failed_line(path.read_text(), reason))
 
 
-def fail_and_exit(base: Path, node_id: str, reason: str) -> NoReturn:
-    """Fail a node, then exit 1."""
+def fail_and_exit(base: Path, node_id: str, reason: str, code: int = 1) -> NoReturn:
+    """Fail a node, then exit with code."""
     cmd_fail(base, node_id, reason)
-    sys.exit(1)
+    sys.exit(code)
 
 
 def set_front_line(base: Path, node_id: str, key: str, value: str, label: str) -> None:
@@ -852,7 +853,15 @@ def cmd_check(
     if git_base:
         outside = outside_scope(changed_files(base, git_base), nodes[node_id]["scope"])
         if outside:
-            fail_and_exit(base, node_id, f"outside scope: {', '.join(outside)}")
+            others = [e for i, n in nodes.items() if i != node_id for e in n["scope"]]
+            unowned = outside_scope(outside, others)
+            fail_and_exit(
+                base,
+                node_id,
+                "outside scope: "
+                + ", ".join(f"{f} (no owner)" if f in unowned else f for f in outside),
+                UNOWNED_EXIT if unowned else 1,
+            )
     failure = next(failures([command, *([] if node_only else plan_checks(base))]), None)
     if failure:
         fail_and_exit(base, node_id, f"`{failure[0]}` exited {failure[1]}")

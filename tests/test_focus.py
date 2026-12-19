@@ -997,16 +997,16 @@ class TestCheckBase:
         fake.on("merge-base", stdout="abc123\n", returncode=merge_base_rc, stderr="bad")
         fake.on("diff", "--name-only", stdout=changed)
 
-    def test_out_of_scope_change_fails_node(
+    def test_a_file_no_node_owns_exits_with_the_escalation_code(
         self, mod: ModuleType, tmp_path: Path, fake_subprocess: FakeSubprocess
     ) -> None:
         base = self._built_widget(mod, tmp_path)
         self._fake_git(fake_subprocess, tmp_path, "stray.py\n")
         with pytest.raises(SystemExit) as exc_info:
             mod.cmd_check(base, "widget", "HEAD")
-        assert exc_info.value.code == 1
+        assert exc_info.value.code == mod.UNOWNED_EXIT
         text = mod.node_path(base, "widget", "todo").read_text()
-        assert "failed: outside scope: stray.py" in text
+        assert "failed: outside scope: stray.py (no owner)" in text
 
     def test_in_scope_change_passes(
         self, mod: ModuleType, tmp_path: Path, fake_subprocess: FakeSubprocess

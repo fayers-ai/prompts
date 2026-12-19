@@ -1,6 +1,6 @@
 // Runs the eagle-vision build-wave workflow script against fake agents.
 // Usage: node build_wave_harness.mjs <config.json>
-// config: { script, args, scenario }; prints { result, error, calls } as JSON.
+// config: { script, args, scenario }; prints { result, error, calls } as JSON, each call with the labels running when it started.
 // scenario.shell and scenario.stub map a runner label (or its part before ":") to the marker
 // lines the script would print, or to a list of such lists for successive calls.
 // shell replaces every runner script (an unmapped label is an error), stub only the mapped labels.
@@ -68,9 +68,15 @@ const worker = (label, prompt) => {
   return kind === 'tests' ? { files, notes: spec.notes } : { status: spec.status || 'done', note: spec.note || '', files }
 }
 
+const active = new Set()
+
 const agent = async (prompt, opts) => {
-  calls.push({ label: opts.label, agentType: opts.agentType, prompt })
-  return opts.agentType === 'eagle-vision-runner-haiku-low' ? runner(prompt, opts.label) : worker(opts.label, prompt)
+  calls.push({ label: opts.label, agentType: opts.agentType, prompt, overlaps: [...active] })
+  active.add(opts.label)
+  try {
+    await new Promise(resolve => setImmediate(resolve))
+    return opts.agentType === 'eagle-vision-runner-haiku-low' ? await runner(prompt, opts.label) : worker(opts.label, prompt)
+  } finally { active.delete(opts.label) }
 }
 
 const pipeline = (items, first, ...rest) => Promise.all(items.map(async item => {

@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
 pytestmark = pytest.mark.real_io
-ESCALATE = "widget failed 2 rounds: stop and escalate to the lead, do not retry"
+ESCALATE = "widget failed {} rounds: stop and escalate to the lead, do not retry"
 HOOKS = """\
 ev_deps() { echo "$1" >> "$EV_PLAN/deps.count"; }
 ev_build() { [ ! -f "$EV_PLAN/build.fail" ]; }
@@ -287,17 +287,53 @@ class TestGateFull:
         assert out.startswith("GATE_FAIL ")
         assert (plan.plan / "nodes" / "widget.md").exists()
 
-    def test_the_second_failed_round_is_the_last(self, plan: Plan) -> None:
+    def test_the_third_failed_round_is_the_last(self, plan: Plan) -> None:
         plan.baseline()
         plan.start()
         plan.flag("build.fail")
-        for _ in range(2):
+        for _ in range(3):
             assert plan.gate()[0] == 1
-        assert (plan.root / "ev0-widget.gate-rounds").read_text() == "fail\nfail\n"
+        assert (plan.root / "ev0-widget.gate-rounds").read_text() == "fail\n" * 3
         plan.flag("build.fail", on=False)
         code, out = plan.gate()
-        assert (code, out) == (1, f"GATE_ESCALATE {ESCALATE}\n")
+        assert (code, out) == (1, f"GATE_ESCALATE {ESCALATE.format(3)}\n")
         assert not plan.stage("done").exists()
+
+    @pytest.mark.parametrize(
+        ("owner_scope", "files", "tag", "reason"),
+        [
+            ([], ["stray.py"], "GATE_ESCALATE", "stray.py (no owner)"),
+            (["stray.py"], ["stray.py"], "GATE_FAIL", "stray.py"),
+            (
+                ["other.py"],
+                ["other.py", "stray.py"],
+                "GATE_ESCALATE",
+                "other.py, stray.py (no owner)",
+            ),
+        ],
+    )
+    def test_a_file_no_node_owns_escalates_without_a_fix_round(
+        self,
+        plan: Plan,
+        owner_scope: list[str],
+        files: list[str],
+        tag: str,
+        reason: str,
+    ) -> None:
+        plan.baseline()
+        plan.start()
+        if owner_scope:
+            plan.focus("add", str(plan.plan), "gadget", "--scope", *owner_scope)
+        for name in files:
+            (plan.here / name).write_text("x = 1\n")
+        code, out = plan.gate()
+        assert code == 1
+        assert out.startswith(f"{tag} ")
+        assert f"outside scope: {reason}" in out
+        assert (f"focus.py link {plan.plan} widget --scope" in out) == (
+            tag == "GATE_ESCALATE"
+        )
+        assert (plan.plan / "nodes" / "widget.md").exists()
 
     def test_a_single_step_ignores_the_round_cap(self, plan: Plan) -> None:
         plan.start()
@@ -510,7 +546,7 @@ class TestTests:
         for _ in range(2):
             assert plan.tests()[0] == 1
         code, out = plan.tests()
-        assert (code, out) == (1, f"TESTS_ESCALATE {ESCALATE}\n")
+        assert (code, out) == (1, f"TESTS_ESCALATE {ESCALATE.format(2)}\n")
 
 
 class TestTestsChanged:
