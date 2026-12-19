@@ -81,6 +81,8 @@ MUST follow `{{SKILL_DIR}}/plan/criteria.md` for every node's criteria and the p
 {% endif %}
 - Build steps go in `<dir>/build.sh`, overriding the script's `HOOKS`, and MUST include `ev_lint` running each fast check in the repo's check recipe.
 - MUST fix each escalation (asking the user what only they decide), run `focus.py reset <dir> <node>`, then {% if AGENT == "pi" %}`fork_resume` the fork{% else %}`resume: true`{% endif %}.
+- While a wave runs, the lead MUST NOT edit, commit or run state-changing git in a node worktree or on the target branch. Repairs wait for between waves.
+  Each escalated node's fix goes to one agent. MUST NOT build a node outside the workflow.
 - MUST check running waves every 5 min and
 {% if AGENT == "pi" %}
   run `compact_now` every 3-4 waves or on a `[session]` note.
