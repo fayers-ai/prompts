@@ -11,7 +11,7 @@ concurrency:
 
 jobs:
   tested-tree:
-    if: github.head_ref != 'release-please--branches--main'
+    if: github.event_name == 'merge_group' && github.head_ref != 'release-please--branches--main'
     runs-on: ubuntu-latest
     permissions:
       actions: read

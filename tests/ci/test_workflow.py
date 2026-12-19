@@ -58,3 +58,9 @@ def test_vitest_runs_in_its_own_sharded_job_that_gates_test() -> None:
     (line,) = re.findall(r"^ci-checks:.*$", JUSTFILE.read_text(), re.MULTILINE)
     assert "test-ts" not in line
     assert "_checks" not in line
+
+
+def test_tested_tree_runs_only_in_the_merge_queue() -> None:
+    jobs = yaml.safe_load(WORKFLOW.read_text())["jobs"]
+
+    assert "github.event_name == 'merge_group'" in jobs["tested-tree"]["if"]
