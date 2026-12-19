@@ -6,12 +6,12 @@ from pathlib import Path
 import re
 from typing import TYPE_CHECKING
 
-from ev_run import ERR_RE, HaltError, Run
+from ev_run import ERR_RE, UNOWNED_EXIT, HaltError, Run
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-MAX_ROUNDS = {"GATE": 2, "TESTS": 2}
+MAX_ROUNDS = {"GATE": 3, "TESTS": 2}
 EXITED_RE = re.compile(rf"{ERR_RE.pattern}| exited [0-9]+$")
 TEST_PATH_RE = re.compile(
     r"[ /](tests?|tst|__tests__)/|[ /]test_[^/ ]+[.]py|_test[.](py|go)$|[.](test|spec)[.][jt]sx?$"
@@ -165,6 +165,11 @@ def check(run: Run) -> None:
             ),
             "",
         )
+        if reason and code == UNOWNED_EXIT:
+            print(
+                f"{run.prefix}_ESCALATE {reason}: Run focus.py link {run.plan} {run.node_id} --scope <path> to widen the scope for each file with no owner"
+            )
+            raise HaltError
         raise (
             run.failed(reason, log)
             if reason

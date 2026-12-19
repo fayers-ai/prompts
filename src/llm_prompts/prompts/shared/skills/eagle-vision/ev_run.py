@@ -10,6 +10,7 @@ from typing import Any
 SKILL_DIR = Path(__file__).resolve().parent
 HOOKS = SKILL_DIR / "hooks.sh"
 MAX_DETAILS = 15
+UNOWNED_EXIT = 3
 ERR_RE = re.compile(r"^(FAIL|FAILED|ERROR)[ :]|: error:|Error:|error TS[0-9]+")
 
 

@@ -666,6 +666,37 @@ class TestBuildWave:
             f"{focus}checks {plan} cw-. {base} --touched ." in prompts["checks:wave-1"]
         )
 
+    def test_fixers_run_in_the_build_slot_for_two_rounds_with_the_node_test_allowed(
+        self, bare: Project
+    ) -> None:
+        failure = ["GATE_FAIL build failed /logs/build.log"]
+        scenario = scripted_shell(
+            bare,
+            "alpha",
+            "beta",
+            gate1=failure,
+            gate2=failure,
+            gate3=[f"GATE_PASS {_SHA}"],
+        )
+        scout = scenario["shell"]["scout"]
+        scout[scout.index("SCOUT_CPUS 8")] = "SCOUT_CPUS 3"
+        out = bare.run(scenario)
+        calls = out["calls"]
+        assert sorted(c["label"] for c in calls if c["label"].startswith("fix")) == [
+            "fix1:alpha",
+            "fix1:beta",
+            "fix2:alpha",
+            "fix2:beta",
+        ]
+        slot = ("gate", "fix", "testscheck", "probe")
+        for call in calls:
+            if call["label"].startswith(slot):
+                assert not [o for o in call["overlaps"] if o.startswith(slot)]
+        allowance = "the node's own test command"
+        for call in calls:
+            if call["label"].startswith(("fix", "impl")):
+                assert (allowance in call["prompt"]) == call["label"].startswith("fix")
+
     def test_gate_refusal_after_failed_rounds_escalates_without_another_fix(
         self, bare: Project
     ) -> None:
