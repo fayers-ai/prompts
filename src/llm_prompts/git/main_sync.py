@@ -417,9 +417,17 @@ def saved_conflicts(repo: Path) -> list[str]:
             repo, onto, branch
         ):
             continue
+        work = shlex.quote(
+            str(
+                resolve_worktree(repo).with_name(
+                    f"llm-prompts-reapply-{branch.removeprefix(CONFLICT_BRANCH_PREFIX)}"
+                )
+            )
+        )
         lines.append(
             f"local commits that a sync set aside are saved on branch {branch};"
-            f" reapply them with: {cd}git rebase {onto} {branch}"
+            f" reapply them with: {cd}git worktree add {work} {branch}"
+            f" && git -C {work} rebase {onto} && git worktree remove {work}"
             f" && {land} {branch} && git branch -d {branch}"
         )
     stashes = run_git(repo, "stash", "list", "--format=%gd%x09%s").stdout
