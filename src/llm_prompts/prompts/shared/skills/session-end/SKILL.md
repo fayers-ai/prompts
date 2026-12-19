@@ -7,7 +7,7 @@ metadata:
 
 # session-end
 
-Before you end the session or {{TOOL_COMPLETE}}, work through this checklist:
+Before you end the session or mark the task as complete, work through this checklist:
 
 1. **Persist memory (MANDATORY).** Save every lasting fact (decisions and why, gotchas, corrections, new preferences, open follow-ups) to project and/or global memory.
    MUST make at least one memory write (`create_entities`, `add_observations` or `set_entity_status`) before completing, unless nothing lasting was learned and no `task/` was worked on.
@@ -25,7 +25,7 @@ Before you end the session or {{TOOL_COMPLETE}}, work through this checklist:
 2. **Update task entities.** Set the status of every `task/` worked on (`resolved`, `blocked`, etc.) in every project scope touched this session, not just the starting one.
    Planning (`pre-implementation`) creates the `feature/` and step `task/` entities, and implementation resolves each step. MUST only reconcile leftovers here.
    Work never planned MUST get its `feature/` and `task/` entities now only if it left lasting facts or open follow-ups.
-3. **Reflect on {{RULE_FILES}}.** After user feedback, corrections or multiple non-trivial steps, MUST follow `{{SKILL_DIR}}/reflect.md`.
+3. **Reflect on {{ frontend.rules_label }}.** After user feedback, corrections or multiple non-trivial steps, MUST follow `{{SKILL_DIR}}/reflect.md`.
 4. **Review tasks.** Skip if arrived here from the `handoff` skill.
    Run `search_all_projects(query="task", projects=[...], expand_groups=True, entityType="task", status=["in-progress", "planned"], names_only=True, limit=500)` over each project touched this session
    plus `global`. MUST list only tasks this session worked on, unblocked or found. MUST run the `todos` skill and show the full list only when the user asks.

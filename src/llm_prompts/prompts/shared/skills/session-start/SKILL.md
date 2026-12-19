@@ -4,7 +4,7 @@ description: Start-up checks. Load only when no start-up blocks were injected.
 metadata:
   inject_at_start: true
   main_only: true
-  inject_script: checklist.py --agent {{AGENT}}
+  inject_script: checklist.py --agent {{ frontend.name }}
 ---
 
 # session-start
@@ -12,7 +12,7 @@ metadata:
 Do each step of the `Script result` below in order, with no script call. Without that result, run this once before the first reply:
 
 ```bash
-python3 "{{SKILL_DIR}}/checklist.py" --agent {{AGENT}} [--outstanding] [--everywhere] [--updates]
+python3 "{{SKILL_DIR}}/checklist.py" --agent {{ frontend.name }} [--outstanding] [--everywhere] [--updates]
 ```
 
 Add a flag only where it applies, rerunning the script:

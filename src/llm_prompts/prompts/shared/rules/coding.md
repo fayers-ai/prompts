@@ -22,7 +22,7 @@ paths: '**/*.py, **/*.ts, **/*.tsx, **/*.js, **/*.jsx, **/*.mjs, **/*.go, **/*.r
 - Code MUST follow the package's existing style.
 - Before a new related file takes a non-root folder from {{ max_files_per_folder - 1 }} to {{ max_files_per_folder }},
   SHOULD put it in an existing or new short-named area subfolder (`<area>/<part>`, not `<area>_<part>`), unless a tool requires a flat layout. MUST NOT regroup existing files unasked.
-- MUST NOT {{TOOL_COMPLETE}} until all focus chain tasks are done.
+- MUST NOT mark the task as complete until all focus chain tasks are done.
 - {{ACTION_NO_NARRATE}}
 - MUST write for reuse: merge similar functions or add an interface.
 - MUST keep one source of truth per value, rule and gate. MUST change it there and derive the rest at use time.
