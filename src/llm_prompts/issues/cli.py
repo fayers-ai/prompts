@@ -14,7 +14,7 @@ from llm_prompts.config.settings import configured_list
 from llm_prompts.config.values.repos import is_own
 from llm_prompts.github import api
 from llm_prompts.issues import discover, fields, score
-from llm_prompts.issues.remote import batch
+from llm_prompts.issues.remote import batch, enforce
 from llm_prompts.tools.repos import OWNER
 
 if TYPE_CHECKING:
@@ -40,19 +40,68 @@ def _summary(result: score.Score) -> str:
     return f"score={result.value:.1f} band={result.band}"
 
 
+def _check_duplicates(args: argparse.Namespace) -> None:
+    if args.checked_duplicates:
+        return
+    hits = enforce.duplicates(args.repo, args.title)
+    if hits:
+        print("Possible duplicates or parents:")
+        print("\n".join(f"  {hit}" for hit in hits))
+        raise ValueError("check them, then pass --checked-duplicates to file anyway.")
+
+
+def _describe(flags: frozenset[str], lines: int | None, efforts: frozenset[str]) -> str:
+    return f"flags={sorted(flags)} lines={lines} effort_flags={sorted(efforts)}"
+
+
+_HOW_TO_TAG = (
+    "Run the taggers yourself on a cheap model with minimal context, for example a "
+    "Haiku cold worker or `claude -p --model haiku`. Give each only its prompt, "
+    "`priority-tagger.md` and `effort-tagger.md` from the file-issue skill, plus the "
+    "title and body. Then pass `--flag` or `--no-flags`, `--effort-flag` or "
+    "`--no-effort-flags`, and `--lines`. "
+    "To let this command run them, add `--run-taggers`."
+)
+
+
+def _tags(args: argparse.Namespace, body: str) -> enforce.Tags:
+    given_flags, given_efforts = _flags(args), _effort_flags(args)
+    overridden = (
+        given_flags is not None or given_efforts is not None or args.lines is not None
+    )
+    if not args.run_taggers:
+        if given_flags is None or given_efforts is None:
+            raise ValueError(f"No tagger flags given. {_HOW_TO_TAG}")
+        return enforce.Tags(given_flags, args.lines, given_efforts)
+    tagged = enforce.run_taggers(args.title, body)
+    print(f"tagger: {_describe(tagged.flags, tagged.lines, tagged.effort_flags)}")
+    if not overridden:
+        return tagged
+    if not args.override_reason:
+        raise ValueError("Flags you give override the taggers: add --override-reason.")
+    result = enforce.Tags(
+        tagged.flags if given_flags is None else given_flags,
+        tagged.lines if args.lines is None else args.lines,
+        tagged.effort_flags if given_efforts is None else given_efforts,
+    )
+    print(f"override: {_describe(result.flags, result.lines, result.effort_flags)}")
+    print(f"override reason: {args.override_reason}")
+    return result
+
+
 def _create(args: argparse.Namespace) -> None:
     if not is_own(args.repo, configured_list(OWN_REPOS)):
         raise ValueError(f"{args.repo} does not match the `{OWN_REPOS}` setting.")
-    flags = _flags(args) or frozenset()
-    if flags and not flags & KINDS:
-        raise ValueError(f"Give at least one kind flag: {', '.join(sorted(KINDS))}.")
-    efforts = _effort_flags(args) or frozenset()
-    score.effort(score.Facts(frozenset(), lines=args.lines, effort_flags=efforts))
     body = (
         sys.stdin.read()
         if args.body_file == "-"
         else Path(args.body_file).read_text(encoding="utf-8")
     )
+    _check_duplicates(args)
+    tags = _tags(args, body)
+    flags, efforts = tags.flags, tags.effort_flags
+    if flags and not flags & KINDS:
+        raise ValueError(f"Give at least one kind flag: {', '.join(sorted(KINDS))}.")
     issue = fields.NewIssue(
         args.title,
         body,
@@ -60,12 +109,14 @@ def _create(args: argparse.Namespace) -> None:
         args.label,
         flags,
         args.times_seen,
-        args.lines,
+        tags.lines,
         efforts,
     )
-    url, result = fields.create_issue(args.repo, issue)
-    print(_summary(result))
+    url = fields.create_issue(args.repo, issue)
+    status = enforce.finish(args.repo, int(url.rsplit("/", 1)[1]), args.parent)
     print(url)
+    print("Priority and Effort: set by the scoring workflow.")
+    print(f"Status: {status}")
 
 
 def _with_priority_fields(repos: list[str]) -> list[str]:
@@ -183,7 +234,12 @@ def run_issue(args: argparse.Namespace) -> int:
             "discover": _discover,
             "report": _report,
         }[args.issue_command](args)
-    except (fields.FieldError, ValueError, subprocess.CalledProcessError) as error:
+    except (
+        fields.FieldError,
+        enforce.TaggerError,
+        ValueError,
+        subprocess.CalledProcessError,
+    ) as error:
         detail = getattr(error, "stderr", None)
         print(f"issue: {error}{f': {detail}' if detail else ''}", file=sys.stderr)
         return 1
