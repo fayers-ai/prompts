@@ -73,6 +73,7 @@ SUB_ISSUES_SELECTION = """subIssues(first: 100) {
 _ISSUE_FIELDS = """
 fragment I on Issue {
   id
+  body
   author { __typename login }
   createdAt
   comments { totalCount }

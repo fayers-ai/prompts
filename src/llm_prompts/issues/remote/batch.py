@@ -12,6 +12,7 @@ from llm_prompts.config.settings import configured
 from llm_prompts.github import api
 from llm_prompts.issues import fields, score
 from llm_prompts.issues.remote import parent_dates, writes
+from llm_prompts.issues.remote.check import filing
 from llm_prompts.issues.remote.values import (
     EFFORT_FIELD,
     PRIORITY_FIELD,
@@ -376,6 +377,7 @@ def run(
                 pending.append((item.node["id"], values))
             if open_item:
                 _add_label(item, read[item.repo][1])
+                filing.flag(item, read[item.repo][1])
         writes.set_many(pending)
     return [
         f"{i.repo}#{i.number} score={i.result.value:.1f} band={i.result.band}"

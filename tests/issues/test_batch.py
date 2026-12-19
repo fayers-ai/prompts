@@ -60,6 +60,9 @@ def _values(**named: Any) -> list[dict[str, Any]]:
     return nodes
 
 
+GOOD_BODY = "## Problem\n\nIt breaks.\n\n## Success criteria\n\n- Works.\n"
+
+
 @dataclass
 class Extra:
     """Optional parts of a built issue node."""
@@ -67,13 +70,14 @@ class Extra:
     lines: int = 10
     values: list[dict[str, Any]] | None = None
     author: str = "User"
-    status: str | None = None
+    status: str | None = "Todo"
     closed: str | None = None
     login: str = ""
+    body: str = GOOD_BODY
 
 
 def _node(number: int, flags: list[str], extra: Extra | None = None) -> dict[str, Any]:
-    lines, values, author, status, closed, login = astuple(extra or Extra())
+    lines, values, author, status, closed, login, body = astuple(extra or Extra())
     return {
         "id": f"id{number}",
         "number": number,
@@ -82,6 +86,7 @@ def _node(number: int, flags: list[str], extra: Extra | None = None) -> dict[str
         "closedAt": closed,
         "comments": {"totalCount": 0},
         "reactions": {"totalCount": 0},
+        "body": body,
         "labels": {"nodes": []},
         "blockedBy": {"nodes": []},
         "blocking": {"nodes": []},
@@ -525,3 +530,70 @@ def test_only_allowed_bots_are_scored(
     calls["issues"]["OPEN"].append(_node(1, [], Extra(author="Bot", login=login)))
     items, _ = batch.read_repo("acme/app", "OPEN")
     assert [i.number for i in items] == ([1] if kept else [])
+
+
+def _filing_calls(calls: dict[str, Any]) -> list[Any]:
+    return [r for r in calls["requests"] if "needs-filing" in str(r)]
+
+
+def test_issue_without_status_or_sections_gets_the_label_and_one_comment(
+    calls: dict[str, Any],
+) -> None:
+    calls["issues"]["OPEN"].append(_node(1, ["Costly"], Extra(status=None, body="x")))
+    batch.run(["acme/app"], write=True, today=TODAY)
+    assert (
+        "POST",
+        "/repos/acme/app/issues/1/labels",
+        {"labels": ["needs-filing"]},
+    ) in calls["requests"]
+    [comment] = [
+        r
+        for r in calls["requests"]
+        if r[1] == "/repos/acme/app/issues/1/comments" and r[0] == "POST"
+    ]
+    body = comment[2]["body"]
+    assert body.startswith("[LLM] <!-- needs-filing -->")
+    for name in ("Status", "Problem section", "Success criteria section"):
+        assert f"- {name}" in body
+
+
+def test_empty_section_counts_as_missing(calls: dict[str, Any]) -> None:
+    body = "## Problem\n\n## Success criteria\n\n- Works.\n"
+    calls["issues"]["OPEN"].append(_node(1, ["Costly"], Extra(body=body)))
+    batch.run(["acme/app"], write=True, today=TODAY)
+    [comment] = [r for r in calls["requests"] if r[1].endswith("/comments")]
+    assert "- Problem section" in comment[2]["body"]
+    assert "Success criteria section" not in comment[2]["body"]
+
+
+def test_complete_issue_gets_no_filing_label_or_comment(
+    calls: dict[str, Any],
+) -> None:
+    calls["issues"]["OPEN"].append(_node(1, ["Costly"]))
+    batch.run(["acme/app"], write=True, today=TODAY)
+    assert _filing_calls(calls) == []
+    assert not [r for r in calls["requests"] if r[1].endswith("/comments")]
+
+
+def test_fixed_issue_loses_the_label_and_the_comment_says_complete(
+    calls: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    node = _node(1, ["Costly"])
+    node["labels"] = {"nodes": [{"name": "needs-filing"}]}
+    calls["issues"]["OPEN"].append(node)
+    seen = calls["requests"]
+
+    def request(
+        method: str, path: str, payload: object = None
+    ) -> list[dict[str, object]] | None:
+        seen.append((method, path, payload))
+        if method == "GET":
+            return [{"id": 7, "body": "[LLM] <!-- needs-filing -->\nold"}]
+        return None
+
+    monkeypatch.setattr(api, "request", request)
+    batch.run(["acme/app"], write=True, today=TODAY)
+    assert ("DELETE", "/repos/acme/app/issues/1/labels/needs-filing", None) in seen
+    [(_, path, payload)] = [r for r in seen if r[0] == "PATCH"]
+    assert path == "/repos/acme/app/issues/comments/7"
+    assert "complete" in payload["body"]
