@@ -259,7 +259,7 @@ function writeBlock(role: Role, lexical: string | undefined, worktree: string, r
 	const main = resolved && repo ? aliasesOf(repo).find((root) => inside(root, resolved)) : undefined;
 	if (main !== undefined && resolved) return { block: true, reason: `role ${role.name} may not change the main checkout ${repo}. Use ${worktree + resolved.slice(main.length)} in your worktree instead` };
 	if (resolved && aliasesOf(agentDir).some((root) => inside(root, resolved))) return { block: true, reason: installedReason(role, agentDir, worktree) };
-	return { block: true, reason: `role ${role.name} may write only inside ${worktree} or the temp dir ${os.tmpdir()}` };
+	return { block: true, reason: `role ${role.name} may write only inside ${worktree} or the temp dir ${os.tmpdir()}. Work in another repo needs a new writer fork with that repo as target: reply blocked and the lead starts it` };
 }
 
 const installedReason = (role: Role, agentDir: string, worktree: string) => `role ${role.name} may not change installed prompt files under ${agentDir}. Edit the source in ${worktree}/src/llm_prompts/prompts/ instead`;

@@ -1,6 +1,7 @@
-// Lists the paths a shell command writes through redirects, tee, cp and mv, so the writer guard can check them.
+// Lists the paths a shell command writes through redirects, tee, cp, mv, git, mkdir, touch and sed -i, so the writer guard can check them.
 import os from "node:os";
 import path from "node:path";
+import { commandWrites } from "./cmd/writes.ts";
 
 export type Token = { word: string; op?: boolean; dynamic?: boolean };
 
@@ -80,7 +81,7 @@ export const withoutAssignments = (words: Token[]) => words.slice(Math.max(0, wo
 export const homeWord = (word: string) => word.replace(/^(?:~|\$HOME|\$\{HOME\})(?=\/|$)/, os.homedir());
 
 /** The operands of a cp or mv that it writes: its `-t` directory, else its last operand when it has two or more. */
-function copyTarget(args: Token[]): Token | undefined {
+export function copyTarget(args: Token[]): Token | undefined {
 	const flagged = args.findIndex(({ word }) => word === "-t" || word === "--target-directory");
 	if (flagged !== -1) return args[flagged + 1];
 	const joined = args.find(({ word }) => word.startsWith("--target-directory="));
@@ -104,8 +105,7 @@ export function shellWrites(command: string, cwd: string): string[] | undefined 
 	const endCommand = (separator?: string) => {
 		const [name, ...args] = withoutAssignments(words);
 		if (name?.word === "cd") dir = resolve(args[0] ?? { word: "~" })[0] ?? dir;
-		if (name?.word === "tee") writes.push(...args.filter(({ word }) => !word.startsWith("-")).flatMap(resolve));
-		if (name?.word === "cp" || name?.word === "mv") writes.push(...resolve(copyTarget(args)));
+		if (name) writes.push(...commandWrites(name.word, args, dir));
 		if (separator === "(") outerDirs.push(dir);
 		if (separator === ")") dir = outerDirs.pop() ?? dir;
 		words = [];
