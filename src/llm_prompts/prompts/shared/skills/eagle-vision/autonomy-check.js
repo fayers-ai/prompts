@@ -12,7 +12,7 @@ const BLOCKERS = {
       items: {
         type: 'object',
         properties: {
-          kind: { type: 'string', enum: ['contradiction', 'missing-input', 'user-decision'] },
+          kind: { type: 'string', enum: ['contradiction', 'missing-input', 'user-decision', 'unreachable'] },
           reason: { type: 'string' },
         },
         required: ['kind', 'reason'],

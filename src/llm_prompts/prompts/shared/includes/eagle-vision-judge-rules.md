@@ -5,5 +5,6 @@
   - `contradiction` - two parts of the brief disagree.
   - `missing-input` - the node needs an interface or input that no dependency's Out or listed input provides.
   - `user-decision` - a choice only the user can make.
+  - `unreachable` - an Accept criterion that no change inside the node's Scope can make pass, with every dependency built to plan.
 - MUST check each candidate blocker against the NEVER list before returning it.
 - Return every blocker with its kind and one-line reason. No blockers means YES. Without a structured-answer tool, reply bare `YES`, or `NO` then one blocker per line.
