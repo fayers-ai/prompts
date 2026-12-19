@@ -5,6 +5,23 @@ import { ROLES, decide } from "../../../../src/llm_prompts/prompts/pi/extensions
 const block = (command: string) => decide(ROLES.writer, "bash", { command }, "/wt", "/repo", "/agent")?.reason ?? "";
 
 describe("writer guard on bash writes", () => {
+	test("worktree add, clone, git -C writes, mkdir, touch and sed -i outside the worktree are blocked with the new-fork next step", () => {
+		for (const command of [
+			"git worktree add /other/wt -b feat",
+			"git -C /other worktree add ../x/wt",
+			"git clone https://example.com/r.git /other/r",
+			"git -C /other commit -m x",
+			"git -C /other add -A",
+			"mkdir -p /other/d",
+			"touch /other/f",
+			"sed -i s/a/b/ /other/f",
+			"sed -i.bak -e s/a/b/ /other/f",
+			"cd /other && git worktree add wt",
+		]) assert.match(block(command), /new writer fork with that repo as target: reply blocked/, command);
+		for (const command of ["git worktree add wt", "git clone https://example.com/r.git", "git -C sub commit -m x", "git -C /other status", "git -C /other log", "mkdir -p d", "touch /tmp/f", "sed -i s/a/b/ f", "sed s/a/b/ /other/f", "git worktree list"])
+			assert.equal(block(command), "", command);
+	});
+
 	test("bash writes outside the worktree are blocked, writes inside it, to temp and to /dev are not", () => {
 		for (const command of [
 			"echo x > /other/f",

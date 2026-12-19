@@ -1,6 +1,6 @@
 ---
 name: lead
-description: Run a pipeline of delegates that each own one change from request to a merged PR or code review. Use when a lead session staffs one or more changes.
+description: Run a pipeline of delegates that each own one change from request to a merged PR or code review. Use when a lead session staffs changes.
 ---
 
 # lead
@@ -10,19 +10,20 @@ description: Run a pipeline of delegates that each own one change from request t
 ## Intake
 
 - Where the repo tracks work in issues, MUST file each new problem as a short issue per the `llm-prompts` skill's `issue-rules.md` part before starting its owner.
-- MUST get the user's approval for any item they did not ask for.
+- MUST get the user's approval for any item they did not request.
 - MUST track each item as its own memory `task/` entity.
 - MUST keep cross-change facts in one `batch/<name>` memory entity, linked to each `task/` with `depends-on`. An owner MUST write only its own `task/`.
-- SHOULD order work by workflow gain first.
+- SHOULD order work by gain.
 
 ## Owners
 
 - MUST start one owner delegate per change or group of related changes in one repo.{% if AGENT == "pi" %} Each is a `fork` `team` with `branch` and `base`,
-  so its writers land on that branch and it pushes it.
+  so its writers land on that branch and it pushes.
   Its `target` MUST be the change's repo checkout{% else %} Each can start its own delegates,
   with each writer in its own worktree or the repo's isolated workspace mechanism{% endif %}.
+- A steer never moves a writer to another repo. Start a new writer with that `target`.
 - MUST start each owner and its writer on {% if AGENT == "pi" %}the Mechanical tier (`agent` `worker@sonnet` with `role` `team`){% else %}a Sonnet tier (`-mid`){% endif %},
-  and only design or review work on {% if AGENT == "pi" %}the Judgment tier{% else %}Opus{% endif %}.
+  and only design or review on {% if AGENT == "pi" %}the Judgment tier{% else %}Opus{% endif %}.
 - MUST skip an issue someone has started. For a GitHub issue, check it per the `llm-prompts` skill's `issue-rules.md` Status part.
 - Each owner task MUST be self-contained: issues, branch, test command, that it may push and open the PR, and that it follows this Owners section.
 - The lead MUST only start the owner and read its one-line result. MUST NOT run the change's review, tests, push or merge steps itself.
@@ -61,7 +62,7 @@ description: Run a pipeline of delegates that each own one change from request t
 {% if AGENT == "pi" %}
 - MUST link each owner's PR to its work ask: start the owner with `work`, so the PR URL in its reply `ref` links it, else `work link`.
   The `work` tool wakes the lead on each event below except `merged`, which wakes it only when an ask newly went stale, or the merge ends an ask and a queued ask can start.
-  MUST handle `merged` at the next turn. MUST NOT `watch gh-pr` linked PRs.
+  MUST handle `merged` next turn. MUST NOT `watch gh-pr` linked PRs.
 - At session start, MUST list open agent PRs in the user's repos. For each with no linked ask, `work add`, `work link`, then start an owner.
 {% else %}
 - MUST run one background watch over all the user's open PRs or reviews across the repos, per `watch.md`, in follow mode.
@@ -74,14 +75,14 @@ description: Run a pipeline of delegates that each own one change from request t
 {% if AGENT == "pi" %}
   - `failed CI`, `has new comments`, `is blocked`, `has a merge conflict`, `left the merge queue`,
     `failed its merge-queue checks` or `has made no progress` -> `fork_resume` the owner that replied for the PR's branch, with a task.
-    MUST NOT act where it still runs. With none, start a new owner that checks out the pushed branch.
-    A flagged-PR note naming a `fork_resume`: MUST run it in the same turn. With none, start a new fork for the PR. MUST NOT wait for the user.
+    MUST NOT act where it still runs. With none, start a new owner on the pushed branch.
+    A flagged-PR note naming a `fork_resume`: MUST run it that turn. With none, start a new fork for the PR. MUST NOT wait.
 {% endif %}
   - {% if AGENT == "pi" %}`had CI cancelled`{% else %}`ci=cancelled`{% endif %} -> `gh run rerun <id>` for each run from `gh run list --commit <head> --status cancelled`.
-  - `merged` -> delete the branch. In that turn, tell only owners of dependent changes to rebase once per step 6.
+  - `merged` -> delete the branch. Tell only owners of dependent changes to rebase once per step 6.
   - {% if AGENT == "pi" %}`closed` or `waits on CI approval`{% else %}`state=CLOSED` or `ci=approval`{% endif %} -> ask the user.
 - On each merge, MUST record it in memory and resolve its task.
 
 ## Staffing
 
-- SHOULD keep the delegate count near the configured cap, and refill it after every result, within the in-flight review limit.
+- SHOULD keep the delegate count near the configured cap, refilling after each result, within the in-flight review limit.

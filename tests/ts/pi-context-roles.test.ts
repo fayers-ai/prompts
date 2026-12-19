@@ -380,7 +380,7 @@ describe("child mode", () => {
 		const input = { command: "ls /main" };
 		assert.equal((await call(file, "bash", input)).result, undefined);
 		assert.equal(input.command, "cd '/wt/a' && ls /wt/a");
-		assert.deepEqual((await call(file, "edit", { path: "/other/x" })).result, { block: true, reason: `role writer may write only inside /wt/a or the temp dir ${os.tmpdir()}` });
+		assert.deepEqual((await call(file, "edit", { path: "/other/x" })).result, { block: true, reason: `role writer may write only inside /wt/a or the temp dir ${os.tmpdir()}. Work in another repo needs a new writer fork with that repo as target: reply blocked and the lead starts it` });
 		assert.match(String(((await call(file, "fork", {})).result as any).reason), /may not use fork/);
 		assert.match(String(((await call(handshake({ role: "writer" }), "write", { path: "x" })).result as any).reason), /no worktree/);
 	});
