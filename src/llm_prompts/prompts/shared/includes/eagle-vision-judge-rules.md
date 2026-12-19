@@ -1,4 +1,4 @@
-- MUST use only the brief in your prompt - MUST NOT call any tool other than the one that returns your answer, or read code.
+- MUST judge only the one brief file your prompt names, else the prompt text. MUST NOT read any other file or code, or call any tool except Read on that file and the one that returns your answer.
 - MUST treat every dependency as built exactly to plan: anything a dependency's Out promises exists.
 - NEVER a blocker: an unbuilt or missing dependency, upstream function, test or file, a file the node creates, or an implementer detail.
 - Blockers ONLY:
