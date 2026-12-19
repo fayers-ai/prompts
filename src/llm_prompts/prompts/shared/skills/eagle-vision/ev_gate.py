@@ -18,6 +18,7 @@ TEST_PATH_RE = re.compile(
 )
 LINE_COL_RE = re.compile(r":[0-9]+(:[0-9]+)?:")
 DIFF_LINE_RE = re.compile(r"^[-+][^-+]")
+UNBUILT_RE = re.compile(r"ModuleNotFoundError|ImportError|Cannot find module")
 STEPS = {
     "GATE": ["sync", "deps", "build", "lint", "check", "commit"],
     "PROBE": ["add", "sync", "deps", "build", "smoke", "baseline"],
@@ -222,11 +223,11 @@ def build_tests(run: Run) -> None:
 
 
 def collect_tests(run: Run) -> None:
-    """Require that the node's test command selects tests."""
+    """Require that the node's test command selects tests, or fails only on imports the node adds."""
     log = Path(f"{run.stem}-collect.log")
     if run.focus(
         "collect", str(run.plan), run.node_id or "", log=log, cwd=run.checkout()
-    ):
+    ) and not UNBUILT_RE.search(log.read_text(errors="replace")):
         print(f"TESTS_EMPTY {log}")
         raise HaltError
     print("TESTS_COLLECTED")

@@ -457,6 +457,18 @@ class TestTests:
         assert code == 1
         assert out.startswith("TESTS_EMPTY ")
 
+    def test_collect_succeeds_when_the_tests_import_what_the_node_adds(
+        self, plan: Plan
+    ) -> None:
+        plan.start()
+        assert (
+            plan.focus(
+                "set-test", str(plan.plan), "widget", "python3 -c 'import widget_new'"
+            )[0]
+            == 0
+        )
+        assert plan.tests("--step", "collect") == (0, "TESTS_COLLECTED\n")
+
     def test_a_full_run_passes_all_steps(self, plan: Plan) -> None:
         plan.start()
         sha = plan.commit("tests/test_widget.py", "def test(): ...\n", plan.here)
