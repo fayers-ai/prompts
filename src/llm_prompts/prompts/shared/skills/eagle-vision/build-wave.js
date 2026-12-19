@@ -8,7 +8,7 @@ export const meta = {
     { title: 'Build', detail: 'test writer, implementer, gate fixers' },
     { title: 'Gate', detail: 'sync, deps, build, new-lint check and focus.py check --node-only per node' },
     { title: 'Merge', detail: 'rebase + fast-forward onto the target branch, wave build, check-wave per touched dir' },
-    { title: 'Triage', detail: 'classify red checks; regressions and plan defects escalate' },
+    { title: 'Triage', detail: 'classify red checks; regressions, lint gaps and plan defects escalate' },
   ],
 }
 
@@ -48,7 +48,7 @@ const MARKERS = obj({ lines: STRS, denied: DENIED }, ['lines'])
 const TESTS = obj({ files: STRS, notes: STR, denied: DENIED }, ['files'])
 const IMPL = obj({ status: { type: 'string', enum: ['done', 'blocked'] }, note: STR, files: STRS, denied: DENIED }, ['status', 'note'])
 const RESOLVE = obj({ status: { type: 'string', enum: ['resolved', 'skipped'] }, note: STR, files: STRS, denied: DENIED }, ['status', 'note'])
-const TRIAGE = obj({ failures: { type: 'array', items: obj({ dir: STR, test: STR, kind: { type: 'string', enum: ['unbuilt', 'regression', 'plan-defect'] }, node: STR, laterNode: STR, fix: STR }, ['dir', 'test', 'kind', 'fix']) }, denied: DENIED }, ['failures'])
+const TRIAGE = obj({ failures: { type: 'array', items: obj({ dir: STR, test: STR, kind: { type: 'string', enum: ['unbuilt', 'regression', 'lint-gap', 'plan-defect'] }, node: STR, laterNode: STR, fix: STR }, ['dir', 'test', 'kind', 'fix']) }, denied: DENIED }, ['failures'])
 
 const makeNode = id => {
   const [dir, slug] = id.includes('/') ? id.split('/') : ['.', id]
@@ -313,6 +313,7 @@ Merged in wave ${WAVE}: ${mergedIds.join(', ')}. Not merged: ${unmerged.join(', 
 Use "${FOCUS} waves ${PLAN}" and "${FOCUS} show ${PLAN} <node>" for the plan, and the merged code on the target branch of each touched repo. Classify every failing test or error:
 - unbuilt: caused by a node of this wave that was not merged; name it in node.
 - regression: caused by merged code of this wave; name the node and give the exact fix as file:line plus the change.
+- lint-gap: a fast check (lint, format, line length, template lint) fails on merged code of this wave and ${PLAN}/build.sh's ev_lint does not run it; name the node and give the code fix as file:line plus the command to add to ev_lint.
 - plan-defect: the failing site (the test, or the file and symbol of a lint, format, type, import or build error) is in the Scope of a node in a later wave, or the plan misses it; name the later node in laterNode and quote its Scope entry in fix.`
 
 // ---- Control flow ----

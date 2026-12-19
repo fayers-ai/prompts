@@ -79,7 +79,7 @@ MUST follow `{{SKILL_DIR}}/plan/criteria.md` for every node's criteria and the p
   one {{TOOL_AGENT}} per `agent()` call, with{% endif %} `{plan: <dir>, skill: {{SKILL_DIR}}, wave, stamp}`
   (`probeOnly` before wave 1).
 {% endif %}
-- Build steps go in `<dir>/build.sh`, overriding the script's `HOOKS`, and MUST include `ev_lint` running every cheap repo guard a node can break (line length, template lint).
+- Build steps go in `<dir>/build.sh`, overriding the script's `HOOKS`, and MUST include `ev_lint` running each fast check in the repo's check recipe.
 - MUST fix each escalation (asking the user what only they decide), run `focus.py reset <dir> <node>`, then {% if AGENT == "pi" %}`fork_resume` the fork{% else %}`resume: true`{% endif %}.
 - MUST check running waves every 5 min and
 {% if AGENT == "pi" %}

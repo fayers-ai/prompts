@@ -482,6 +482,36 @@ class TestBuildWave:
         assert "plan-defect" in escalation["reason"]
         assert out["result"]["nextWaveSafe"] is False
 
+    def test_lint_gap_triage_escalates_to_the_lead_with_the_fix(
+        self, bare: Project
+    ) -> None:
+        gap = {
+            "dir": ".",
+            "test": "line-length",
+            "kind": "lint-gap",
+            "node": "alpha",
+            "fix": "src/a.py:3 wrap the line, add ruff to ev_lint",
+        }
+        shell = scripted_shell(
+            bare,
+            "alpha",
+            checks=[
+                "CHECK_OK workspace /logs/wave.log",
+                "CHECK_FAIL . /logs/root.log",
+            ],
+        )
+        out = bare.run(shell | {"triage": {"failures": [gap]}})
+        assert "error" not in out
+        (triage,) = [c for c in out["calls"] if c["label"].startswith("triage")]
+        assert "- lint-gap: " in triage["prompt"]
+        assert out["result"]["escalations"] == [
+            {
+                "what": "alpha",
+                "reason": f"lint-gap in . line-length: {gap['fix']}",
+            }
+        ]
+        assert out["result"]["nextWaveSafe"] is False
+
     def test_probe_worktree_lives_until_the_last_wave_finishes(
         self, bare: Project
     ) -> None:
