@@ -183,7 +183,7 @@ def commit(run: Run) -> None:
     run.checkout()
     if run.git("branch", "--show-current") == run.target:
         raise run.state("worktree is on the target branch")
-    subject = run.value('ev_subject "$@"', run.node_id or "")
+    subject = run.value('ev_node_subject "$@"', run.node_id or "")
     if run.git("status", "--porcelain"):
         run.git("add", "-A")
         run.git("commit", "-q", "-m", subject)

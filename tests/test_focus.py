@@ -384,6 +384,41 @@ class TestSetTest:
             mod.cmd_set_test(base, "nope", "pytest")
 
 
+class TestSetSubject:
+    """Tests for the set-subject command."""
+
+    def test_sets_the_subject_keeping_commas_through_rename_and_links(
+        self, mod: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        base = tmp_path / "plan"
+        mod.cmd_init(base)
+        mod.cmd_add(base, "widget", {})
+        mod.cmd_add(base, "other", {})
+        capsys.readouterr()
+        mod.cmd_set_subject(base, "widget", "feat(ui): add a, b and c")
+        assert capsys.readouterr().out == "widget subject: feat(ui): add a, b and c\n"
+        mod.cmd_set_subject(base, "widget", "fix(ui): widget, again")
+        mod.edit_links(base, "widget", {"depends": ["other"]}, add=True)
+        mod.cmd_rename(base, "widget", "gadget")
+        text = mod.node_path(base, "gadget", "todo").read_text()
+        assert text.count("subject:") == 1
+        assert mod.node_subject(text) == "fix(ui): widget, again"
+        with pytest.raises(mod.FocusError, match="subject must be one line"):
+            mod.cmd_set_subject(base, "gadget", "a\nb")
+
+    def test_refuses_a_done_node(self, mod: ModuleType, tmp_path: Path) -> None:
+        base = tmp_path / "plan"
+        mod.cmd_init(base)
+        mod.cmd_add(base, "widget", {})
+        mod.cmd_set_test(base, "widget", "true")
+        mod.cmd_built(base, "widget")
+        mod.cmd_pass(base, "widget")
+        with pytest.raises(
+            mod.FocusError, match="'widget' is done: its commit subject is fixed"
+        ):
+            mod.cmd_set_subject(base, "widget", "feat: widget")
+
+
 class TestOutsideScope:
     """Tests for filtering changed paths by a node's scope."""
 
@@ -766,6 +801,15 @@ class TestSameFileWaves:
         assert self._waves(mod, base) == before
 
 
+def other_warnings(err: str) -> str:
+    """The warnings in `err` that are not about a missing commit subject."""
+    return "".join(
+        line
+        for line in err.splitlines(keepends=True)
+        if "no commit subject" not in line
+    )
+
+
 class TestJoinWarning:
     """Tests for the join command's advisory warning on mentions without a depends path."""
 
@@ -791,7 +835,7 @@ class TestJoinWarning:
         mod.cmd_join(base)
         captured = capsys.readouterr()
         assert captured.out == "nothing to join\n"
-        assert captured.err == self.WARNING
+        assert other_warnings(captured.err) == self.WARNING
 
     def test_no_warning_when_a_depends_path_exists_or_output_is_own(
         self, mod: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]
@@ -802,11 +846,11 @@ class TestJoinWarning:
         self._mention(mod, base, "maker", "Thing")
         capsys.readouterr()
         mod.cmd_join(base)
-        assert capsys.readouterr().err == ""
+        assert other_warnings(capsys.readouterr().err) == ""
         mod.edit_links(base, "user", {"depends": ["mid"]}, add=False)
         mod.edit_links(base, "maker", {"depends": ["user"]}, add=True)
         mod.cmd_join(base)
-        assert capsys.readouterr().err == ""
+        assert other_warnings(capsys.readouterr().err) == ""
 
     def test_no_warning_when_an_interface_node_mediates(
         self, mod: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]
@@ -815,7 +859,7 @@ class TestJoinWarning:
         mod.edit_links(base, "user", {"inputs": ["Thing"]}, add=True)
         capsys.readouterr()
         mod.cmd_join(base)
-        assert capsys.readouterr().err == ""
+        assert other_warnings(capsys.readouterr().err) == ""
 
     def test_names_sibling_producer_by_its_dir_and_ignores_call_signature(
         self, mod: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]
@@ -829,7 +873,7 @@ class TestJoinWarning:
         self._mention(mod, parent / "app", "user", "Thing(x)")
         capsys.readouterr()
         mod.cmd_join(parent / "app")
-        assert capsys.readouterr().err == (
+        assert other_warnings(capsys.readouterr().err) == (
             "warning: user mentions `Thing`, output of core/maker, with no depends path\n"
         )
 
@@ -846,7 +890,7 @@ class TestJoinWarning:
         self._mention(mod, parent / "app", "user", "Thing")
         capsys.readouterr()
         mod.cmd_join(parent / "app")
-        assert capsys.readouterr().err == ""
+        assert other_warnings(capsys.readouterr().err) == ""
 
 
 class TestJoinCodeWarnings:
@@ -870,7 +914,7 @@ class TestJoinCodeWarnings:
     ) -> str:
         capsys.readouterr()
         mod.cmd_join(base)
-        return capsys.readouterr().err
+        return other_warnings(capsys.readouterr().err)
 
     def test_warns_of_a_scope_file_that_moved(
         self,
@@ -1212,6 +1256,24 @@ class TestJoin:
         assert nodes["user"]["depends"] == ["interface-thing"]
         assert capsys.readouterr().out == (
             "maker depends on interface-thing\nuser depends on interface-thing\n"
+        )
+
+    def test_warns_of_each_unfinished_node_without_a_commit_subject(
+        self, mod: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        base = self._plan(mod, tmp_path)
+        mod.cmd_add(base, "shipped", {})
+        mod.cmd_set_test(base, "shipped", "true")
+        mod.cmd_built(base, "shipped")
+        mod.cmd_pass(base, "shipped")
+        mod.cmd_set_subject(base, "maker", "feat: maker")
+        capsys.readouterr()
+        mod.cmd_join(base)
+        warning = (
+            "warning: {} has no commit subject, set one with focus.py set-subject\n"
+        )
+        assert capsys.readouterr().err == "".join(
+            warning.format(node_id) for node_id in ("user", "interface-thing")
         )
 
     def test_existing_depends_edge_is_kept(

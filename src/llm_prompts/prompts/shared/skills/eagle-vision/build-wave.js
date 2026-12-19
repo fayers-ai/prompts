@@ -78,6 +78,7 @@ const HOOKS = [
 
 const FUNCS = [
   'ev_pkg() { ev_worktree_paths "$1" "$2" | { read -r _ p; echo "$p"; }; }',
+  'ev_node_subject() { local d=. s="$1" f v=; case "$1" in */*) d="${1%%/*}"; s="${1#*/}" ;; esac; for f in "$EV_PLAN/$d"/nodes/{,building/,testing/,done/}"$s.md"; do [ -f "$f" ] && { v=$(sed -n \'2,/^---$/s/^subject: //p\' "$f" | head -n 1); break; }; done; [ -n "$v" ] && echo "$v" || ev_subject "$1"; }',
   'ev_sync() { local l p; while read -r l p; do ( cd "$p" || { echo "SYNC_FAIL $l missing $p"; exit 0; }; git merge-base --is-ancestor "$EV_TARGET" HEAD && exit 0; if git merge-base --is-ancestor HEAD "$EV_TARGET"; then git merge -q --ff-only "$EV_TARGET" > /dev/null 2>&1 || echo "SYNC_FAIL $l local changes overlap $EV_TARGET"; else echo "SYNC_SKIP $l has node commits"; fi ) < /dev/null; done < <(ev_worktree_paths "$1" "$2"); }',
   'ev_rows() { local l p b; while read -r l p; do ( cd "$p" 2> /dev/null && b=$(git branch --show-current) && echo "ROW $1 $l $p ${b:--} $(git rev-parse HEAD) $(git rev-parse "$EV_TARGET") $(git rev-list --count "$EV_TARGET"..HEAD) $(git status --porcelain | wc -l | tr -d " ")" || echo "ROW_MISSING $1 $l" ); done < <(ev_worktree_paths "$1" "$2"); }',
   'ev_keep() { local l p; while read -r l p; do cd "$p" 2> /dev/null || { echo "nocd $l"; return; }; [ -z "$(git status --porcelain)" ] || { echo "dirty $l"; return; }; git merge-base --is-ancestor HEAD "$EV_TARGET" || { echo "notontarget $l"; return; }; done < <(ev_worktree_paths "$1" "$2"); }',
@@ -165,7 +166,7 @@ const scoutScript = () => [
   `  if [ "$w" -lt ${WAVE} ]; then`,
   '    [ "$state" = done ] || continue',
   '    repo=$(ev_repo "$dir") || { echo "PRE_MISSING $id nocd"; continue; }',
-  '    subject=$(ev_subject "$id")',
+  '    subject=$(ev_node_subject "$id")',
   '    if (cd "$repo" && git log --format=%s "$EV_TARGET" < /dev/null | grep -Fxq -- "$subject"); then echo "PRE_OK $id"; else echo "PRE_MISSING $id"; fi',
   `  elif [ "$w" -eq ${WAVE} ]; then`,
   `    if ${FOCUS} ready "${PLAN}" "$id" < /dev/null > /dev/null 2>&1; then r=ready; else r=notready; fi`,
@@ -194,7 +195,7 @@ const setupPrompt = n => scriptPrompt(`create the isolated git worktree for plan
 const resumeScript = n => [
   `[ -d "${pkgDirOf(n)}" ] || { echo "NO_WORKTREE ${n.name}"; exit 0; }`,
   `ev_sync ${n.name} ${n.dir}`,
-  n.done ? `cd "${pkgDirOf(n)}" && if [ -n "$(git status --porcelain)" ]; then git add -A && git commit -q -m "$(ev_subject ${n.id})" || echo "SETUP_FAIL ${n.name} commit"; fi`
+  n.done ? `cd "${pkgDirOf(n)}" && if [ -n "$(git status --porcelain)" ]; then git add -A && git commit -q -m "$(ev_node_subject ${n.id})" || echo "SETUP_FAIL ${n.name} commit"; fi`
     : REBUILD.includes(n.id) ? '' : `cd "${pkgDirOf(n)}" && if [ -f "${nodeFile(n)}" ] || [ -f "${nodeFile(n, 'building')}" ]; then ${FOCUS} built "${PLAN}" ${n.id} || echo "SETUP_FAIL ${n.name} built"; fi`,
   `ev_rows ${n.name} ${n.dir}`,
 ].filter(Boolean)
@@ -233,7 +234,7 @@ const mergeScript = (passed, byId, touched, tag) => {
   const joinArm = state => [
     `  if [ ! -f "${J}" ]; then`,
     `    cd "${PLAN}" || ${state(`nocd ${PLAN}`)}`,
-    `    ${FOCUS} join "${PLAN}" > "${J}.tmp" 2>&1 < /dev/null || ${state(`focus.py join failed ${J}.tmp`)}`,
+    `    ${FOCUS} join "${PLAN}" > "${J}.tmp" 2> "${J}.err" < /dev/null || ${state(`focus.py join failed ${J}.err`)}`,
     `    mv "${J}.tmp" "${J}" || ${state(`mv ${J}.tmp failed`)}`,
     '  fi',
     `  if [ "$(cat "${J}")" != 'nothing to join' ]; then sed 's/^/MERGE_JOIN /' "${J}"; exit 1; fi`,

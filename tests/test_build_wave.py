@@ -291,6 +291,28 @@ def _runner_script(prompt: str) -> str:
     return prompt[prompt.index("\n\n", prompt.index("3. Even when")) + 2 :]
 
 
+def _prelude_output(project: Project, tmp_path: Path, script: str) -> list[str]:
+    """Run `script` in bash after the shell prelude of a wave's setup runner, returning its lines."""
+    out = project.run(scripted_shell(project, "alpha"))
+    assert out["result"]["escalations"] == []
+    assert out["result"]["nextWaveSafe"] is True
+    (gate,) = [c for c in out["calls"] if c["label"] == "setup:alpha"]
+    prelude = "\n".join(
+        takewhile(
+            lambda l: not l.startswith("ev_keep()"),
+            _runner_script(gate["prompt"]).splitlines(),
+        )
+    )
+    (tmp_path / "prelude.sh").write_text(prelude)
+    return subprocess.run(
+        ["bash", "-c", script],
+        cwd=tmp_path,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.splitlines()
+
+
 class TestBuildWave:
     """Tests for one wave of the generic build workflow."""
 
@@ -365,37 +387,73 @@ class TestBuildWave:
             if label.endswith(":beta") and not label.startswith("setup")
         ]
 
+    def test_a_join_warning_alone_does_not_escalate_the_wave(
+        self, project: Project
+    ) -> None:
+        project.add_node("alpha")
+        project.add_node("later", depends=["alpha"])
+        project.focus("join")
+        seed_lint_baseline(project, "main")
+        stubbed = scripted_shell(project, "alpha")["shell"]
+        out = project.run(
+            {"stub": {k: stubbed[k] for k in _STUBBED_LABELS}}, skill=str(_SKILL)
+        )
+        assert out["result"]["escalations"] == []
+        assert out["result"]["passed"] == ["alpha"]
+
+    def test_a_join_that_changes_the_plan_escalates_the_wave(
+        self, project: Project
+    ) -> None:
+        project.add_node("alpha")
+        project.focus("add", "beta", "--inputs", "Thing")
+        project.focus("add", "gamma", "--outputs", "Thing")
+        seed_lint_baseline(project, "main")
+        stubbed = scripted_shell(project, "alpha")["shell"]
+        out = project.run(
+            {"stub": {k: stubbed[k] for k in _STUBBED_LABELS}}, skill=str(_SKILL)
+        )
+        (escalation,) = out["result"]["escalations"]
+        assert "focus.py join changed the plan" in escalation["reason"]
+        assert out["result"]["passed"] == []
+
     def test_default_target_is_main_and_default_subject_is_a_conventional_commit(
         self, bare: Project, tmp_path: Path
     ) -> None:
-        out = bare.run(scripted_shell(bare, "alpha"))
-        assert out["result"]["escalations"] == []
-        assert out["result"]["nextWaveSafe"] is True
-        (gate,) = [c for c in out["calls"] if c["label"] == "setup:alpha"]
-        prelude = "\n".join(
-            takewhile(
-                lambda l: not l.startswith("ev_keep()"),
-                _runner_script(gate["prompt"]).splitlines(),
-            )
+        subjects = _prelude_output(
+            bare,
+            tmp_path,
+            '. prelude.sh; echo "$EV_TARGET"; ev_subject alpha; ev_subject fix-x; ev_subject pkg/fix-y; ev_subject pkg/z',
         )
-        (tmp_path / "prelude.sh").write_text(prelude)
-        subjects = subprocess.run(
-            [
-                "bash",
-                "-c",
-                '. prelude.sh; echo "$EV_TARGET"; ev_subject alpha; ev_subject fix-x; ev_subject pkg/fix-y; ev_subject pkg/z',
-            ],
-            cwd=tmp_path,
-            check=True,
-            capture_output=True,
-            text=True,
-        ).stdout.splitlines()
         assert subjects == [
             "main",
             "feat: alpha",
             "fix: fix-x",
             "fix(pkg): fix-y",
             "feat(pkg): z",
+        ]
+
+    def test_node_subject_is_the_stored_subject_else_the_ev_subject_fallback(
+        self, bare: Project, tmp_path: Path
+    ) -> None:
+        for stage, name, subject in (
+            ("", "alpha", "feat(ui): add alpha, beta"),
+            ("done", "pkg/gamma", "fix(pkg): gamma: again"),
+        ):
+            node, _, slug = name.rpartition("/")
+            path = bare.plan / node / "nodes" / stage / f"{slug}.md"
+            path.parent.mkdir(parents=True)
+            path.write_text(f"---\nsubject: {subject}\n---\n# {slug}\n")
+        bare.build_sh('ev_subject() { echo "chore: custom $1"; }\n')
+        subjects = _prelude_output(
+            bare,
+            tmp_path,
+            ". prelude.sh; ev_node_subject alpha; ev_node_subject pkg/gamma; ev_node_subject delta; ev_node_subject pkg/fix-y",
+        )
+        assert subjects == [
+            "feat(ui): add alpha, beta",
+            "fix(pkg): gamma: again",
+            "chore: custom delta",
+            "chore: custom pkg/fix-y",
         ]
 
     def test_gate_failures_escalate_the_node_and_merge_nothing(
