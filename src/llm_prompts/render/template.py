@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from cline_hooks.plugins.file_structure import MAX_FILES_PER_FOLDER
-from fai_core import FrontendCapability, InstallKind
+from fai_core import FrontendCapability, InstallKind, ToolRole
 from fai_core.definitions.ai.fai_tools.work import Work
 from jinja2 import (
     BaseLoader,
@@ -30,6 +30,7 @@ from jinja2 import (
 from .. import frontends
 from ..home import user_home
 from ..tools import repos
+from .core.frontend import current_frontend, tool_name
 from .shipped import shipped
 
 if TYPE_CHECKING:
@@ -37,6 +38,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
 
+FRONTEND_VAR = "frontend"
 _READ_CACHE: dict[tuple[Path, int, int], str] = {}
 
 
@@ -318,7 +320,7 @@ def _has(context: Context, feature: FrontendCapability | InstallKind) -> bool:
     Returns:
         True when the frontend declares the capability or installs the content kind.
     """
-    return frontends.get(str(context["AGENT"])).supports(feature)
+    return current_frontend(context).supports(feature)
 
 
 @pass_context
@@ -341,6 +343,22 @@ def _has_work_tool(context: Context) -> bool:
 
 
 @pass_context
+def _code_mode(context: Context) -> bool:
+    """Report whether code mode is on for the frontend being rendered for.
+
+    Args:
+        context: Render context, whose ``AGENT`` names the frontend.
+
+    Returns:
+        True when the frontend has code mode and its switch, if it has one, is set.
+    """
+    frontend = current_frontend(context)
+    return frontend.has(FrontendCapability.CODE_MODE) and (
+        frontend.code_mode_env is None or env_set(frontend.code_mode_env)
+    )
+
+
+@pass_context
 def _guards_active(context: Context) -> bool:
     """Report whether the shell guards run in the frontend being rendered for.
 
@@ -359,8 +377,11 @@ _JINJA_ENV.globals.update(
     has=_has,
     guards_active=_guards_active,
     has_work_tool=_has_work_tool,
+    code_mode=_code_mode,
+    tool_name=tool_name,
     FrontendCapability=FrontendCapability,
     InstallKind=InstallKind,
+    ToolRole=ToolRole,
     has_command=_has_command,
     setting=_setting,
     env_set=env_set,
@@ -386,7 +407,8 @@ def substitute_variables(content: str, variables: dict[str, str]) -> str:
     Raises:
         jinja2.TemplateSyntaxError: If ``content`` is not a valid template.
     """
-    return _compile_template(content).render(variables)
+    frontend = frontends.load().get(variables.get("AGENT", ""))
+    return _compile_template(content).render({FRONTEND_VAR: frontend, **variables})
 
 
 def skill_render_variables(skill_dir: str) -> dict[str, str]:

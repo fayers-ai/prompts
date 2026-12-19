@@ -19,7 +19,7 @@ from pathlib import Path
 from jinja2 import nodes
 from jinja2.meta import find_undeclared_variables
 
-from llm_prompts.render.template import skill_render_variables
+from llm_prompts.render.template import FRONTEND_VAR, skill_render_variables
 
 SUFFIXES = (".md", ".j2", ".jinja", ".jinja2")
 ALLOWLIST = Path(__file__).with_name("agent_allowlist.json")
@@ -123,7 +123,7 @@ def known_variables(roots: list[Path]) -> dict[str, set[str]]:
     Returns:
         The known names per template.
     """
-    render_vars = set(skill_render_variables(""))
+    render_vars = set(skill_render_variables("")) | {FRONTEND_VAR}
     shared: set[str] = set()
     agents: dict[str, set[str]] = {}
     for root in roots:

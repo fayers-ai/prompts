@@ -29,12 +29,20 @@ def frontend_guarded(frontend: str) -> bool:
     return frontend in _GUARDED_FRONTENDS
 
 
-def guards_active() -> bool:
-    """Report whether the guards run: pi or Claude Code, or a shell one started."""
+def session_frontend() -> str:
+    """Return the frontend the hooks run in.
+
+    That is the hook frontend, else the agent that started the shell.
+    """
     started = next(
         (name for key, name in _AGENT_SHELL_ENV.items() if os.environ.get(key)), ""
     )
-    return frontend_guarded(os.environ.get(FRONTEND_ENV_KEY) or started)
+    return os.environ.get(FRONTEND_ENV_KEY) or started
+
+
+def guards_active() -> bool:
+    """Report whether the guards run: pi or Claude Code, or a shell one started."""
+    return frontend_guarded(session_frontend())
 
 
 def _update_running() -> bool:

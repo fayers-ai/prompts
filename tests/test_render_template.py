@@ -15,7 +15,7 @@ import pytest
 from cline_hooks.plugins.file_structure import MAX_FILES_PER_FOLDER
 from jinja2 import TemplateSyntaxError
 
-from fai_core import FrontendCapability, InstallKind
+from fai_core import Frontend, FrontendCapability, InstallKind, ToolRole
 from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
 from fai_core.definitions.ai.frontends.codex import Codex
 from fai_core.definitions.ai.frontends.pi import Pi
@@ -29,6 +29,32 @@ from llm_prompts.render.template import (
 )
 from llm_prompts.tools import repos
 from llm_prompts.tools.setup import config_path
+
+NEW_FRONTEND = "futurefront"
+
+
+def _register_new_frontend(
+    monkeypatch: pytest.MonkeyPatch, **declared: object
+) -> type[Frontend]:
+    """Register a frontend only an overlay would define, shaped like Claude Code."""
+    shipped = frontends.load()
+    new = type(
+        "FutureFront",
+        (Frontend,),
+        {
+            "name": NEW_FRONTEND,
+            "install_paths": ClaudeCode.install_paths,
+            "formats": ClaudeCode.formats,
+            "display_name": "Future Front",
+            "rules_label": "AGENTS.md",
+            "capabilities": frozenset(),
+            "native_tools": {},
+            **declared,
+        },
+    )
+    monkeypatch.setattr(frontends, "load", lambda: {**shipped, NEW_FRONTEND: new})
+    return new
+
 
 BRANCHED = (
     "before\n"
@@ -237,6 +263,71 @@ class TestSubstituteVariables:
             substitute_variables("{% if AGENT %}unclosed\n", {"AGENT": "pi"})
 
 
+class TestRenderFromCore:
+    def test_overlay_frontend_renders_its_own_name_and_tools(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _register_new_frontend(
+            monkeypatch,
+            native_tools={ToolRole.SHELL: "run_it", ToolRole.READ: "peek"},
+        )
+        template = (
+            "{{ frontend.display_name }}: "
+            "{{ tool_name(ToolRole.SHELL) }}, {{ tool_name(ToolRole.READ) }}\n"
+        )
+
+        assert (
+            substitute_variables(template, {"AGENT": NEW_FRONTEND})
+            == "Future Front: run_it, peek\n"
+        )
+
+    def test_tool_name_for_a_role_the_frontend_lacks_names_both(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _register_new_frontend(
+            monkeypatch,
+            native_tools={ToolRole.SHELL: "run_it"},
+        )
+
+        with pytest.raises(LookupError, match=rf"(?s)(?=.*{NEW_FRONTEND})(?=.*SEARCH)"):
+            substitute_variables(
+                "{{ tool_name(ToolRole.SEARCH) }}\n", {"AGENT": NEW_FRONTEND}
+            )
+
+    @pytest.mark.parametrize(
+        "case",
+        [
+            ({FrontendCapability.CODE_MODE}, None, {}, "yes\n"),
+            ({FrontendCapability.CODE_MODE}, "FUTURE_CODE_MODE", {}, ""),
+            (
+                {FrontendCapability.CODE_MODE},
+                "FUTURE_CODE_MODE",
+                {"FUTURE_CODE_MODE": "1"},
+                "yes\n",
+            ),
+            (set(), None, {}, ""),
+        ],
+    )
+    def test_code_mode_follows_the_capability_and_its_switch(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+        case: tuple[set[FrontendCapability], str | None, dict[str, str], str],
+    ) -> None:
+        capabilities, code_mode_env, env, expected = case
+        _register_new_frontend(
+            monkeypatch,
+            capabilities=frozenset(capabilities),
+            code_mode_env=code_mode_env,
+        )
+        template = "{% if code_mode() %}\nyes\n{% endif %}\n"
+        with (
+            patch.dict("os.environ", env, clear=True),
+            patch.object(Path, "home", return_value=tmp_path),
+        ):
+            assert substitute_variables(template, {"AGENT": NEW_FRONTEND}) == expected
+
+
 class TestReadText:
     def test_unchanged_file_is_read_once_and_changed_file_is_reread(
         self, tmp_path: Path
@@ -272,18 +363,18 @@ class TestLoadVars:
         (tmp_path / "shared" / "vars.json").write_text(
             json.dumps({"A": "shared", "B": "shared"}), encoding="utf-8"
         )
-        (tmp_path / "pi").mkdir()
-        target = tmp_path / "pi" / "vars.json"
-        target.write_text(json.dumps({"B": "pi"}), encoding="utf-8")
+        (tmp_path / "plain").mkdir()
+        target = tmp_path / "plain" / "vars.json"
+        target.write_text(json.dumps({"B": "plain"}), encoding="utf-8")
 
-        assert load_vars(target) == {"A": "shared", "B": "pi"}
+        assert load_vars(target) == {"A": "shared", "B": "plain"}
 
     def test_missing_shared_file_is_fine(self, tmp_path: Path) -> None:
-        (tmp_path / "pi").mkdir()
-        target = tmp_path / "pi" / "vars.json"
-        target.write_text(json.dumps({"B": "pi"}), encoding="utf-8")
+        (tmp_path / "plain").mkdir()
+        target = tmp_path / "plain" / "vars.json"
+        target.write_text(json.dumps({"B": "plain"}), encoding="utf-8")
 
-        assert load_vars(target) == {"B": "pi"}
+        assert load_vars(target) == {"B": "plain"}
 
 
 class TestSharedSourcesResolveToolVariables:
