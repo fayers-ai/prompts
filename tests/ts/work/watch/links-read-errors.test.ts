@@ -10,7 +10,7 @@ describe("work link read failures", () => {
 	const lines = path.join(bin, "lines.jsonl");
 	const failure = path.join(bin, "failure");
 	const args = path.join(bin, "args.log");
-	fs.writeFileSync(path.join(bin, "fai-prompts"), `#!/bin/sh\necho "$@" >> ${args}\ncase "$*" in *--interval*) sleep 0.2; [ -f ${failure} ] && { cat ${failure} >&2; exit 1; }; sleep 30; exit 0;; esac\n[ -f ${failure} ] && { cat ${failure} >&2; exit 1; }\ncat ${lines}\nexit 124\n`, { mode: 0o755 });
+	fs.writeFileSync(path.join(bin, "fai-prompts"), `#!/bin/sh\necho "$@" >> ${args}\ncase "$*" in *--interval*) for i in $(seq 300); do [ -f ${failure} ] && { cat ${failure} >&2; exit 1; }; sleep 0.1; done; exit 0;; esac\n[ -f ${failure} ] && { cat ${failure} >&2; exit 1; }\ncat ${lines}\nexit 124\n`, { mode: 0o755 });
 	fs.writeFileSync(path.join(bin, "gh"), "#!/bin/sh\necho ok\n", { mode: 0o755 });
 	useEnv(() => ({ PI_CONTEXT_CHILD: undefined, PI_CONTEXT_STREAM_RETRY_MS: "50", PATH: `${bin}${path.delimiter}${process.env.PATH}` }));
 
