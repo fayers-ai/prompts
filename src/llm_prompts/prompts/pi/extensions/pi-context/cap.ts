@@ -48,8 +48,8 @@ export async function stopUnit(unit: string, launch: SystemctlLauncher = launchS
 }
 
 /** Returns a function that wraps a command in a named, capped scope, or leaves it as is where `probe` finds no scope support, and says so once. */
-export function forkCapper(probe: () => boolean = systemdScopeWorks, log: (line: string) => void = console.warn, launch: SystemctlLauncher = launchSystemctl) {
-	let supported: boolean | undefined;
+export function forkCapper(probe: () => boolean = systemdScopeWorks, log: (line: string) => void = console.warn, launch: SystemctlLauncher = launchSystemctl, platform: NodeJS.Platform = process.platform) {
+	let supported: boolean | undefined = platform === "linux" ? undefined : false;
 	return (command: string[], { memoryMax = `${Math.floor(os.totalmem() * MEMORY_MAX_SHARE)}`, cpuQuota = `${Math.floor(os.availableParallelism() * CPU_QUOTA_SHARE * 100)}%` }: ForkLimits = {}): CappedCommand => {
 		if (supported === undefined) {
 			supported = probe();
