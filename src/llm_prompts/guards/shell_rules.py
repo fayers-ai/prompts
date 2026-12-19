@@ -9,13 +9,13 @@ from typing import Any, cast
 from cline_hooks.core.plugin import HookResult, hookimpl
 from cline_hooks.core.vocabulary import PluginScope
 from cline_hooks.handlers.commands import CommandRule, ParsedCommand, extract_commands
+from fai_core import ToolRole
 
 from .shell.external_repo import external_repo_block
+from .. import frontends
 from ..issues.guard import raw_issue_block
-from .gate import GatePlugin, guards_active
+from .gate import GatePlugin, guards_active, session_frontend
 from .git_directory import git_directory, is_linked_worktree, subcommand_at
-
-_ASK_TOOL = "ask_user"
 
 _PORT_MESSAGE = (
     "MUST NOT kill processes by port. "
@@ -25,7 +25,6 @@ _DASH_LETTERS = re.compile(r"(?<!\S)-([a-zA-Z]+)")
 _VOLUME_MESSAGE = (
     "MUST NOT delete a Docker volume to reset state - it may hold pre-existing data. "
     'MUST delete only the specific test rows, e.g. with `psql -c "DELETE FROM <table> WHERE <condition>"` or `sqlite3 <db> "DELETE ..."`. '
-    f"Where the whole volume must go, MUST call the `{_ASK_TOOL}` tool and ask the user to remove it."
 )
 
 _INLINE_JSON_MESSAGE = (
@@ -242,6 +241,16 @@ def _stashes_in_linked_worktree(command: str, roots: list[str]) -> bool:
     )
 
 
+def _volume_message() -> str:
+    """Return the Docker volume block message, naming the frontend's own ask tool where it has one."""
+    try:
+        ask_tool = frontends.get(session_frontend()).tool_name(ToolRole.ASK_QUESTION)
+    except KeyError:
+        ask_tool = None
+    ask = "ask" if ask_tool is None else f"call the `{ask_tool}` tool and ask"
+    return f"{_VOLUME_MESSAGE}Where the whole volume must go, MUST {ask} the user to remove it."
+
+
 def _removes_volumes(cmd: ParsedCommand, _all: list[ParsedCommand]) -> bool:
     """Report `docker compose down` with `-v` or `--volumes`, and `docker volume rm|prune`."""
     compose_down = (
@@ -318,6 +327,7 @@ class ShellRules(GatePlugin):
         """Return the rules where the guards are active, else none."""
         if not guards_active():
             return []
+        volume_message = _volume_message()
         return [
             CommandRule(
                 command="set",
@@ -332,11 +342,11 @@ class ShellRules(GatePlugin):
                 command="lsof", message=_PORT_MESSAGE, validator=_lsof_into_kill
             ),
             CommandRule(
-                command="docker", message=_VOLUME_MESSAGE, validator=_removes_volumes
+                command="docker", message=volume_message, validator=_removes_volumes
             ),
             CommandRule(
                 command="docker-compose",
-                message=_VOLUME_MESSAGE,
+                message=volume_message,
                 validator=_removes_volumes,
             ),
         ]
