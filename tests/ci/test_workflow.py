@@ -42,3 +42,19 @@ def test_macos_runs_on_prs_only_for_platform_specific_files() -> None:
             expected.add(path.relative_to(root).as_posix())
 
     assert set(upgrade_smoke["with"]["macos-paths"].split()) == expected
+
+
+def test_vitest_runs_in_its_own_sharded_job_that_gates_test() -> None:
+    jobs = yaml.safe_load(WORKFLOW.read_text())["jobs"]
+
+    assert "test-ts" in jobs["test"]["needs"]
+    job = jobs["test-ts"]
+    assert job["strategy"]["matrix"]["shard"] == [1, 2, 3]
+    runs = [step for step in job["steps"] if "run" in step]
+    assert [step["run"] for step in runs] == ["just test-ts 2"]
+    assert runs[0]["env"]["TEST_SHARD"] == (
+        "${{ matrix.shard }}/${{ strategy.job-total }}"
+    )
+    (line,) = re.findall(r"^ci-checks:.*$", JUSTFILE.read_text(), re.MULTILINE)
+    assert "test-ts" not in line
+    assert "_checks" not in line

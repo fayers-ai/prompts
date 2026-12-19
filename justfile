@@ -31,10 +31,10 @@ _affected: lint _affected-checks
 _affected-checks: _static-affected test-affected test-ts-affected
 
 [parallel]
-ci: ci-checks test-cov
+ci: ci-checks test-cov (test-ts '2')
 
 [parallel]
-ci-checks: lint-check _checks
+ci-checks: lint-check _static
 
 [parallel]
 _local: _checks test

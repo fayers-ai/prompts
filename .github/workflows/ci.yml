@@ -89,8 +89,27 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
 
+  test-ts:
+    needs: tested-tree
+    if: always() && github.head_ref != 'release-please--branches--main' && !(github.event_name == 'merge_group' && needs.tested-tree.outputs.same == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: fayers-ai/ci/.github/actions/setup@main
+      - run: just test-ts 2
+        env:
+          TEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+
   test:
-    needs: [tested-tree, checks, pytest, uat]
+    needs: [tested-tree, checks, pytest, uat, test-ts]
     if: always() && github.head_ref != 'release-please--branches--main' && !(github.event_name == 'merge_group' && needs.tested-tree.outputs.same == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -101,7 +120,7 @@ jobs:
     steps:
       - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
         run: |
-          echo "A job this check needs did not pass: checks ${{ needs.checks.result }}, pytest ${{ needs.pytest.result }}, uat ${{ needs.uat.result }}." >&2
+          echo "A job this check needs did not pass: checks ${{ needs.checks.result }}, pytest ${{ needs.pytest.result }}, uat ${{ needs.uat.result }}, test-ts ${{ needs.test-ts.result }}." >&2
           exit 1
       - uses: actions/checkout@v7
         with:
