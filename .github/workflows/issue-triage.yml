@@ -55,6 +55,11 @@ jobs:
             echo "::error::The app token is empty. The default token reaches only this repo, so the all-repos triage cannot run."
             exit 1
           fi
+      - name: Read the score flags
+        if: env.HAS_KEY == 'true'
+        run: |
+          rules=$(uv run python -c "import json; from llm_prompts.issues import score as s; f = lambda fl: [{'name': x.name, 'definition': x.definition} for x in fl]; print(json.dumps({'kinds': f(s.KINDS), 'modifiers': f(s.MODIFIERS), 'effort': f(s.EFFORT_FLAGS)}))")
+          echo "TRIAGE_SCORE_RULES=$rules" >> "$GITHUB_ENV"
       - name: Triage open issues in every org repo
         if: env.HAS_KEY == 'true'
         env:
