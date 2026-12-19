@@ -227,19 +227,36 @@ function applyTopics(topics, org) {
 }
 
 // Each pair keeps the oldest issue. An issue with sub-issues, being worked on, or already closed by another pair is never closed.
-function plannedDuplicates(duplicates, issues) {
+// A pair in different repos is never a duplicate, as each repo needs its own fix. It goes to `crossRepo` instead.
+function plannedDuplicates(duplicates, issues, crossRepo = []) {
   const byRef = new Map(issues.map((i) => [refOf(i), i]));
   const closed = new Set();
   const plans = [];
   for (const d of duplicates) {
     const pair = [byRef.get(d.ref), byRef.get(d.of)];
     if (!pair[0] || !pair[1] || pair[0] === pair[1]) continue;
+    if (pair[0].repo !== pair[1].repo) {
+      console.log(`::warning::${d.ref} and ${d.of} are in different repos, so they are not duplicates. Both stay open.`);
+      crossRepo.push(d);
+      continue;
+    }
     const [keep, close] = pair.sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || '') || a.number - b.number);
     if (closed.has(close) || closed.has(keep) || (close.subIssuesSummary && close.subIssuesSummary.total) || progressOf(close)) continue;
     closed.add(close);
     plans.push({ keep, close, reason: d.reason });
   }
   return plans;
+}
+
+// Puts each dropped cross-repo pair into a topic group, so both issues stay grouped.
+function groupCrossRepo(groups, pairs) {
+  for (const d of pairs) {
+    const reason = d.reason || 'related to the same problem';
+    const found = groups.find((g) => g.items.some((it) => it.ref === d.ref || it.ref === d.of));
+    const group = found || { title: 'Same problem in different repos', description: ['These issues need a separate fix in each repo.'], items: [] };
+    if (!found) groups.push(group);
+    for (const ref of [d.ref, d.of]) if (!groups.some((g) => g.items.some((it) => it.ref === ref))) group.items.push({ ref, reason });
+  }
 }
 
 // Closes each duplicate with the reason and adds its labels that the kept issue's repo uses to the kept issue.
@@ -319,7 +336,9 @@ function main(env = process.env) {
     const { summary, model, requests } = triage(issues, triageModels(env), (m, prompt) => askModel(m, prompt, env));
     if (env.TRIAGE_MERGE !== 'false') {
       const parsed = parseSummary(summary);
-      duplicates = plannedDuplicates(parsed.duplicates, issues);
+      const crossRepo = [];
+      duplicates = plannedDuplicates(parsed.duplicates, issues, crossRepo);
+      groupCrossRepo(parsed.groups, crossRepo);
       const closed = new Set(duplicates.map((d) => d.close));
       topics = plannedTopics(parsed.groups, issues, closed);
       if (requests < MAX_REQUESTS) {

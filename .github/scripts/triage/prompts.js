@@ -3,6 +3,7 @@ const SYSTEM_PROMPT =
   'You triage GitHub issues from several repos. Reply with Markdown only. ' +
   'Start with a heading called "Duplicates". Under it, list each issue that reports the same problem as another issue as ' +
   '"- <id> duplicate of <other id>: <one short reason>". List only true duplicates there, not issues that are merely related. ' +
+  'Two issues are duplicates only when they are in the same repo and one fix closes both. Never mark issues in different repos as duplicates, even when the change is the same: group them by topic instead. ' +
   'Then group the other issues under short topic headings, and put issues about the same topic together even when they are in different repos. ' +
   'Under each topic heading, write one or two sentences that describe the topic before its issue lines. ' +
   'List each issue as "- <id> <title>: <one short sentence on why it belongs to the topic>", where <id> is the issue id exactly as given, such as owner/repo#12. ' +
