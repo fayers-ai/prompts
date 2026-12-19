@@ -50,7 +50,7 @@ MUST follow `{{SKILL_DIR}}/plan/criteria.md` for every node's criteria and the p
 - Manage it with `uv run --script "{{SKILL_DIR}}/focus.py" <command> <dir> ...` - `-h` per command.
 - Multi-repo: one plan dir per repo, as siblings, under a parent PLAN.md of only the shared layers.
 - Cross-repo order MUST be `--depends <dir>/<node>`, and commands SHOULD run on the parent with `<dir>/<node>` ids.
-- `set-test` with the criteria. Only `check` marks a node done.
+- `set-test` with the criteria, `set-subject` with its commit subject. Only `check` marks a node done.
 - After Graph, MUST run `join` until clean, and fix or accept each warning (a scope path missing but named like another file, a test command running a test outside scope).
 - `PLAN.md` holds Constraints (build rules, verified facts, target branch, conventions), Checks (one `- <cmd>` per full gate command: tests, lint, format, types),
   Collect (one `- <cmd>` with `{test}`, failing on zero tests) and Later.

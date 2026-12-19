@@ -221,6 +221,14 @@ class TestGateSteps:
         assert (code, out) == (0, f"GATE_PASS {sha}\n")
         assert plan.git("log", "-1", "--format=%s", cwd=plan.here) == "feat: widget"
 
+    def test_commit_uses_the_subject_set_on_the_node(self, plan: Plan) -> None:
+        plan.start()
+        subject = "fix(ui): widget, retried"
+        assert plan.focus("set-subject", str(plan.plan), "widget", subject)[0] == 0
+        plan.node_in("built", "pass")
+        assert plan.gate("--step", "commit")[0] == 0
+        assert plan.git("log", "-1", "--format=%s", cwd=plan.here) == subject
+
     def test_commit_reuses_a_commit_already_made(self, plan: Plan) -> None:
         plan.start()
         plan.node_in("built", "pass")

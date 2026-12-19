@@ -435,14 +435,16 @@ def parse_checks(body: str) -> list[str]:
     ]
 
 
-def node_test_command(text: str) -> str | None:
-    """Read a node's plan-time test command from front matter, or None."""
-    match = match_front_matter(text)
-    for fm_line in match.group(1).splitlines():
-        key, _, value = fm_line.partition(":")
-        if key.strip() == "test":
-            return value.strip()
-    return None
+def front_value(text: str, key: str) -> str | None:
+    """Read a value from a node's front matter, or None."""
+    fields = (
+        ln.partition(":") for ln in match_front_matter(text).group(1).splitlines()
+    )
+    return next((v.strip() for k, _, v in fields if k.strip() == key), None)
+
+
+node_test_command = partial(front_value, key="test")
+node_subject = partial(front_value, key="subject")
 
 
 def render_sections(sections: dict[str, str]) -> str:
@@ -651,6 +653,12 @@ def cmd_join(base: Path, prefix: str = "") -> None:
                 find_node_path(base, node_id).read_text()
             ),
         ),
+        *(
+            f"warning: {prefix}{node_id} has no commit subject, set one with focus.py set-subject"
+            for node_id, node in nodes.items()
+            if node["stage"] != "done"
+            and node_subject(find_node_path(base, node_id).read_text()) is None
+        ),
     ]:
         print(warning, file=sys.stderr)
 
@@ -790,16 +798,28 @@ def fail_and_exit(base: Path, node_id: str, reason: str) -> NoReturn:
     sys.exit(1)
 
 
-def cmd_set_test(base: Path, node_id: str, command: str) -> None:
-    """Set a node's plan-time test command."""
+def set_front_line(base: Path, node_id: str, key: str, value: str, label: str) -> None:
+    """Set a one-line front-matter value of a node."""
     require_known_node(base, node_id)
-    if "\n" in command:
-        raise FocusError("test command must be one line")
+    if "\n" in value:
+        raise FocusError(f"{label} must be one line")
     path = find_node_path(base, node_id)
     write_atomic(
-        path, replace_front_lines(path.read_text(), {"test"}, [f"test: {command}"])
+        path, replace_front_lines(path.read_text(), {key}, [f"{key}: {value}"])
     )
-    print(f"{node_id} test: {command}")
+    print(f"{node_id} {key}: {value}")
+
+
+def cmd_set_test(base: Path, node_id: str, command: str) -> None:
+    """Set a node's plan-time test command."""
+    set_front_line(base, node_id, "test", command, "test command")
+
+
+def cmd_set_subject(base: Path, node_id: str, subject: str) -> None:
+    """Set a node's one-line commit subject."""
+    if require_known_node(base, node_id)[node_id]["stage"] == "done":
+        raise FocusError(f"'{node_id}' is done: its commit subject is fixed")
+    set_front_line(base, node_id, "subject", subject, "subject")
 
 
 def plan_checks(base: Path) -> list[str]:
@@ -1078,6 +1098,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     set_test_parser.add_argument("id")
     set_test_parser.add_argument("test_command")
+    set_subject_parser = add_cmd("set-subject", "Set a node's one-line commit subject")
+    set_subject_parser.add_argument("id")
+    set_subject_parser.add_argument("subject")
     check_parser = add_cmd(
         "check",
         "Fail changes outside scope since --base, run the node's test and the plan's Checks (--node-only: not the Checks), then pass or fail it",
@@ -1129,6 +1152,7 @@ COMMANDS: dict[str, Callable[[argparse.Namespace], None]] = {
     "pass": lambda a: cmd_pass(a.dir, a.id),
     "fail": lambda a: cmd_fail(a.dir, a.id, a.reason),
     "set-test": lambda a: cmd_set_test(a.dir, a.id, a.test_command),
+    "set-subject": lambda a: cmd_set_subject(a.dir, a.id, a.subject),
     "check": lambda a: cmd_check(a.dir, a.id, a.base, a.node_only),
     "check-wave": lambda a: cmd_check_wave(a.dir),
     "collect": lambda a: cmd_collect(a.dir, a.id),

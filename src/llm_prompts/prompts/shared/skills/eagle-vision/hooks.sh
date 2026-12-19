@@ -27,6 +27,7 @@ ev_subject() { local t=feat; case "${1##*/}" in fix-*) t=fix ;; esac; case "$1" 
 # EV_HERE: every node name maps to the one checkout
 [ -z "$EV_HERE" ] || ev_worktree_paths() { echo "$2 $EV_HERE"; }
 ev_pkg() { ev_worktree_paths "$1" "$2" | { read -r _ p; echo "$p"; }; }
+ev_node_subject() { local d=. s="$1" f v=; case "$1" in */*) d="${1%%/*}"; s="${1#*/}" ;; esac; for f in "$EV_PLAN/$d"/nodes/{,building/,testing/,done/}"$s.md"; do [ -f "$f" ] && { v=$(sed -n '2,/^---$/s/^subject: //p' "$f" | head -n 1); break; }; done; [ -n "$v" ] && echo "$v" || ev_subject "$1"; }
 ev_fp() { local l p; while read -r l p; do echo "$l $(cd "$p" && git rev-parse "$EV_TARGET")"; done < <(ev_worktree_paths "$1" "$2") | git hash-object --stdin; }
 ev_sync() { local l p; while read -r l p; do ( cd "$p" || { echo "SYNC_FAIL $l missing $p"; exit 0; }; git merge-base --is-ancestor "$EV_TARGET" HEAD && exit 0; if git merge-base --is-ancestor HEAD "$EV_TARGET"; then git merge -q --ff-only "$EV_TARGET" > /dev/null 2>&1 || echo "SYNC_FAIL $l local changes overlap $EV_TARGET"; else echo "SYNC_SKIP $l has node commits"; fi ) < /dev/null; done < <(ev_worktree_paths "$1" "$2"); }
 ev_rows() { local l p b; while read -r l p; do ( cd "$p" 2> /dev/null && b=$(git branch --show-current) && echo "ROW $1 $l $p ${b:--} $(git rev-parse HEAD) $(git rev-parse "$EV_TARGET") $(git rev-list --count "$EV_TARGET"..HEAD) $(git status --porcelain | wc -l | tr -d " ")" || echo "ROW_MISSING $1 $l" ); done < <(ev_worktree_paths "$1" "$2"); }
