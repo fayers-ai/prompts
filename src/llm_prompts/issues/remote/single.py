@@ -22,6 +22,7 @@ from llm_prompts.issues.remote.values import (
     EFFORT_FIELD,
     PRIORITY_FIELD,
     age_days,
+    scored_author,
     stored,
 )
 
@@ -53,6 +54,10 @@ query($o: String!, $r: String!, $n: Int!) {
     + fields.ISSUE_FIELDS
     + fields.VALUE_FRAGMENT
 )
+_LIGHT_SUB = """
+          state number repository { nameWithOwner }
+          issueFieldValues(first: 20) { nodes { ...V } }
+"""
 LIGHT_ISSUES = (
     """
 query($o: String!, $r: String!, $after: String) {
@@ -67,14 +72,15 @@ query($o: String!, $r: String!, $after: String) {
         number
         closedAt
         createdAt
-        author { __typename }
+        author { __typename login }
+        subIssues(first: 100) { nodes { SUBS } }
         issueFieldValues(first: 20) { nodes { ...V } }
         projectItems(first: 10) { nodes { PROJECT_ITEM } }
       }
     }
   }
 }
-""".replace("PROJECT_ITEM", _PROJECT_ITEM)
+""".replace("PROJECT_ITEM", _PROJECT_ITEM).replace("SUBS", _LIGHT_SUB)
     + fields.VALUE_FRAGMENT
 )
 
@@ -88,7 +94,7 @@ def read_one(repo: str, number: int) -> tuple[Item | None, set[str]]:
     data = api.graphql(ONE_ISSUE, {"o": owner, "r": name, "n": number})["repository"]
     node = data["issue"]
     labels = {label["name"] for label in data["labels"]["nodes"]}
-    if node["author"] is not None and node["author"]["__typename"] == "Bot":
+    if not scored_author(node["author"]):
         return None, labels
     return _item(repo, node), labels
 
@@ -121,7 +127,7 @@ def read_stored(repo: str) -> list[Item]:
         items += [
             _stored_item(repo, node)
             for node in page["nodes"]
-            if node["author"] is None or node["author"]["__typename"] != "Bot"
+            if scored_author(node["author"])
         ]
         if not page["pageInfo"]["hasNextPage"]:
             return items

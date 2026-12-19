@@ -14,6 +14,10 @@ LINES_FIELD = "Est lines"
 EFFORT_FLAGS_FIELD = "Effort flags"
 EFFORT_FIELD = "Effort"
 DEADLINE_FIELD = "Deadline"
+START_FIELD = "Start date"
+TARGET_FIELD = "Target date"
+# Bot logins whose issues still get a score. Every other bot is skipped.
+SCORED_BOTS = frozenset({"fayers-ai-ci"})
 
 
 def stored(nodes: list[dict[str, Any]], name: str) -> dict[str, Any]:
@@ -77,3 +81,13 @@ def child_value(node: dict[str, Any]) -> float:
         effort=stored(values, EFFORT_FIELD).get("name"),
     )
     return score.score(facts).value
+
+
+def scored_author(author: dict[str, Any] | None) -> bool:
+    """Return True where an issue by ``author`` gets a score.
+
+    A bot gets one only where its login, without ``[bot]``, is in ``SCORED_BOTS``.
+    """
+    if author is None or author["__typename"] != "Bot":
+        return True
+    return author.get("login", "").removesuffix("[bot]") in SCORED_BOTS
