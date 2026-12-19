@@ -233,10 +233,21 @@ class TestGateSteps:
     ) -> None:
         plan.start()
         plan.node_in("built", "pass")
+        plan.git("commit", "-q", "--allow-empty", "-m", "feat: other", cwd=plan.here)
         assert plan.gate("--step", "commit") == (
             1,
             "GATE_STATE HEAD is not the node commit\n",
         )
+
+    def test_commit_makes_an_empty_commit_for_a_node_with_no_edits(
+        self, plan: Plan
+    ) -> None:
+        plan.start()
+        plan.node_in("built", "pass")
+        code, out = plan.gate("--step", "commit")
+        sha = plan.git("rev-parse", "HEAD", cwd=plan.here)
+        assert (code, out) == (0, f"GATE_PASS {sha}\n")
+        assert plan.git("log", "-1", "--format=%s", cwd=plan.here) == "feat: widget"
 
     def test_commit_refuses_a_node_that_is_not_done(self, plan: Plan) -> None:
         plan.start()

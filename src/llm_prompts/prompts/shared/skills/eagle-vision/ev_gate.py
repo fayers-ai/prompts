@@ -187,6 +187,8 @@ def commit(run: Run) -> None:
     if run.git("status", "--porcelain"):
         run.git("add", "-A")
         run.git("commit", "-q", "-m", subject)
+    elif run.git("rev-parse", "HEAD") == run.git("rev-parse", run.target):
+        run.git("commit", "-q", "--allow-empty", "-m", subject)
     if run.git("log", "-1", "--format=%s") != subject:
         raise run.state("HEAD is not the node commit")
     print(f"GATE_PASS {run.git('rev-parse', 'HEAD')}")
