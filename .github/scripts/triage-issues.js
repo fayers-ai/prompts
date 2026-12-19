@@ -14,6 +14,7 @@ const usage = require('./triage/model/usage.js');
 const { DONE_PROMPT } = require('./triage/prompts.js');
 const { tidyPrompt, plannedTidy, applyTidy, tidyNote } = require('./triage/tidy.js');
 const { splitPrompt, plannedSplit, applySplit, splitNote } = require('./triage/split.js');
+const { checkLines } = require('./triage/lines.js');
 const fs = require('node:fs');
 
 const SUMMARY_TITLE = 'Daily issue triage summary';
@@ -66,13 +67,6 @@ function buildBatches(issues) {
   return batches;
 }
 
-function wrongNumbers(output, numbers) {
-  // Each issue needs exactly one list line "- #<number> ...", and no list line may name another number.
-  const listed = [...output.matchAll(/^\s*[-*] ((?:[\w.-]+\/[\w.-]+)?#\d+)/gm)].map((m) => m[1]);
-  const extra = listed.filter((n) => !numbers.includes(n));
-  return [...numbers.filter((n) => listed.filter((l) => l === n).length !== 1), ...extra];
-}
-
 // Returns the grouped summary, or throws when any request fails or the text drops an issue.
 function requestsNeeded(issues) {
   const batches = buildBatches(issues).length;
@@ -81,19 +75,14 @@ function requestsNeeded(issues) {
 
 function summarize(issues, ask) {
   const batches = buildBatches(issues);
+  const titles = new Map(issues.map((i) => [refOf(i), i.title]));
   const parts = batches.map((batch) => {
-    const numbers = batch.map((i) => i.ref);
     const out = ask(`Group these issues.\n\n${batch.map((i) => i.text).join('\n\n')}`).trim();
-    const wrong = wrongNumbers(out, numbers);
-    if (!out || wrong.length) throw new Error(`Model output has wrong issue lines: ${wrong.join(', ') || 'all'}`);
-    return out;
+    return checkLines(out, batch.map((i) => ({ ref: i.ref, title: titles.get(i.ref) })), 'Model output');
   });
   if (parts.length === 1) return parts[0];
-  const all = issues.map(refOf);
   const out = ask(`Merge these partial triage summaries into one grouped summary. Keep every issue line.\n\n${parts.join('\n\n')}`).trim();
-  const wrong = wrongNumbers(out, all);
-  if (!out || wrong.length) throw new Error(`Merged output has wrong issue lines: ${wrong.join(', ') || 'all'}`);
-  return out;
+  return checkLines(out, issues.map((i) => ({ ref: refOf(i), title: i.title })), 'Merged output');
 }
 
 // Tries each model in turn with one shared request budget. Throws when none gives a full summary.
