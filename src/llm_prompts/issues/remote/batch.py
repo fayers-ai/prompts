@@ -8,6 +8,7 @@ import subprocess
 import sys
 from typing import Any
 
+from llm_prompts.config.settings import configured
 from llm_prompts.github import api
 from llm_prompts.issues import fields, score
 from llm_prompts.issues.remote import writes
@@ -19,7 +20,8 @@ EFFORT_SCORE_FIELD = "Effort score"
 START_FIELD = "Start date"
 TARGET_FIELD = "Target date"
 DAYS_TAKEN_FIELD = "Days taken"
-EFFORT_DAYS = {"Low": 1, "Medium": 2, "High": 4}
+EFFORT_HOURS = {"Low": 3, "Medium": 6, "High": 12}
+DAY_HOURS = 24
 STATUS_PROJECT = 1
 STARTED_STATUS = "In Progress"
 CLOSED_WITHIN_DAYS = 14
@@ -115,9 +117,9 @@ class Item:
         return values
 
     @property
-    def effort_days(self) -> int:
-        """The days the issue takes, Medium where it has no Effort."""
-        return EFFORT_DAYS[self.facts.effort or "Medium"]
+    def effort_hours(self) -> int:
+        """The hours the issue takes, Medium where it has no Effort."""
+        return EFFORT_HOURS[self.facts.effort or "Medium"]
 
     def status(self) -> str | None:
         """Return the Status of the issue in the org project."""
@@ -230,21 +232,22 @@ class Writer:
 def _dates(ranked: list[Item], today: date) -> dict[tuple[str, int], dict[str, str]]:
     """Return the Start date and Target date to hold, by issue."""
     wanted: dict[tuple[str, int], dict[str, str]] = {}
-    ahead = 0
+    lanes = [0] * int(configured("work.max_in_flight"))
     for item in ranked:
         start = stored(item.values, START_FIELD).get("value")
         if not start and item.status() == STARTED_STATUS:
             start = today.isoformat()
             wanted[item.repo, item.number] = {START_FIELD: start}
-        target = (
-            date.fromisoformat(start) + timedelta(days=item.effort_days)
-            if start
-            else today + timedelta(days=ahead + item.effort_days)
-        )
+        if start:
+            begin, hours = date.fromisoformat(start), item.effort_hours
+        else:
+            lane = lanes.index(min(lanes))
+            lanes[lane] += item.effort_hours
+            begin, hours = today, lanes[lane]
+        target = begin + timedelta(days=-(-hours // DAY_HOURS))
         wanted.setdefault((item.repo, item.number), {})[TARGET_FIELD] = (
             target.isoformat()
         )
-        ahead += item.effort_days
     return wanted
 
 
