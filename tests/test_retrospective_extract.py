@@ -68,6 +68,20 @@ class TestBashLead:
     def test_empty(self, mod: ModuleType) -> None:
         assert mod._bash_lead("") == ""
 
+    @pytest.mark.parametrize(
+        "cmd",
+        [
+            "make lint && pytest -q",
+            "make lint ; pytest -q",
+            "cat log | grep error",
+        ],
+    )
+    def test_compound_command_is_not_attributed_to_its_first_command(
+        self, mod: ModuleType, cmd: str
+    ) -> None:
+        assert mod._bash_lead(cmd) == "compound"
+        assert mod._bash_words(cmd) == ["compound"]
+
 
 class TestResultIsError:
     """Tests for failure detection on a tool_result block."""
@@ -429,6 +443,48 @@ class TestExtractCorrections:
             ]
         )
         assert mod.extract_corrections(session) == []
+
+
+class TestForkLeadMessages:
+    """Tests that lead-delivered text in a fork is not counted as a user correction."""
+
+    @staticmethod
+    def _user(entry_id: str, text: str) -> dict[str, Any]:
+        return {
+            "type": "message",
+            "id": entry_id,
+            "timestamp": "2026-01-01T00:00:00Z",
+            "message": {"role": "user", "content": text},
+        }
+
+    def _corrections(
+        self, mod: ModuleType, tmp_path: Path, header: dict[str, Any]
+    ) -> list[str]:
+        path = _write_jsonl(
+            tmp_path / "s.jsonl",
+            [
+                {"type": "session", "id": "f1", "cwd": "/w/p", **header},
+                self._user("u1", "no, use uv instead"),
+                self._user("u2", "no, use the other file"),
+            ],
+        )
+        session = mod.parse_session(path)
+        return [c["user_said"] for c in mod.extract_corrections(session)]
+
+    def test_cold_fork_drops_every_user_message(
+        self, mod: ModuleType, tmp_path: Path
+    ) -> None:
+        header = {"piContextForkInfo": {"role": "writer", "mode": "cold"}}
+        assert self._corrections(mod, tmp_path, header) == []
+
+    def test_warm_fork_keeps_only_messages_inherited_from_main(
+        self, mod: ModuleType, tmp_path: Path
+    ) -> None:
+        header = {
+            "piContextFork": {"parentSessionId": "m1", "inherited": "u1"},
+            "piContextForkInfo": {"role": "writer", "mode": "warm"},
+        }
+        assert self._corrections(mod, tmp_path, header) == ["no, use uv instead"]
 
 
 def _write_jsonl(path: Path, entries: list[dict[str, Any]]) -> Path:
