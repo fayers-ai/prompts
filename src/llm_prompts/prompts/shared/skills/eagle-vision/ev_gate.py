@@ -193,12 +193,12 @@ def commit(run: Run) -> None:
 
 
 def written_tests(run: Run) -> None:
-    """Require changed or added test files, those of the test commit when there is one."""
+    """Require changed or added test files inside the node's scope, those of the test commit when there is one."""
     run.checkout()
     lines = (
         run.git("diff-tree", "--no-commit-id", "--name-only", "-r", run.test_commit)
         if run.test_commit
-        else run.git("status", "--porcelain")
+        else run.git("status", "--porcelain", "-uall")
     )
     files = [
         x.split(maxsplit=1)[-1]
@@ -207,6 +207,10 @@ def written_tests(run: Run) -> None:
     ]
     if not files:
         print("TESTS_MISSING")
+        raise HaltError
+    log = Path(f"{run.stem}-scope.log")
+    if run.focus("outside", str(run.plan), run.node_id or "", *files, log=log):
+        print(f"TESTS_OUTSIDE_SCOPE {log.read_text().strip()}")
         raise HaltError
     if run.test_commit:
         (run.root / f"{run.name}.tests").write_text(

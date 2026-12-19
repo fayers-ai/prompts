@@ -432,8 +432,18 @@ class TestTests:
     ) -> None:
         plan.start()
         assert plan.tests("--step", "files") == (1, "TESTS_MISSING\n")
-        (plan.here / "test_widget.py").write_text("def test(): ...\n")
+        (plan.here / "tests").mkdir()
+        (plan.here / "tests" / "test_widget.py").write_text("def test(): ...\n")
         assert plan.tests("--step", "files") == (0, "TESTS_OK\n")
+        assert not (plan.root / "ev0-widget.tests").exists()
+
+    def test_test_files_outside_the_node_scope_are_rejected(self, plan: Plan) -> None:
+        plan.start()
+        sha = plan.commit("shared/test_other.py", "def test(): ...\n", plan.here)
+        assert plan.tests("--commit", sha, "--step", "files") == (
+            1,
+            "TESTS_OUTSIDE_SCOPE shared/test_other.py\n",
+        )
         assert not (plan.root / "ev0-widget.tests").exists()
 
     def test_build_failure_is_a_state(self, plan: Plan) -> None:
@@ -522,6 +532,25 @@ class TestTestsChanged:
         self.recorded(plan)
         (plan.here / "widget.py").write_text("x = 1\n")
         assert plan.gate("--step", "check") == (0, "")
+
+
+class TestReset:
+    """The `reset` command."""
+
+    def test_clears_the_round_history_of_the_node_in_every_wave(
+        self, plan: Plan
+    ) -> None:
+        plan.root.mkdir(parents=True, exist_ok=True)
+        names = ("ev0-widget.gate-rounds", "ev3-widget.tests-rounds")
+        kept = ("ev0-gadget.gate-rounds", "ev0-x-widget.gate-rounds", "ev0-widget.deps")
+        for name in (*names, *kept):
+            (plan.root / name).write_text("fail\nfail\n")
+        assert plan.focus("reset", str(plan.plan), "widget") == (
+            0,
+            "reset widget: 2 round files\n",
+        )
+        assert not [n for n in names if (plan.root / n).exists()]
+        assert all((plan.root / n).exists() for n in kept)
 
 
 class TestChecks:

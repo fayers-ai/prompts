@@ -21,6 +21,7 @@ from typing import Any, NoReturn, TypedDict
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ev_cli
+from verify.scope import code_warnings, report_outside
 
 SECTION_ORDER = [
     "Goal",
@@ -638,7 +639,19 @@ def cmd_join(base: Path, prefix: str = "") -> None:
             write_atomic(path, set_links(path.read_text(), links))
     regenerate_plan(base, nodes)
     print("\n".join(lines) or "nothing to join")
-    for warning in unlinked_mentions(base, nodes, with_siblings(base, nodes), prefix):
+    for warning in [
+        *unlinked_mentions(base, nodes, with_siblings(base, nodes), prefix),
+        *code_warnings(
+            base,
+            nodes,
+            prefix,
+            scope_file,
+            scope_overlaps,
+            lambda node_id: node_test_command(
+                find_node_path(base, node_id).read_text()
+            ),
+        ),
+    ]:
         print(warning, file=sys.stderr)
 
 
@@ -1119,6 +1132,9 @@ COMMANDS: dict[str, Callable[[argparse.Namespace], None]] = {
     "check": lambda a: cmd_check(a.dir, a.id, a.base, a.node_only),
     "check-wave": lambda a: cmd_check_wave(a.dir),
     "collect": lambda a: cmd_collect(a.dir, a.id),
+    "outside": lambda a: report_outside(
+        a.files, require_known_node(a.dir, a.id)[a.id]["scope"], outside_scope
+    ),
     **ev_cli.COMMANDS,
     "show": lambda a: cmd_show(a.dir, a.id),
     "briefs": lambda a: cmd_briefs(a.dir, a.out),
