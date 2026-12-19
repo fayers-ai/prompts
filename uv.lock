@@ -248,8 +248,12 @@ wheels = [
 
 [[package]]
 name = "fai-core"
-version = "0.6.0"
-source = { git = "https://github.com/fayers-ai/core.git#696db548126f2f03d1f575a024ea235fc356b89b" }
+version = "0.7.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/ee/3b/7573291bafabf36a6818d5a5eb7a58d9c15002370d07a4c2fe7d5c5520f1/fai_core-0.7.0.tar.gz", hash = "sha256:b463d1f1daf2d8140b21cbcac887f56bb342449730dd3ead442aaf42157eb4d9", size = 96424, upload-time = "2026-12-18T22:02:40.079Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/71/c2/f723220e1e0445225ff291e7c74918d41173ecfeec46986279e48563a9c7/fai_core-0.7.0-py3-none-any.whl", hash = "sha256:c6f7e32405985ebf0c3bf3664a4ac2c6bbcc4f29f1c2f7ab62360c3322286537", size = 54604, upload-time = "2026-12-18T22:02:38.941Z" },
+]
 
 [[package]]
 name = "fayers-configs"
@@ -497,7 +501,7 @@ dev = [
 requires-dist = [
     { name = "bashlex", specifier = ">=0.18" },
     { name = "cline-hooks", git = "https://github.com/fayers-ai/hooks.git" },
-    { name = "fai-core", git = "https://github.com/fayers-ai/core.git" },
+    { name = "fai-core", specifier = ">=0.7.0" },
     { name = "jinja2", specifier = ">=3.1.6" },
     { name = "rich", specifier = ">=15.0.0" },
     { name = "textual", specifier = ">=8.2.8" },

@@ -6,7 +6,7 @@ Accepted. The move starts only after ADR 0006 steps 1 to 4 are done.
 
 ## Context
 
-Core, prompts, hooks and memory are four repos that change together. A change across them needs one PR per repo, merged in order. Each repo pins the others through git sources in `[tool.uv.sources]`, so CI tests against their `main`, not the commit under review. ADR 0006 step 4 moves code from hooks to prompts, which is a cross-repo move today.
+Core, prompts, hooks and memory are four repos that change together. A change across them needs one PR per repo, merged in order. Prompts takes fai-core from PyPI. Prompts takes cline-hooks through a git source in `[tool.uv.sources]`, so CI tests against its `main`, not the commit under review. ADR 0006 step 4 moves code from hooks to prompts, which is a cross-repo move today.
 
 ## Decision
 
