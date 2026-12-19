@@ -100,5 +100,9 @@ A node's only tests - write no others. Each criterion:
 - Build steps go in `<dir>/build.sh`, overriding the script's `HOOKS`.
 - MUST fix each escalation (asking the user what only they decide), then {% if AGENT == "pi" %}`fork_resume` the fork{% else %}`resume: true`{% endif %}.
 - MUST check running waves every 5 min and
-  {% if AGENT == "pi" %}run `compact_now` every 3-4 waves or on a `[session]` note{% else %}hand off to a new lead every 3-4 waves or before 300k context{% endif %}.
+{% if AGENT == "pi" %}
+  run `compact_now` every 3-4 waves or on a `[session]` note.
+{% else %}
+  hand off to a new lead every 3-4 waves or before 300k context.
+{% endif %}
 - Last, agents MUST run Constraints' post-build steps, `tidy-code` new source and tests, then review and fix the diff (max 2 rounds, rest to user).

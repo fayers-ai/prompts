@@ -19,7 +19,9 @@ pi_load_when: cwd:{{ setting("maintenance.dir") }}
 {% endif %}
 - MUST NOT dismiss an agent setup problem. MAY open an issue without asking only in the user's own repos per the `verify-before-acting` rule,
   and MUST tell the user afterwards.
-  This setup ships only {{ shipped() | join(", ") }}. Shipping a tool does not make its repo the user's own. A fix for any other tool goes to the user's own config or an overlay, never to these repos.
+  This setup ships only
+  {{ shipped() | join(", ") | wordwrap(120, wrapstring="\n  ") }}.
+  Shipping a tool does not make its repo the user's own. A fix for any other tool goes to the user's own config or an overlay, never to these repos.
 - MUST treat a warning from a setup or update command, such as `fai-update` or `fai-prompts update`, as an agent setup problem. Find its cause and file an issue about it.
   MUST flag a transcript where such a command ran with its warnings filtered out (`grep -v`, `| grep`, `| tail`), and start the same investigation. An agent must never hide a warning.
 - A user complaint about this agent setup is an agent setup problem. Do not only record it as a memory observation.

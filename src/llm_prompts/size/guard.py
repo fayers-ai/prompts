@@ -292,15 +292,18 @@ def _scan_lines(content: str) -> _LineScan:
     return _LineScan(longest, line_number, tuple(lazy_lines), lint, joined)
 
 
-def _line_artifacts(target: str, dest_name: str, source: Path) -> Iterator[Artifact]:
-    """Yield the source's longest prose line, lazy list continuations and lint.
+def _line_artifacts(
+    content: str, target: str, dest_name: str, source: Path
+) -> Iterator[Artifact]:
+    """Yield the longest prose line, lazy list continuations and lint of content.
 
     Args:
+        content: Fully rendered/substituted content, as installed.
         target: Target name to record on the yielded artifacts.
         dest_name: Installed destination name.
         source: Source file path.
     """
-    scan = _scan_lines(_read_text(source))
+    scan = _scan_lines(content)
     yield Artifact(
         NO_LONG_LINES,
         target,
@@ -430,7 +433,7 @@ def _common_artifacts(
     yield Artifact(
         FRONTMATTER_VALID, metric_prefix_target, dest_name, frontmatter_valid, source
     )
-    yield from _line_artifacts(metric_prefix_target, dest_name, source)
+    yield from _line_artifacts(content, metric_prefix_target, dest_name, source)
     yield _placeholder_artifact(content, metric_prefix_target, dest_name, source)
 
 
@@ -656,7 +659,7 @@ def _iter_part_artifacts(
         allowances.get(SKILL_BODY_BYTES, {}).get(dest_name),
     )
     yield _placeholder_artifact(content, target, dest_name, part)
-    yield from _line_artifacts(target, dest_name, part)
+    yield from _line_artifacts(content, target, dest_name, part)
 
 
 def _iter_agent_artifacts(
@@ -684,10 +687,16 @@ def _iter_agent_artifacts(
     from .roles import definition_source_dirs
 
     definition = frontends.get(target)
+    variables = _builtin_skill_vars(_own_vars_path(target, vars_root))
     if definition.supports(FrontendCapability.ROLE_BUNDLES):
         for agents_dir in definition_source_dirs(root, [], target):
             for src in sorted(agents_dir.glob("*.md")):
-                yield from _line_artifacts(target, src.name, src)
+                try:
+                    rendered = substitute_variables(_read_text(src), variables)
+                except TemplateError:
+                    yield Artifact(TEMPLATE_RENDERS, target, src.name, False, src)
+                    continue
+                yield from _line_artifacts(rendered, target, src.name, src)
         return
     if not definition.supports(InstallKind.AGENTS):
         return
@@ -696,7 +705,6 @@ def _iter_agent_artifacts(
         for agents_dir in _agent_source_dirs(root, [], target)
         for src in sorted(agents_dir.glob("*.md"))
     ]
-    variables = _builtin_skill_vars(_own_vars_path(target, vars_root))
     for src in sources:
         try:
             rendered = substitute_variables(_read_text(src), variables)
@@ -1021,8 +1029,13 @@ def format_report(violations: list[Violation], errors: list[str] | None = None) 
         for group in groups.values():
             v = group[0]
             unit = UNITS.get(v.metric, "")
+            line_kind = (
+                "rendered line"
+                if v.metric in LINE_METRICS and "repeated-sentence" not in v.names
+                else "line"
+            )
             at_line = (
-                f" at line{'s' * (len(v.lines) > 1)} {', '.join(map(str, v.lines))}"
+                f" at {line_kind}{'s' * (len(v.lines) > 1)} {', '.join(map(str, v.lines))}"
                 if v.lines
                 else ""
             )
