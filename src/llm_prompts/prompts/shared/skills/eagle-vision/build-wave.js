@@ -201,9 +201,9 @@ const resumeScript = n => [
 
 const resumePrompt = n => scriptPrompt(`prepare the existing git worktree of plan node ${n.id} for a resumed build`, `${LOGS}/resume-${n.name}`, [''], SETUP_MARKS, resumeScript(n))
 
-const testWriterPrompt = (n, emptyLog) => `${COMMON}
+const testWriterPrompt = (n, retry) => `${COMMON}
 
-Your task: write the acceptance tests for plan node ${n.id} in ${n.pkgDir} (a git worktree). Run "cd ${n.pkgDir} && ${FOCUS} show ${PLAN} ${n.id}" once: it prints the plan, the node brief and its dependencies' outputs. Write one test per user-facing goal and no others, where and how the brief and the package's existing tests say; reuse existing fixtures. Edit only test files in the node's Scope. Use the Edit or Write tool for every file write, never sed -i, heredocs or other shell writes. Do not write implementation code, run builds or tests, or commit. A criterion the node's test command checks without a new test (e.g. a docs-only node) needs none - say which in notes. Return the test files you wrote or changed.${emptyLog ? ` Your previous tests were not selected by the node's test command (log ${emptyLog}; search it, don't read it whole): make the command select them.` : ''}`
+Your task: write the acceptance tests for plan node ${n.id} in ${n.pkgDir} (a git worktree). Run "cd ${n.pkgDir} && ${FOCUS} show ${PLAN} ${n.id}" once: it prints the plan, the node brief and its dependencies' outputs. Write one test per user-facing goal and no others, where and how the brief and the package's existing tests say; reuse existing fixtures. Edit only test files in the node's Scope. Use the Edit or Write tool for every file write, never sed -i, heredocs or other shell writes. Do not write implementation code, run builds or tests, or commit. A criterion the node's test command checks without a new test (e.g. a docs-only node) needs none - say which in notes. Return the test files you wrote or changed.${retry ? ` ${retry}` : ''}`
 
 const nodeArgs = (n, attempt) => `"${PLAN}" ${n.id} --wave ${WAVE} --stamp ${STAMP} --attempt ${attempt}`
 
@@ -409,10 +409,10 @@ const resumeNode = n => runSetup(n, resumePrompt(n), 'resume', checkResume)
 const build = (s, n) => s.ok && s.status !== 'passed' && (!RESUME || REBUILD.includes(n.id))
 
 const writeTests = async (n, s) => {
-  let emptyLog = ''
+  let retry = ''
   let last = 'left no changed or added test file in the worktree'
   for (let attempt = 1; attempt <= MAX_TEST_ATTEMPTS; attempt++) {
-    const t = await call(testWriterPrompt(n, emptyLog), { label: `tests${attempt}:${n.id}`, phase: 'Build', agentType: 'worker-sonnet-medium', schema: TESTS })
+    const t = await call(testWriterPrompt(n, retry), { label: `tests${attempt}:${n.id}`, phase: 'Build', agentType: 'worker-sonnet-medium', schema: TESTS })
     if (!t || t.denied) return fail(n, 'escalate', t ? `denied: ${t.denied}` : 'test writer returned nothing')
     if (!t.files.length && t.notes) return { ...s, tests: t }
     const c = await withBuildSlot(() => call(testsCheckPrompt(n, attempt), { label: `testscheck${attempt}:${n.id}`, phase: 'Build', agentType: RUNNER, schema: MARKERS }))
@@ -422,10 +422,13 @@ const writeTests = async (n, s) => {
     const stop = marks(c, 'TESTS_ESCALATE')[0]
     if (stop) return fail(n, 'escalate', stop)
     if (c.lines.includes('TESTS_COLLECTED')) return { ...s, tests: t }
-    emptyLog = marks(c, 'TESTS_EMPTY')[0] || ''
+    const emptyLog = marks(c, 'TESTS_EMPTY')[0] || ''
+    const outside = marks(c, 'TESTS_OUTSIDE_SCOPE')[0] || ''
+    retry = emptyLog ? `Your previous tests were not selected by the node's test command (log ${emptyLog}; search it, don't read it whole): make the command select them.` : outside ? `Your previous test files are outside the node's Scope (${outside}): put the tests in test files inside the Scope.` : ''
     if (emptyLog) last = `wrote tests the node's test command does not select (log ${emptyLog})`
+    else if (outside) last = `wrote test files outside the node's Scope (${outside})`
     else if (c.lines.includes('TESTS_MISSING')) last = 'left no changed or added test file in the worktree'
-    else return fail(n, 'escalate', `tests check printed no TESTS_COLLECTED, TESTS_EMPTY or TESTS_MISSING: ${c.lines.join(' | ') || 'no markers'}`)
+    else return fail(n, 'escalate', `tests check printed no TESTS_COLLECTED, TESTS_EMPTY, TESTS_OUTSIDE_SCOPE or TESTS_MISSING: ${c.lines.join(' | ') || 'no markers'}`)
   }
   return fail(n, 'escalate', `test writer ${last} after ${MAX_TEST_ATTEMPTS} attempts`)
 }

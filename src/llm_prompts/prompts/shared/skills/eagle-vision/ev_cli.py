@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import re
 import sys
 from typing import TYPE_CHECKING
 
@@ -97,6 +98,23 @@ def node_dir(node: str) -> tuple[str, str]:
     return (node.partition("/")[0] if "/" in node else "."), node
 
 
+def reset_rounds(plan: Path, node: str) -> int:
+    """Delete a node's gate and tests round history of every wave, returning how many files."""
+    dir_, node_id = node_dir(node)
+    suffix = "" if dir_ == "." else f"-{dir_}"
+    name = re.compile(
+        rf"ev[0-9]+{re.escape(suffix)}-{re.escape(node_id.rpartition('/')[2])}[.](gate|tests)-rounds"
+    )
+    found = [
+        p
+        for p in Path(f"/tmp/eagle-vision{plan}").glob("ev*-rounds")
+        if name.fullmatch(p.name)
+    ]
+    for path in found:
+        path.unlink()
+    return len(found)
+
+
 def run_checks(plan: Path, wave: int, stamp: str, touched: list[str], step: str) -> int:
     """Run the wave build, or the check-wave of one touched plan dir."""
     run = Run(plan, wave, stamp, "gate")
@@ -146,7 +164,15 @@ def run_checks(plan: Path, wave: int, stamp: str, touched: list[str], step: str)
 
 
 def add_parsers(add_cmd: Callable[[str, str], argparse.ArgumentParser]) -> None:
-    """Add the gate, tests, probe and checks commands to focus.py."""
+    """Add the gate, tests, probe, checks and reset commands to focus.py."""
+    add_cmd(
+        "reset", "Forget a node's failed gate and tests rounds, once its cause is fixed"
+    ).add_argument("node")
+    outside = add_cmd(
+        "outside", "Print the files outside a node's scope, exit 1 if any"
+    )
+    outside.add_argument("id")
+    outside.add_argument("files", nargs="*")
     for name, help_text, arg in (
         ("gate", "Gate a node: sync, install, build, lint, check, commit", "node"),
         ("tests", "Check a node's tests exist, build and are selected", "node"),
@@ -172,6 +198,9 @@ def add_parsers(add_cmd: Callable[[str, str], argparse.ArgumentParser]) -> None:
 
 
 COMMANDS: dict[str, Callable[[argparse.Namespace], None]] = {
+    "reset": lambda a: print(
+        f"reset {a.node}: {reset_rounds(a.dir.absolute(), a.node)} round files"
+    ),
     "gate": lambda a: sys.exit(
         run_gate(
             a.dir.absolute(), a.node, a.wave, a.stamp, a.attempt, a.step, a.worktree

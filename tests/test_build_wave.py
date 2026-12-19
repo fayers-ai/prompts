@@ -534,6 +534,29 @@ class TestBuildWave:
         assert escalation["what"] == "alpha"
         assert not [c for c in out["calls"] if c["label"].startswith("impl")]
 
+    def test_tests_outside_the_node_scope_get_one_more_attempt_then_escalate(
+        self, bare: Project
+    ) -> None:
+        shell = scripted_shell(
+            bare,
+            "alpha",
+            testscheck1=["TESTS_OUTSIDE_SCOPE shared/test_one.py"],
+            testscheck2=["TESTS_OUTSIDE_SCOPE shared/test_one.py"],
+        )
+        out = bare.run(shell | {"tests": {"alpha": {"files": {}}}})
+        assert "error" not in out
+        writers = [
+            c
+            for c in out["calls"]
+            if c["label"].startswith("tests")
+            and not c["label"].startswith("testscheck")
+        ]
+        assert len(writers) == 2
+        assert "shared/test_one.py" in writers[1]["prompt"]
+        (escalation,) = out["result"]["escalations"]
+        assert "outside the node's Scope" in escalation["reason"]
+        assert not [c for c in out["calls"] if c["label"].startswith("impl")]
+
     def test_probe_tests_gate_and_checks_run_the_focus_subcommands(
         self, bare: Project
     ) -> None:

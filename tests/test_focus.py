@@ -849,6 +849,88 @@ class TestJoinWarning:
         assert capsys.readouterr().err == ""
 
 
+class TestJoinCodeWarnings:
+    """Tests for join's warnings of a scope or test command that disagrees with the repo."""
+
+    def _plan(
+        self,
+        mod: ModuleType,
+        tmp_path: Path,
+        fake_subprocess: FakeSubprocess,
+        tracked: list[str],
+    ) -> Path:
+        base = tmp_path / "plan"
+        mod.cmd_init(base)
+        fake_subprocess.on("rev-parse", "--show-toplevel", stdout=f"{tmp_path}\n")
+        fake_subprocess.on("ls-files", stdout="".join(f"{t}\n" for t in tracked))
+        return base
+
+    def _warnings(
+        self, mod: ModuleType, base: Path, capsys: pytest.CaptureFixture[str]
+    ) -> str:
+        capsys.readouterr()
+        mod.cmd_join(base)
+        return capsys.readouterr().err
+
+    def test_warns_of_a_scope_file_that_moved(
+        self,
+        mod: ModuleType,
+        tmp_path: Path,
+        fake_subprocess: FakeSubprocess,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        base = self._plan(mod, tmp_path, fake_subprocess, ["tests/support/helpers.py"])
+        mod.cmd_add(base, "fixtures", {"scope": ["tests/helpers.py"]})
+        mod.cmd_built(base, "fixtures")
+        mod.cmd_pass(base, "fixtures")
+        assert self._warnings(mod, base, capsys) == (
+            "warning: fixtures scope `tests/helpers.py` is missing but `tests/support/helpers.py` has the same file name: "
+            "a moved path to fix, or a new module name that clashes\n"
+        )
+
+    def test_warns_of_a_new_test_file_named_like_an_existing_one(
+        self,
+        mod: ModuleType,
+        tmp_path: Path,
+        fake_subprocess: FakeSubprocess,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        tracked = ["tests/test_run.py", "tests/other/test_run.py"]
+        base = self._plan(mod, tmp_path, fake_subprocess, tracked)
+        mod.cmd_add(base, "runner", {"scope": ["tests/unit/test_run.py"]})
+        assert "scope `tests/unit/test_run.py` is missing but `tests/test_run.py`" in (
+            self._warnings(mod, base, capsys)
+        )
+
+    def test_no_warning_for_new_unique_files_existing_files_and_directories(
+        self,
+        mod: ModuleType,
+        tmp_path: Path,
+        fake_subprocess: FakeSubprocess,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        base = self._plan(mod, tmp_path, fake_subprocess, ["a.py", "x/b.py", "y/b.py"])
+        scope = ["new_thing.py", "a.py", "src/", "z/b.py", "tests/test_new.py"]
+        mod.cmd_add(base, "maker", {"scope": scope})
+        assert self._warnings(mod, base, capsys) == ""
+
+    def test_warns_of_a_test_file_the_test_command_runs_outside_the_scope(
+        self,
+        mod: ModuleType,
+        tmp_path: Path,
+        fake_subprocess: FakeSubprocess,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        base = self._plan(mod, tmp_path, fake_subprocess, [])
+        mod.cmd_add(base, "widget", {"scope": ["src/a.py"]})
+        mod.cmd_set_test(base, "widget", "pytest tests/test_a.py::test_x -q")
+        assert self._warnings(mod, base, capsys) == (
+            "warning: widget test command runs `tests/test_a.py`, outside its scope\n"
+        )
+        mod.edit_links(base, "widget", {"scope": ["tests/test_a.py"]}, add=True)
+        assert self._warnings(mod, base, capsys) == ""
+
+
 class TestCheckBase:
     """Tests for the check command's --base scope gate."""
 
