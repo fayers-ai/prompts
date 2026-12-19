@@ -470,7 +470,16 @@ class TestIterArtifactsDispatch:
                 + "\n",
                 [(NO_LONG_LINES, MAX_LINE_CHARS + 1, (7,))],
             ),
-            ("{{AGENT}}" * (MAX_LINE_CHARS // len("{{AGENT}}")) + "\n", []),
+            (
+                "{{AGENT}}" * (MAX_LINE_CHARS // len("{{AGENT}}")) + "\n",
+                [(NO_LONG_LINES, 11 * (MAX_LINE_CHARS // 9), (3,))],
+            ),
+            (
+                "{% if "
+                + 'AGENT == "claude-code" and ' * 10
+                + "AGENT %}Short.{% endif %}\n",
+                [],
+            ),
             ("- Item\nLazy continuation.\n", [(NO_LAZY_CONTINUATIONS, 1, (4,))]),
             (
                 "1. Item\n   - Nested\nLazy continuation.\n",
@@ -484,7 +493,7 @@ class TestIterArtifactsDispatch:
             ("- Item\n```\ncode\n```\n", []),
         ],
     )
-    def test_check_source_measures_source_lines(
+    def test_check_source_measures_rendered_lines(
         self,
         tmp_path: Path,
         body: str,
@@ -518,11 +527,6 @@ class TestIterArtifactsDispatch:
                 [(("hedge", "semicolon"), (3, 5))],
             ),
             (" ".join(["word"] * MAX_SENTENCE_WORDS) + ".\n", []),
-            (
-                " ".join(["word"] * MAX_SENTENCE_WORDS)
-                + '{% if "a" %}word{% endif %}.\n',
-                [(("long-sentence",), (3,))],
-            ),
             (
                 " ".join(["word"] * MAX_SENTENCE_WORDS)
                 + "\nand one more.\nNext sentence.\n",
@@ -563,7 +567,7 @@ class TestIterArtifactsDispatch:
             ("Use the `a; b` form.\n", []),
             ('Never say "maybe" here.\n', []),
             ("```\na; b\n```\n", []),
-            ("Run {{ 'a; b' }} now.\n", []),
+            ("Run {{ 'a; b' }} now.\n", [(("semicolon",), (3,))]),
             ("See [the page](https://x.test/a;b).\n", []),
         ],
     )
@@ -662,7 +666,7 @@ class TestIterArtifactsDispatch:
             ]
         )
 
-        assert "found semicolon at line 3" in report
+        assert "found semicolon at rendered line 3" in report
         assert "reword the line" in report
 
     def test_workflow_bytes_and_lines_measured(self, tmp_path: Path) -> None:
@@ -905,7 +909,7 @@ class TestCheck:
         expected = (
             f"[{NO_LONG_LINES}] shared-rule.md (claude-code): "
             f"actual {MAX_LINE_CHARS + 5} > threshold {MAX_LINE_CHARS} "
-            f"{UNITS[NO_LONG_LINES]} at line 7 ("
+            f"{UNITS[NO_LONG_LINES]} at rendered line 3 ("
         )
         assert expected in result.report
         assert UNITS[NO_LONG_LINES] == "chars"
