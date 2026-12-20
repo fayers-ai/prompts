@@ -98,6 +98,62 @@ describe("fork tool", () => {
 				assert.equal(git(lead, "rev-parse", "HEAD"), leadHead);
 			});
 
+			test("fork_resume with a task keeps a no-branch team writer on the branch it had once its name is free again", async () => {
+				git(root, "branch", "fork/keeper", git(root, "commit-tree", "lead^{tree}", "-p", "lead", "-m", "other"));
+				const { tools, ctx } = await start({ task: "STUB_WRITE", role: "writer", name: "keeper" }, root);
+				const run = () => registryOf().all().find((candidate) => candidate.name === "keeper")!;
+				await eventually(() => !isLive(run()));
+				const had = run().tree!.branch;
+				assert.notEqual(had, "fork/keeper");
+				git(root, "branch", "-D", "fork/keeper");
+				await tools.fork_resume.execute("r", { name: "keeper", task: "STUB_WRITE" }, undefined, undefined, ctx);
+				await eventually(() => isLive(run()) || run().state !== "done");
+				await eventually(() => !isLive(run()));
+				assert.equal(run().tree!.branch, had);
+			});
+
+			test("fork_resume does not reuse a no-branch writer's branch that exists on the push remote", async () => {
+				git(root, "branch", "fork/pushed", git(root, "commit-tree", "lead^{tree}", "-p", "lead", "-m", "other"));
+				const { tools, ctx } = await start({ task: "STUB_WRITE", role: "writer", name: "pushed" }, root);
+				const run = () => registryOf().all().find((candidate) => candidate.name === "pushed")!;
+				await eventually(() => !isLive(run()));
+				const had = run().tree!.branch;
+				git(root, "branch", "-D", "fork/pushed");
+				git(root, "update-ref", `refs/remotes/origin/${had}`, "lead");
+				await tools.fork_resume.execute("r", { name: "pushed", task: "STUB_WRITE" }, undefined, undefined, ctx);
+				await eventually(() => !isLive(run()));
+				assert.notEqual(run().tree!.branch, had);
+			});
+
+			test("fork_resume does not reuse a no-branch writer's branch that the push remote holds but has no local ref", async () => {
+				git(root, "branch", "fork/remoteonly", git(root, "commit-tree", "lead^{tree}", "-p", "lead", "-m", "other"));
+				const { tools, ctx } = await start({ task: "STUB_WRITE", role: "writer", name: "remoteonly" }, root);
+				const run = () => registryOf().all().find((candidate) => candidate.name === "remoteonly")!;
+				await eventually(() => !isLive(run()));
+				const had = run().tree!.branch;
+				git(root, "branch", "-D", "fork/remoteonly");
+				const bare = fs.mkdtempSync(path.join(agentDir, "bare-"));
+				git(bare, "init", "-q", "--bare");
+				git(root, "push", "-q", bare, `lead:refs/heads/${had}`);
+				git(root, "remote", "add", "origin", bare);
+				await tools.fork_resume.execute("r", { name: "remoteonly", task: "STUB_WRITE" }, undefined, undefined, ctx);
+				await eventually(() => !isLive(run()));
+				assert.notEqual(run().tree!.branch, had);
+				git(root, "remote", "remove", "origin");
+			});
+
+			test("fork_resume with the branch a kept worktree already holds continues in place", async () => {
+				const { tools, ctx } = await start({ task: "STUB_WRITE", role: "writer", name: "inplace", branch: "feature/inplace" }, root);
+				const run = () => registryOf().all().find((candidate) => candidate.name === "inplace")!;
+				await eventually(() => !isLive(run()));
+				const path0 = run().worktree;
+				await tools.fork_resume.execute("r", { name: "inplace", task: "STUB_WRITE", branch: "feature/inplace" }, undefined, undefined, ctx);
+				await eventually(() => !isLive(run()));
+				assert.equal(run().branch, "feature/inplace");
+				assert.equal(run().worktree, path0);
+				assert.equal(git(run().worktree!, "log", "-1", "--format=%s"), "write");
+			});
+
 			test("a team's writer with base and no branch is refused", async () => {
 				const { tool } = await start({ task: "STUB_WRITE", role: "writer", name: "baseonly", base: "main" }, root);
 				assert.match(tool.message, /base needs a branch/);

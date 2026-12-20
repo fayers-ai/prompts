@@ -23,7 +23,8 @@ import { publishFirstWorker } from "./forks/cache/first-worker.ts";
 import { forkName, stubWaiters } from "./forks/cache/stub-waiters.ts";
 import { warmMark } from "./forks/cache/cache-life.ts";
 import { keepFailedStart, takeRetry } from "./forks/retry.ts";
-import { createWorktree, dropIfClean, land, type Landing, moveWorktree, resumeWorktree, type Worktree, workspaceProvider } from "./merge.ts";
+import { continueTree } from "./resume/tree.ts";
+import { createWorktree, dropIfClean, land, type Landing, type Worktree, workspaceProvider } from "./merge.ts";
 import { declaredRole, expandHome, forwardCall, isTeam, type Role, ROLES } from "./roles.ts";
 import { startReason } from "./start-reason.ts";
 import { autoResumes, cacheLeftMs, cacheRetentionOf, canResume, claimStart, continuesCancelled, type ForkMode, isLive, MAIN_TOOLS_WAKE, mainToolsContext, queueNote, recordMainTools, registryOf, restartsCold, type Run, runsElsewhere, slotDeadline, thousands } from "./registry.ts";
@@ -294,7 +295,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			if (!dir) {
 				const provided = run.tree ? undefined : await providerWorkspace(undefined, run, role.writes, path.resolve(homeOf(ctx), expandHome(run.target ?? run.cwd ?? ".")));
 				({ path: workspace, created } = provided ?? { path: undefined, created: false });
-				return run.tree && (branch ? await moveWorktree(run.tree, root, run.name, branch) : await resumeWorktree(run.tree, root, run.name));
+				return run.tree && (await continueTree(run.tree, root, run.name, branch));
 			}
 			const checkout = await checkoutOf(dir, true);
 			home = checkout ?? dir;
@@ -326,7 +327,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			name: Type.String({ description: "Name of the lost, finished or running fork" }),
 			task: Type.Optional(Type.String({ description: "A new task for a finished fork, or one a running fork starts after it replies. Without it, a lost fork continues its own task" })),
 			role: Type.Optional(Type.Literal("writer", { description: "Only a finished reader takes role. With task: upgrade a finished reader to a writer on its own session, for a task that needs writes its role blocked" })),
-			branch: Type.Optional(Type.String({ description: "With task, for a writer or an upgrade to writer: an existing branch, such as an open PR's, for its worktree to move to, so it can push that branch. A writer with unlanded work in its worktree refuses" })),
+			branch: Type.Optional(Type.String({ description: "With task, for a writer or an upgrade to writer: an existing branch, such as an open PR's, for its worktree to move to. A team writer pushes only the branch its worktree holds. The branch its worktree already holds continues in place. A writer with unlanded work in its worktree refuses" })),
 			work: Type.Optional(Type.String({ description: "With task: the key of the work ask the new task staffs, as for fork. Without it, the fork staffs the one ask the new task names, else its earlier ask" })), turns: TURNS_PARAM, priority: PRIORITY_PARAM,
 		}),
 		async execute(toolCallId, params, _signal, _onUpdate, ctx) {
