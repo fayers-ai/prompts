@@ -1,4 +1,4 @@
-// Registers the context sources a watcher can name: work-asks (open asks of this and other sessions), forks (live forks and the asks they staff), memory-tasks, github-issues, tracked-projects (the memory project of the folder, whose tasks need an issue or ticket where its origin repo, its origin host/path or its own name matches ownRepos), and recent-replies (the last lead replies with the user answer to each), and turn-waste (calls of the turn that repeat, differ only in numbers, page by offset or read a path again).
+// Registers the context sources a watcher can name: work-asks (open asks of this and other sessions), forks (live forks that staff no ask), memory-tasks, github-issues, tracked-projects (the memory project of the folder, whose tasks need an issue or ticket where its origin repo, its origin host/path or its own name matches ownRepos), and recent-replies (the last lead replies with the user answer to each), and turn-waste (calls of the turn that repeat, differ only in numbers, page by offset or read a path again).
 // Config: ownRepos in pi-context/forks.json (from `own_repos` under `[work]` in config.toml)
 // Env: MCP_MEMORY_URL (the memory server for memory-tasks, else the memory server of mcp.json, else port 8000)
 import { branchOf } from "../pi-context/branch.ts";
@@ -33,7 +33,7 @@ export default function (pi: ExtensionAPI) {
 	registerSource("work-asks", async (delta) => shortlist(openAsks().map((row) => ({ id: row.key, title: row.text })), delta));
 	registerSource("forks", async (delta) => {
 		const rows = openAsks();
-		return shortlist(registryOf().live().map((run) => ({ id: run.name, title: `${askOf(rows, run) ?? "no ask"}: ${run.task}` })), delta);
+		return shortlist(registryOf().live().filter((run) => askOf(rows, run) === undefined).map((run) => ({ id: run.name, title: run.task })), delta);
 	});
 	const call = memoryCall(memoryUrl(process.env.MCP_MEMORY_URL, readText(path.join(getAgentDir(), "mcp.json"))));
 	const ownRepos = () => (installedValue("ownRepos") as string[] | undefined) ?? [];
