@@ -3470,6 +3470,16 @@ class TestPiPackageInstallFailure:
         assert (home / ".pi/agent/acme.json").is_file()
         assert str(home / ".pi/agent/agents/a.md") not in recorded["files"]
 
+    def test_failed_package_install_writes_a_missing_role_variants_file(
+        self, tmp_path: Path, overlay: Path
+    ) -> None:
+        failed, home, recorded = self._install(tmp_path, overlay, fail=True)
+
+        variants = home / ".pi/agent/agent-role-variants.json"
+        assert failed
+        assert variants.is_file()
+        assert str(variants) in recorded["files"]
+
     def test_failed_install_names_the_package_and_suggests_checking_npm_auth(
         self, tmp_path: Path, overlay: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
@@ -3491,12 +3501,15 @@ class TestPiPackageInstallFailure:
         (overlay / "shared/agents/a.md").write_text("---\nname: a\n---\n\nv2\n")
         tiers = home / ".pi/agent/pi-context/models.json"
         tiers.write_text('{"old": "acme/old"}\n', "utf-8")
+        variants = home / ".pi/agent/agent-role-variants.json"
+        variants.write_text('{"old": {}}\n', "utf-8")
         (overlay / "pi").mkdir(exist_ok=True)
         (overlay / "pi/agent-models.json").write_text('{"new": "acme/new"}', "utf-8")
 
         _, _, recorded = self._install(tmp_path, overlay, fail=True)
 
         assert tiers.read_text("utf-8") == '{"old": "acme/old"}\n'
+        assert variants.read_text("utf-8") == '{"old": {}}\n'
 
         assert agent.read_text("utf-8") == before
         assert str(agent) in recorded["files"]
@@ -3504,6 +3517,41 @@ class TestPiPackageInstallFailure:
         assert str(home / ".pi/agent/pi-context/models.json") in recorded["files"]
         assert "Agents not regenerated" in (err := capsys.readouterr().err)
         assert "npm:acme-ext@1.0.0" in err.split("Agents not regenerated")[1]
+
+
+class TestPiRoleVariantsFile:
+    MANIFEST = Path("installed.json")
+    VARIANTS = Path(".pi/agent/agent-role-variants.json")
+
+    @pytest.fixture
+    def overlay(self, tmp_path: Path) -> Path:
+        return _overlay(tmp_path / "overlay", [])
+
+    def test_role_variants_are_restored_by_a_held_run(
+        self, tmp_path: Path, overlay: Path
+    ) -> None:
+        home = tmp_path / "home"
+        home.mkdir()
+        manifest = tmp_path / self.MANIFEST
+        variants = home / self.VARIANTS
+
+        def run(cmd: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
+            return subprocess.CompletedProcess(cmd, 0)
+
+        with patch("llm_prompts.install.subprocess.run", side_effect=run):
+            _install(home, manifest, [overlay], pi="/usr/bin/pi", trusted=True)
+            variants.unlink()
+            manifest.write_text(
+                manifest.read_text("utf-8").replace(str(variants), "gone"), "utf-8"
+            )
+
+            with patch(
+                "llm_prompts.install._install_pi_rule_files", return_value=["x.md"]
+            ):
+                _install(home, manifest, [overlay], pi="/usr/bin/pi", trusted=True)
+
+        assert variants.is_file()
+        assert str(variants) in manifest.read_text("utf-8")
 
 
 class TestToolInstallIsolation:
