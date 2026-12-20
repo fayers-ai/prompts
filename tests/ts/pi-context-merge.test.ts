@@ -68,6 +68,29 @@ describe("landing", () => {
 		assert.match((await land({ tree: loose, first: done })).reason ?? "", /do not sit on the current main/);
 	});
 
+	test("with rebase, a writer with two commits the lead squashed into main and pushed and one new commit keeps all three and names the two", async () => {
+		const repo = originRepo("partial");
+		const tree = await writer(repo, "partial");
+		commit(tree.path, "a.txt", "1", "work a");
+		const a = git(tree.path, "rev-parse", "HEAD");
+		commit(tree.path, "b.txt", "2", "work b");
+		const b = git(tree.path, "rev-parse", "HEAD");
+		commit(tree.path, "d.txt", "4", "work d");
+		const own = git(tree.path, "rev-parse", "HEAD");
+		for (const [file, text] of [["a.txt", "1"], ["b.txt", "2"], ["c.txt", "3"]]) fs.writeFileSync(path.join(repo, file), text);
+		git(repo, "add", "a.txt", "b.txt", "c.txt");
+		git(repo, "commit", "-m", "lead landed a, b and c");
+		git(repo, "push", "-q", "origin", "main");
+		const landing = await land({ tree, first: done, rebase: true });
+		assert.equal(landing.state, "escalated");
+		assert.ok((landing.reason ?? "").includes(`dropped 2 of 3 commits (${a.slice(0, 7)} work a; ${b.slice(0, 7)} work b)`), landing.reason);
+		assert.ok(!(landing.reason ?? "").includes("work d"), landing.reason);
+		assert.equal(git(tree.path, "rev-parse", tree.branch), own);
+		assert.equal(git(tree.path, "rev-parse", "HEAD"), own);
+		assert.equal(landing.removed, false);
+		assert.ok(fs.existsSync(tree.path));
+	});
+
 	test("with rebase, a writer started from a commit the lead then amended is not replayed over the amend", async () => {
 		const repo = newRepo();
 		commit(repo, "x.txt", "1", "lead x");
@@ -333,6 +356,23 @@ describe("landing", () => {
 		assert.equal(landed.state, "escalated");
 		assert.match(landed.reason ?? "", /left out the contribute copies on main/);
 		assert.deepEqual(subjects(repo, "origin/main..main"), ["feat: copy", "local only"]);
+	});
+
+	test("a writer on a linked worktree that rewrites a commit the base holds keeps its branch", async () => {
+		const repo = originRepo("linked-reword");
+		commit(repo, "copy.txt", "1", "feat: copy\n\nContribute-Copy: 0123abc");
+		const linked = path.join(scratch, "linked-reword");
+		git(repo, "worktree", "add", "-q", "-b", "fix/x", linked);
+		commit(linked, "fix.txt", "1", "fix: x");
+		const tree = await writer(linked, "reword");
+		git(tree.path, "commit", "-q", "--amend", "-m", "fix: x reworded");
+		const rewritten = git(tree.path, "rev-parse", "HEAD");
+		const landed = await land({ tree, first: done });
+		assert.equal(landed.state, "escalated");
+		assert.match(landed.reason ?? "", new RegExp(`dropped 1 of 1 commits \\(${rewritten.slice(0, 7)} fix: x reworded\\), as fix/x already holds their changes; check whether they already landed`));
+		assert.equal(git(tree.path, "rev-parse", tree.branch), rewritten);
+		assert.equal(landed.removed, false);
+		assert.ok(fs.existsSync(tree.path));
 	});
 
 	test("a writer starts from main with its copies, and says why, when main holds a merge commit", async () => {
