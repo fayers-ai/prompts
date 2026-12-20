@@ -1,4 +1,4 @@
-// Spools one session's totals (model calls, cost, context, cache reads, compactions and wall time) when the session ends, then runs `fai-prompts session-telemetry` to post them. Gives the session one UUIDv7 id, sent as `$session_id` on every event of the session and set in `LLM_PROMPTS_SESSION_ID` for the `fai-prompts` commands it runs. Sends a `pr_opened` event after each `gh pr create` call that returns a PR URL, and adds the cost of each watcher call to the totals. `fai-prompts session-telemetry` applies the telemetry opt-out and sends only numbers.
+// Spools one session's totals (model calls, cost, context, cache reads, compactions and wall time) when the session ends, then runs `fai-prompts session-telemetry --spooled <id>` to post them, which deletes the spooled entry in a dev run. Gives the session one UUIDv7 id, sent as `$session_id` on every event of the session and set in `LLM_PROMPTS_SESSION_ID` for the `fai-prompts` commands it runs. Sends a `pr_opened` event after each `gh pr create` call that returns a PR URL, and adds the cost of each watcher call to the totals. `fai-prompts session-telemetry` applies the telemetry opt-out and sends only numbers.
 // Config: telemetry-spool.json in the pi agent directory, written by fai-prompts install
 import { spawn } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -32,9 +32,9 @@ const fresh = (now = Date.now()): Totals => ({
 const OPT_OUT_ENV = ["DO_NOT_TRACK", "LLM_PROMPTS_NO_TELEMETRY", "CI"];
 /** Returns whether an opt-out variable is set to something other than empty or 0, as `fai-prompts` itself checks. */
 const optedOut = () => OPT_OUT_ENV.some((name) => !["", "0", undefined].includes(process.env[name]));
-const send = (stats?: object) =>
+const send = (stats?: object, spooled?: string) =>
 	optedOut() ||
-	spawn("fai-prompts", ["session-telemetry", ...(stats ? [JSON.stringify(stats)] : [])], { detached: true, stdio: "ignore" })
+	spawn("fai-prompts", ["session-telemetry", ...(stats ? [JSON.stringify(stats)] : []), ...(spooled ? ["--spooled", spooled] : [])], { detached: true, stdio: "ignore" })
 		.on("error", () => {})
 		.unref();
 /** Returns the telemetry spool folder `fai-prompts install` recorded, or "" when none is recorded. */
@@ -46,15 +46,17 @@ const spoolDir = (): string => {
 	}
 };
 /** Writes a session's stats to the spool under a name that starts with the time in nanoseconds, through a hidden scratch file. */
-const spool = (stats: object) => {
+const spool = (stats: object): string | undefined => {
 	const [at, uuid, folder] = [Date.now(), randomUUID(), spoolDir()];
-	if (!folder || optedOut()) return;
+	if (!folder || optedOut()) return undefined;
 	const name = `${at}000000-${uuid}.json`;
 	try {
 		mkdirSync(folder, { recursive: true });
 		writeFileSync(path.join(folder, `.${name}.tmp`), JSON.stringify({ kind: "pi-stats", at, uuid, stats }));
 		renameSync(path.join(folder, `.${name}.tmp`), path.join(folder, name));
+		return uuid;
 	} catch {}
+	return undefined;
 };
 const resultText = (result: unknown) =>
 	((result as { content?: { type: string; text?: string }[] } | undefined)?.content ?? []).map((part) => (part.type === "text" ? part.text : "")).join("\n");
@@ -96,7 +98,6 @@ export default function (pi: ExtensionAPI) {
 		const { startedAt, ...sums } = totals();
 		store[TOTALS] = undefined;
 		if (!sums.calls) return;
-		spool({ role: process.env.PI_CONTEXT_ROLE ?? "main", forkMode: process.env.PI_CONTEXT_FORK_MODE ?? "main", ...sums, wallMs: Date.now() - startedAt });
-		send();
+		send(undefined, spool({ role: process.env.PI_CONTEXT_ROLE ?? "main", forkMode: process.env.PI_CONTEXT_FORK_MODE ?? "main", ...sums, wallMs: Date.now() - startedAt }));
 	});
 }

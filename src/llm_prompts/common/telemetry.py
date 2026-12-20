@@ -127,13 +127,18 @@ def _role_and_tier(role: str, model: str) -> dict[str, str]:
     }
 
 
-def send_session(stats: dict[str, Any] | None = None) -> None:
+def send_session(
+    stats: dict[str, Any] | None = None, spooled: str | None = None
+) -> None:
     """Send one pi session's numbers or its opened PR unless telemetry is off, or flush the spool.
 
     Args:
         stats: The session's role, model and totals, ``{"event": "pr_opened", "model": ...}``,
             or None to only flush. Any other event is ignored.
+        spooled: The uuid of the event the caller spooled. A dev run deletes it unsent.
     """
+    if spooled and telemetry_core.dev_run():
+        telemetry_core.drop_spooled(spooled)
     if stats is None:
         telemetry_core.flush()
     elif stats.get("event") == "pr_opened":

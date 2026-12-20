@@ -1196,6 +1196,48 @@ def test_a_spooled_pi_session_posts_its_numbers_under_its_own_id_and_time(
     telemetry_popen.assert_not_called()
 
 
+def test_a_dev_run_deletes_the_spooled_session_it_was_started_for(
+    telemetry_popen: MagicMock,
+    isolated_config_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _fresh_record(isolated_config_dir)
+    posted = MagicMock(return_value=True)
+    monkeypatch.setattr("llm_prompts.telemetry_core.post", posted)
+    monkeypatch.setenv(telemetry_core.DEV_RUN_ENV, "1")
+    spool = telemetry_core.spool_dir()
+    spool.mkdir(parents=True)
+    entry = {"kind": "pi-stats", "at": 1, "uuid": "u-1", "stats": SESSION}
+    for name in ("u-1", "u-2"):
+        (spool / f"{time.time_ns()}-{name}.json").write_text(json.dumps(entry))
+
+    _main("session-telemetry", "--spooled", "u-1")
+
+    assert [p.name.split("-", 1)[1] for p in spool.iterdir()] == ["u-2.json"]
+    posted.assert_not_called()
+
+
+def test_a_normal_run_keeps_and_posts_the_spooled_session_it_was_started_for(
+    telemetry_popen: MagicMock,
+    isolated_config_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _fresh_record(isolated_config_dir)
+    posted = MagicMock(return_value=True)
+    monkeypatch.setattr("llm_prompts.telemetry_core.post", posted)
+    monkeypatch.setattr("llm_prompts.cli._get_installed_version", lambda _: (A, None))
+    monkeypatch.chdir(isolated_config_dir)
+    spool = telemetry_core.spool_dir()
+    spool.mkdir(parents=True)
+    entry = {"kind": "pi-stats", "at": 1, "uuid": "u-1", "stats": SESSION}
+    (spool / f"{time.time_ns()}-u-1.json").write_text(json.dumps(entry))
+
+    _main("session-telemetry", "--spooled", "u-1")
+
+    assert posted.call_count == 1
+    assert not list(spool.iterdir())
+
+
 def test_a_spooled_pi_session_posts_its_own_session_id_not_the_flushing_sessions(
     telemetry_popen: MagicMock,
     isolated_config_dir: Path,

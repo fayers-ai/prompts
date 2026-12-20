@@ -394,7 +394,7 @@ def _run_command(
         set_root(args.root)
 
     if args.command == "session-telemetry":
-        telemetry.send_session(args.stats)
+        telemetry.send_session(args.stats, args.spooled)
         return None
 
     if args.command == "review-receipt":
