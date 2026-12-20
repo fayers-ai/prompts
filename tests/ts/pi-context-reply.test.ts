@@ -136,6 +136,18 @@ describe("the reply tool", () => {
 		assert.equal((await ext.callTool("reply", { outcome: "blocked-on-user", ref: "", denied: ["Denied by policy"] })).terminate, true);
 	});
 
+	test("reply rejects a denied entry that quotes only the start of the pr-review block", async () => {
+		const ext = await delegate("writer");
+		const result = await ext.callTool("reply", { outcome: "blocked-on-user", ref: "", denied: ["MUST run the pr-review skill on the current diff before git push."] });
+		assert.deepEqual([result.isError, result.terminate], [true, undefined]);
+	});
+
+	test("reply rejects a denied entry that quotes the opener of the pr-review block", async () => {
+		const ext = await delegate("writer");
+		const result = await ext.callTool("reply", { outcome: "blocked-on-user", ref: "", denied: ["Blocked step: `git push`. Nothing ran. Not a permission denial."] });
+		assert.deepEqual([result.isError, result.terminate], [true, undefined]);
+	});
+
 	test("a delegate whose last text has a valid OUTCOME line is not nudged", async () => {
 		const ext = await delegate("writer");
 		await ext.fire("message_end", { message: { role: "assistant", content: [{ type: "text", text: "OUTCOME done ref:pr-1" }] } });
