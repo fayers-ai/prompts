@@ -270,16 +270,17 @@ test('an issue that already has a type and flags is written nothing, and a dry r
   assert.doesNotMatch(fs.readFileSync(dryLog, 'utf8'), /mutation|issue (create|edit|pin)/);
 });
 
-test('a topic group links its open issues as sub-issues of a new parent in the repo holding most of them, and comments on each issue once', (t) => {
+test('a topic group makes a new parent over its loose issues in the repo holding most of them, with no member list, and comments on each issue once', (t) => {
   const issue = (number, extra = {}) => ({ number, title: `t${number}`, body: '', labels: [], ...extra });
   const log = fakeTools(t, `  *--search*) echo '[]' ;;
   api*) printf 'org/a\\norg/b\\n' ;;
   "issue create"*) echo ${url(9, 'org/b')} ;;
-  *"-R org/a"*) echo '${JSON.stringify([issue(1)])}' ;;
-  *"-R org/b"*) echo '${JSON.stringify([issue(2), issue(3, { comments: [{ body: 'grouped <!-- triage-topic -->' }] })])}' ;;`, '## Duplicates\n## Hooks\nHook runs fail.\n- org/a#1 t1: crash one\n- org/b#2 t2: crash two\n- org/b#3 t3: crash three');
+  *"view ${url(7, 'org/z')}"*) echo '{"state":"OPEN"}' ;;
+  *"-R org/a"*) echo '${JSON.stringify([issue(1), issue(4, { parent: { url: url(7, 'org/z') } })])}' ;;
+  *"-R org/b"*) echo '${JSON.stringify([issue(2), issue(3, { comments: [{ body: 'grouped <!-- triage-topic -->' }] })])}' ;;`, '## Duplicates\n## Hooks\nHook runs fail.\n- org/a#1 t1: crash one\n- org/b#2 t2: crash two\n- org/b#3 t3: crash three\n- org/a#4 t4: crash four');
   main({ ...repoEnv(), TRIAGE_MERGE: 'true' });
   const calls = fs.readFileSync(log, 'utf8');
-  assert.match(calls, /^issue create -R org\/b --title Hooks --body \[LLM\] Hook runs fail\.\n\n- org\/a#1: crash one\n- org\/b#2: crash two\n- org\/b#3: crash three\n\n<!-- triage-topic -->$/m);
+  assert.match(calls, /^issue create -R org\/b --title Hooks --body \[LLM\] Hook runs fail\.\n\n<!-- triage-topic -->$/m);
   assert.match(calls, new RegExp(`^project item-add 1 --owner org --url ${url(9, 'org/b')}$`, 'm'));
   assert.match(calls, new RegExp(`^issue edit ${url(9, 'org/b')} --add-sub-issue ${url(1)},${url(2, 'org/b')},${url(3, 'org/b')}$`, 'm'));
   assert.match(calls, new RegExp(`^issue comment ${url(1)} --body \\[LLM\\] .*${url(9, 'org/b')}: crash one$`, 'm'));
@@ -288,21 +289,31 @@ test('a topic group links its open issues as sub-issues of a new parent in the r
   assert.doesNotMatch(calls, /^issue close/m);
 });
 
-test('a group mostly under one open epic reuses it, and an issue with another parent links its top-level ancestor unless that is another topic parent', (t) => {
+test('a group mostly in one open epic reuses it and links only its loose issues, never moving an issue that has a parent', (t) => {
   const under = (n, parent) => ({ number: n, title: `t${n}`, body: '', labels: [], parent: { url: parent } });
-  const listed = [{ number: 1, title: 'epic', body: '', labels: [], subIssuesSummary: { total: 2 } }, under(2, url(1)), under(3, url(1)), under(4, url(7, 'org/z')), under(5, url(6, 'org/z'))];
+  const loose = { number: 4, title: 't4', body: '', labels: [] };
+  const listed = [{ ...under(1, url(8, 'org/z')), subIssuesSummary: { total: 2 } }, under(2, url(1)), under(3, url(1)), loose, under(5, url(6, 'org/z'))];
   const log = fakeTools(t, `  *--search*) echo '[]' ;;
   api*) echo org/a ;;
-  *"view ${url(7, 'org/z')}"*) echo '{"parent":{"url":"${url(8, 'org/z')}"},"state":"OPEN"}' ;;
-  *"view ${url(8, 'org/z')}"*) echo '{"parent":null,"state":"OPEN"}' ;;
-  *"view ${url(6, 'org/z')}"*) echo '{"parent":null,"state":"OPEN","body":"<!-- triage-topic -->"}' ;;
+  *"view ${url(8, 'org/z')}"*) echo '{"state":"OPEN"}' ;;
+  *"view ${url(6, 'org/z')}"*) echo '{"state":"OPEN"}' ;;
   *--limit*) echo '${JSON.stringify(listed)}' ;;`, '## Duplicates\n## Hooks\nHooks.\n- org/a#1 epic: all\n- org/a#2 t2: a\n- org/a#3 t3: b\n- org/a#4 t4: c\n- org/a#5 t5: d');
   main({ ...repoEnv(), TRIAGE_MERGE: 'true' });
   const calls = fs.readFileSync(log, 'utf8');
   assert.doesNotMatch(calls, /^issue create -R/m);
-  assert.match(calls, new RegExp(`^issue edit ${url(1)} --add-sub-issue ${url(8, 'org/z')}$`, 'm'));
-  assert.doesNotMatch(calls, new RegExp(`^issue comment ${url(1)} `, 'm'));
-  assert.match(calls, new RegExp(`^issue comment ${url(4)} --body .*${url(1)}: c$`, 'm'));
+  assert.match(calls, new RegExp(`^issue edit ${url(1)} --add-sub-issue ${url(4)}$`, 'm'));
+  assert.equal(calls.match(/--add-sub-issue/g).length, 1);
+  assert.doesNotMatch(calls, new RegExp(`^issue comment ${url(5)} `, 'm'));
+  assert.match(calls, new RegExp(`^issue comment ${url(4)} `, 'm'));
+});
+
+test('a group of epics gets no parent, as a group never holds groups', (t) => {
+  const epic = (n) => ({ number: n, title: `t${n}`, body: '', labels: [], subIssuesSummary: { total: 1 } });
+  const log = fakeTools(t, `  *--search*) echo '[]' ;;
+  api*) echo org/a ;;
+  *--limit*) echo '${JSON.stringify([epic(1), epic(2)])}' ;;`, '## Duplicates\n## Hooks\nHooks.\n- org/a#1 e1: a\n- org/a#2 e2: b');
+  main({ ...repoEnv(), TRIAGE_MERGE: 'true' });
+  assert.doesNotMatch(fs.readFileSync(log, 'utf8'), /^issue create -R|--add-sub-issue/m);
 });
 
 test('an issue that merged PRs may cover gets one maybe-done comment and a summary line, and stays open', (t) => {
