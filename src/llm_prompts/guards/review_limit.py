@@ -20,7 +20,7 @@ from cline_hooks.handlers.search_scope import effective_cwd
 from ..pi.afk import afk_active, afk_factor, afk_limit
 from ..telemetry_core import read_config
 from .gate import GatePlugin, guards_active
-from .review_total import total_block
+from .review_total import queue_block, total_block
 
 if TYPE_CHECKING:
     import logging
@@ -31,7 +31,7 @@ DEFAULT_LIMIT = 5
 QUEUED_PRS_QUERY = (
     "query($owner:String!,$name:String!,$endCursor:String){viewer{login}"
     "repository(owner:$owner,name:$name){pullRequests(states:OPEN,first:100,after:$endCursor)"
-    "{pageInfo{hasNextPage endCursor}nodes{author{login}mergeQueueEntry{id}}}}}"
+    "{pageInfo{hasNextPage endCursor}nodes{number author{login}mergeQueueEntry{id}}}}}"
 )
 QUEUED_PRS_ROWS = (
     ".data as $d | $d.repository.pullRequests.nodes[]"
@@ -288,7 +288,11 @@ class ReviewLimitGuard(GatePlugin):
             for scope, count in collect_contributions(
                 OpenReviewsSpec.open_reviews, tuple, command=cmd, cwd=cwd
             ):
-                block = limit_block(scope, cwd, count) or total_block(scope, cwd)
+                block = (
+                    limit_block(scope, cwd, count)
+                    or total_block(scope, cwd)
+                    or queue_block(scope, cwd)
+                )
                 if block:
                     return HookResult(block=block)
         note = failure_note()

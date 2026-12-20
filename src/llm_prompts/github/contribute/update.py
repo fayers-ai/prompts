@@ -8,10 +8,13 @@ from functools import partial
 from pathlib import Path
 import shlex
 import subprocess
+import sys
 from typing import TextIO
 
 from ...config.settings import configured
 from ...git.network import with_retries
+from ...guards.review_limit import failure_note, reset_failures
+from ...guards.review_total import queue_block
 from ...tools import repos
 from ...watch.core.source import WatchError
 from ...watch.sources.github_pr import GithubPrSource
@@ -305,6 +308,11 @@ def _ready_problem(
     """Return the first reason PR ``number`` must not be readied: its base, title or body, else an empty string."""
     if problem := base_problem(fields):
         return problem
+    reset_failures()
+    if block := queue_block(f"{owner}/{name}", str(repo), True, number):
+        return block
+    if note := failure_note():
+        print(f"warning: {note}", file=sys.stderr)
     if (title := fields.get("title")) and (problem := title_problem(repo, title)):
         return problem
     return ready_body_problem(repo, owner, name, number)
