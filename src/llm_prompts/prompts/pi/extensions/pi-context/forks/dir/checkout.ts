@@ -34,7 +34,7 @@ function isLinkedWorktree(dir: string): boolean {
 /** The toplevel of the git checkout at `dir`, or undefined when it is not one. For a writer, throws when `dir` is not a checkout but holds one other than a linked worktree, as the writer would commit in that primary checkout instead of its own worktree. */
 export async function checkoutOf(dir: string, writes: boolean, refuseDirty = false): Promise<string | undefined> {
 	const checkout = await gitOut(dir, "rev-parse", "--show-toplevel").catch(() => undefined);
-	if (writes && refuseDirty && checkout && isLinkedWorktree(checkout) && (await gitOut(checkout, "status", "--porcelain").catch(() => "")).trim()) throw new Error(`${checkout} holds uncommitted changes, and a writer gets a fresh worktree that would not hold them: commit them there first, or use a reader to look at them`);
+	if (writes && refuseDirty && checkout && isLinkedWorktree(checkout) && (await gitOut(checkout, "status", "--porcelain").catch(() => "")).trim()) throw new Error(`${checkout} holds uncommitted changes, and a writer gets a fresh worktree that would not hold them: commit them there first, or run \`git add -N .\` and \`git diff --binary HEAD > <file>\` there, with <file> outside the checkout, and tell the writer to \`git apply <file>\` in its worktree, or use a reader to look at them`);
 	const below = writes && !checkout && !(await workspaceProvider()?.claims(dir)) ? checkoutsBelow(dir).filter((sub) => !isLinkedWorktree(sub)) : [];
 	if (below.length) throw new Error(`${dir} is not a git checkout but holds the checkout${below.length > 1 ? "s" : ""} ${below.join(", ")}: pass ${below.length > 1 ? "one" : "it"} as target, so the writer gets its own worktree`);
 	return checkout;
