@@ -1,0 +1,336 @@
+{
+ "table": {
+  "version": 1,
+  "checkpoints": [
+   0,
+   10,
+   20
+  ],
+  "minuteCheckpoints": [
+   1,
+   4,
+   16
+  ],
+  "rows": {
+   "[\"key\",\"t\",\"r\",\"a\",\"m\"]": {
+    "runs": 8,
+    "chars": 1000,
+    "at": {
+     "0": {
+      "minutes": {
+       "p50": 10,
+       "p80": 20
+      },
+      "turns": {
+       "p50": 10,
+       "p80": 20
+      },
+      "tokens": {
+       "p50": 1000,
+       "p80": 2000
+      }
+     },
+     "10": {
+      "minutes": {
+       "p50": 6,
+       "p80": 12
+      },
+      "turns": {
+       "p50": 6,
+       "p80": 12
+      },
+      "tokens": {
+       "p50": 600,
+       "p80": 1200
+      }
+     },
+     "20": {
+      "minutes": {
+       "p50": 2,
+       "p80": 4
+      },
+      "turns": {
+       "p50": 2,
+       "p80": 4
+      },
+      "tokens": {
+       "p50": 200,
+       "p80": 400
+      }
+     }
+    },
+    "after": {
+     "1": {
+      "minutes": {
+       "p50": 9,
+       "p80": 18
+      },
+      "turns": {
+       "p50": 9,
+       "p80": 18
+      },
+      "tokens": {
+       "p50": 900,
+       "p80": 1800
+      }
+     },
+     "4": {
+      "minutes": {
+       "p50": 7,
+       "p80": 14
+      },
+      "turns": {
+       "p50": 7,
+       "p80": 14
+      },
+      "tokens": {
+       "p50": 700,
+       "p80": 1400
+      }
+     },
+     "16": {
+      "minutes": {
+       "p50": 3,
+       "p80": 6
+      },
+      "turns": {
+       "p50": 3,
+       "p80": 6
+      },
+      "tokens": {
+       "p50": 300,
+       "p80": 600
+      }
+     }
+    }
+   },
+   "[\"type\",\"t\",\"r\"]": {
+    "runs": 20,
+    "chars": 500,
+    "at": {
+     "0": {
+      "minutes": {
+       "p50": 20,
+       "p80": 40
+      },
+      "turns": {
+       "p50": 20,
+       "p80": 40
+      },
+      "tokens": {
+       "p50": 2000,
+       "p80": 4000
+      }
+     }
+    }
+   },
+   "[\"role\",\"r\"]": {
+    "runs": 30,
+    "at": {
+     "0": {
+      "minutes": {
+       "p50": 30,
+       "p80": 60
+      },
+      "turns": {
+       "p50": 30,
+       "p80": 60
+      },
+      "tokens": {
+       "p50": 3000,
+       "p80": 6000
+      }
+     }
+    }
+   },
+   "[\"role\",\"s\"]": {
+    "runs": 30,
+    "at": {
+     "0": {
+      "minutes": {
+       "p50": 12,
+       "p80": 24
+      },
+      "turns": {
+       "p50": 12,
+       "p80": 24
+      },
+      "tokens": {
+       "p50": 1200,
+       "p80": 2400
+      }
+     },
+     "10": {
+      "minutes": {
+       "p50": 8,
+       "p80": 16
+      },
+      "turns": {
+       "p50": 8,
+       "p80": 16
+      },
+      "tokens": {
+       "p50": 800,
+       "p80": 1600
+      }
+     }
+    }
+   }
+  },
+  "calls": {},
+  "sizeSlope": {
+   "r": 0.5
+  }
+ },
+ "cases": [
+  {
+   "key": {
+    "type": "t",
+    "role": "r",
+    "agent": "a",
+    "model": "m"
+   },
+   "turns": 0,
+   "minutes": 10
+  },
+  {
+   "key": {
+    "type": "t",
+    "role": "r",
+    "agent": "a",
+    "model": "m"
+   },
+   "turns": 5,
+   "minutes": 8
+  },
+  {
+   "key": {
+    "type": "t",
+    "role": "r",
+    "agent": "a",
+    "model": "m"
+   },
+   "turns": 25,
+   "minutes": 2
+  },
+  {
+   "key": {
+    "type": "t",
+    "role": "r",
+    "agent": "b",
+    "model": "m"
+   },
+   "turns": 0,
+   "minutes": 20
+  },
+  {
+   "key": {
+    "type": "u",
+    "role": "r",
+    "agent": null,
+    "model": null
+   },
+   "turns": 0,
+   "minutes": 30
+  },
+  {
+   "key": {
+    "type": "t",
+    "role": "z",
+    "agent": null,
+    "model": null
+   },
+   "turns": 0,
+   "minutes": null
+  },
+  {
+   "key": {
+    "type": "t",
+    "role": "r",
+    "agent": "a",
+    "model": "m"
+   },
+   "chars": 4000,
+   "turns": 0,
+   "minutes": 20
+  },
+  {
+   "key": {
+    "type": "t",
+    "role": "r",
+    "agent": "b",
+    "model": null
+   },
+   "chars": 2000,
+   "turns": 0,
+   "minutes": 40
+  },
+  {
+   "key": {
+    "type": "t",
+    "role": "r",
+    "agent": "a",
+    "model": "m"
+   },
+   "turns": 0,
+   "elapsedMinutes": 4,
+   "minutes": 10
+  },
+  {
+   "key": {
+    "type": "t",
+    "role": "r",
+    "agent": "a",
+    "model": "m"
+   },
+   "turns": 20,
+   "elapsedMinutes": 4,
+   "minutes": 7
+  },
+  {
+   "key": {
+    "type": "t",
+    "role": "r",
+    "agent": "a",
+    "model": "m"
+   },
+   "turns": 20,
+   "elapsedMinutes": 10,
+   "minutes": 5
+  },
+  {
+   "key": {
+    "type": "t",
+    "role": "r",
+    "agent": "a",
+    "model": "m"
+   },
+   "turns": 20,
+   "elapsedMinutes": 0.5,
+   "minutes": 9
+  },
+  {
+   "key": {
+    "type": "t",
+    "role": "r",
+    "agent": "a",
+    "model": "m"
+   },
+   "turns": 20,
+   "elapsedMinutes": 100,
+   "minutes": 3
+  },
+  {
+   "key": {
+    "type": "t",
+    "role": "s",
+    "agent": null,
+    "model": null
+   },
+   "chars": 4000,
+   "turns": 5,
+   "elapsedMinutes": 30,
+   "minutes": 10
+  }
+ ]
+}

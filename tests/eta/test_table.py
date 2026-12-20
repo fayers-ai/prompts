@@ -5,12 +5,17 @@ from __future__ import annotations
 import json
 import math
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
-from llm_prompts.eta.table import actuals_file, build_table, read_actuals, write_table
+import pytest
 
-if TYPE_CHECKING:
-    import pytest
+from llm_prompts.eta.table import (
+    actuals_file,
+    build_table,
+    estimate,
+    read_actuals,
+    write_table,
+)
 
 FIXTURES = Path(__file__).parent.parent / "fixtures" / "eta"
 
@@ -204,3 +209,18 @@ def test_there_is_no_size_slope_without_enough_sized_rows() -> None:
     rows = [_run(i, 4, taskChars=100 + i) for i in range(4)]
     rows += [_run(i, 4) for i in range(4, 9)]
     assert "sizeSlope" not in build_table(rows)
+
+
+def test_estimate_matches_the_lookup_cases() -> None:
+    fixture = json.loads(
+        (Path(__file__).parent / "fixtures" / "lookup-cases.json").read_text()
+    )
+    for case in fixture["cases"]:
+        got = estimate(
+            fixture["table"],
+            case["key"],
+            chars=case.get("chars"),
+            turns=case["turns"],
+            elapsed=case.get("elapsedMinutes"),
+        )
+        assert got == pytest.approx(case["minutes"]), case
