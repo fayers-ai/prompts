@@ -64,7 +64,9 @@ mutation($i: ID!, $s: ID!) {
 """
 _NODE_ID = """
 query($o: String!, $r: String!, $n: Int!) {
-  repository(owner: $o, name: $r) { issue(number: $n) { id databaseId } }
+  repository(owner: $o, name: $r) { issue(number: $n) {
+    id databaseId status { name }
+  } }
 }
 """
 
@@ -186,27 +188,29 @@ def run_taggers(title: str, body: str) -> Tags:
     return Tags(frozenset(flags), lines, frozenset(efforts))
 
 
-def finish(repo: str, number: int, parent: int | None) -> str:
-    """Set the Status of a new issue and link its parent.
+def finish(repo: str, number: int, parent: int | None) -> str | None:
+    """Link a new issue to its parent and set a Status where none is set.
 
     Returns:
-        The Status set.
+        The Status set, or None where a project workflow had set one.
 
     Raises:
-        TaggerError: The repo has neither Backlog nor Todo.
+        TaggerError: No Status is set and the repo has neither Backlog nor Todo.
     """
     owner, _, name = repo.partition("/")
     issue = api.graphql(_NODE_ID, {"o": owner, "r": name, "n": number})["repository"][
         "issue"
     ]
-    nodes = api.graphql(_STATUSES, {"o": owner, "r": name})["repository"][
-        "planningStatuses"
-    ]["nodes"]
-    by_name = {node["name"]: node["id"] for node in nodes}
-    status = next((s for s in ("Backlog", "Todo") if s in by_name), None)
-    if status is None:
-        raise TaggerError(f"{repo} has no Backlog or Todo status.")
-    api.graphql(_SET_STATUS, {"i": issue["id"], "s": by_name[status]})
+    status = None
+    if not issue.get("status"):
+        nodes = api.graphql(_STATUSES, {"o": owner, "r": name})["repository"][
+            "planningStatuses"
+        ]["nodes"]
+        by_name = {node["name"]: node["id"] for node in nodes}
+        status = next((s for s in ("Backlog", "Todo") if s in by_name), None)
+        if status is None:
+            raise TaggerError(f"{repo} has no Backlog or Todo status.")
+        api.graphql(_SET_STATUS, {"i": issue["id"], "s": by_name[status]})
     if parent is not None:
         api.request(
             "POST",

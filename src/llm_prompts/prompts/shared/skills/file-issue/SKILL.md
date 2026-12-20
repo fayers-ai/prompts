@@ -27,7 +27,7 @@ description: File an issue in a repo's tracker, with or without the user's appro
   - Refuses without tagger flags. Run both taggers yourself on a cheap model with only its prompt, title and body.
     Pass `--flag` or `--no-flags`, `--effort-flag` or `--no-effort-flags`, and `--lines`.
     `--run-taggers` runs them in a subprocess, and your flags then need `--override-reason`.
-  - Sets Status (`Backlog`, else `Todo`), links `--parent <n>`, prints the URL. Scoring sets Priority and Effort.
+  - Sets unset Status (`Backlog`, else `Todo`), links `--parent <n>`, prints URL. Scoring sets Priority, Effort.
 
   The tagger rules:
 

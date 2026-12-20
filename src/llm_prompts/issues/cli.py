@@ -116,7 +116,8 @@ def _create(args: argparse.Namespace) -> None:
     status = enforce.finish(args.repo, int(url.rsplit("/", 1)[1]), args.parent)
     print(url)
     print("Priority and Effort: set by the scoring workflow.")
-    print(f"Status: {status}")
+    if status:
+        print(f"Status: {status}")
 
 
 def _with_priority_fields(repos: list[str]) -> list[str]:
