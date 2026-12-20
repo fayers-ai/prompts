@@ -32,6 +32,7 @@ _CHECKOUT_LOCKS = get_data_dir() / "checkout-locks.json"
 LOCK_FD_ENV = "LLM_PROMPTS_UPDATE_LOCK_FD"
 UPSTREAM_ENV = "LLM_PROMPTS_UPDATE_UPSTREAM"
 UPDATED_EXCEPT = "Updated except: "
+_THREAD_START_FAILURE = "RuntimeError: can't start new thread"
 UPDATE_RUNNING = "Another fai-prompts update is running. Rerun once it finishes."
 UPDATE_CHECKING = "An fai-prompts update check is running. Rerun in a few seconds."
 _CHECK_MARKER = "check"
@@ -342,11 +343,12 @@ def run(hold: Sequence[str] = ()) -> None:
             lines = [] if result.returncode < 0 else output.strip().splitlines()
             if result.returncode == PARTIAL_UPDATE_EXIT:
                 lines = [x for x in lines if x.startswith(UPDATED_EXCEPT)] or lines
-            record_failure(
-                _fingerprint(),
-                lines[-1] if lines else f"The update {status}.",
-                os.environ.get(UPSTREAM_ENV, ""),
-            )
+            if not lines or lines[-1] != _THREAD_START_FAILURE:
+                record_failure(
+                    _fingerprint(),
+                    lines[-1] if lines else f"The update {status}.",
+                    os.environ.get(UPSTREAM_ENV, ""),
+                )
             auto_update_result.record(lines[-1] if lines else f"The update {status}.")
         else:
             _failure_file().unlink(missing_ok=True)

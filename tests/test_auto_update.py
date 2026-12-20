@@ -427,6 +427,19 @@ def test_a_killed_run_records_the_signal_as_a_failure(
     assert auto_update.failure("v2") == "The update was killed by SIGKILL."
 
 
+def test_a_thread_start_failure_is_not_recorded_so_the_update_retries(
+    unblocked: Path, fake_subprocess: FakeSubprocess
+) -> None:
+    fake_subprocess.on_match(
+        _is_update,
+        stdout="Traceback (most recent call last):\nRuntimeError: can't start new thread\n",
+        returncode=1,
+    )
+    auto_update.run()
+    assert auto_update.failure("v2") is None
+    assert "start new thread" in (unblocked / "auto-update.log").read_text("utf-8")
+
+
 def test_start_lifts_the_hook_cpu_limit_for_the_detached_runner(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
