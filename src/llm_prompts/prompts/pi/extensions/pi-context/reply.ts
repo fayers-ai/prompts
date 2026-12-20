@@ -33,11 +33,18 @@ export const replyText = ({ outcome, ref, notify, verdict, findings = [], asks =
 
 const errorResult = (text: string) => ({ content: [{ type: "text" as const, text }], details: {}, isError: true });
 
+/** Drops a leading "Verdict: " from the verdict, so a caller that copies the OUTCOME format still passes the schema. */
+const stripVerdictPrefix = (args: unknown): Reply => {
+	const reply = args as Reply;
+	return typeof reply?.verdict === "string" ? { ...reply, verdict: reply.verdict.replace(/^\s*verdict:\s*/i, "") as Reply["verdict"] } : reply;
+};
+
 const replyTool = defineTool({
 	name: "reply",
 	label: "Reply",
 	description: "Delegates only: end your work and report to the lead.",
 	parameters: replyParameters,
+	prepareArguments: stripVerdictPrefix,
 	async execute() {
 		return errorResult("Only a delegate uses reply. Answer in text.");
 	},

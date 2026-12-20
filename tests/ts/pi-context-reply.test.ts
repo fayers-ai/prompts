@@ -101,6 +101,16 @@ describe("the reply tool", () => {
 		assert.equal((await ext.callTool("reply", { outcome: "done", ref: "" })).terminate, true);
 	});
 
+	test("reply strips a leading Verdict: prefix, in any case, from the verdict before the schema check", async () => {
+		const ext = await delegate("reader");
+		const prepare = ext.tools.reply.prepareArguments;
+		const args = { outcome: "done", ref: "", verdict: "Verdict: FINDINGS" };
+		assert.equal(prepare(args).verdict, "FINDINGS");
+		assert.equal(prepare({ ...args, verdict: "verdict:CLEAN" }).verdict, "CLEAN");
+		assert.equal(prepare({ ...args, verdict: "CLEAN" }).verdict, "CLEAN");
+		assert.deepEqual(prepare({ outcome: "done", ref: "" }), { outcome: "done", ref: "" });
+	});
+
 	test("reply with verdict FINDINGS and no findings returns an error result and does not end the turn", async () => {
 		const ext = await delegate("reader");
 		const result = await ext.callTool("reply", { outcome: "done", ref: "", verdict: "FINDINGS", text: "a bug" });
