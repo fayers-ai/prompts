@@ -121,6 +121,12 @@ def _add_issue_parser(
         action="store_true",
         help="With --write, also write Start date, Target date and Days taken.",
     )
+    rescore.add_argument(
+        "--dates-only",
+        action="store_true",
+        help="With --write, score nothing: plan and write only Start date, Target"
+        " date and Days taken from the stored scores. Takes no issue number.",
+    )
     _add_flag_arguments(rescore, required=False)
     _add_effort_arguments(rescore, required=False)
 

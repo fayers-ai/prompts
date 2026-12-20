@@ -43,7 +43,8 @@ def set_many(
     """Set the field values of many issues, ``MUTATIONS_PER_CALL`` to a request.
 
     ``writes`` holds an issue id and its input values each. Halves the request
-    size where GitHub limits it.
+    size where GitHub limits it. Pauses between requests only after GitHub has
+    limited one.
 
     Raises:
         CalledProcessError: On any other GraphQL error, or at one mutation.
@@ -51,6 +52,7 @@ def set_many(
     size = MUTATIONS_PER_CALL
     start = 0
     waits = 0
+    limited = False
     while start < len(writes):
         chunk = writes[start : start + size]
         try:
@@ -60,13 +62,16 @@ def set_many(
                 any(message in str(error.stderr) for message in SECONDARY_MESSAGES)
                 and waits < MAX_WAITS
             ):
+                limited = True
                 sleep(FIRST_WAIT_SECONDS * 2**waits)
                 waits += 1
                 continue
             if LIMIT_MESSAGE not in str(error.stderr) or size == 1:
                 raise
+            limited = True
             size //= 2
             continue
         start += len(chunk)
         waits = 0
-        sleep(PACE_SECONDS)
+        if limited:
+            sleep(PACE_SECONDS)

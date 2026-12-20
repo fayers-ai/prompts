@@ -11,6 +11,7 @@ from typing import Any
 from llm_prompts.config.settings import configured
 from llm_prompts.github import api
 from llm_prompts.issues import fields, score
+from llm_prompts.issues.org import nodes as org_nodes
 from llm_prompts.issues.remote import parent_dates, writes
 from llm_prompts.issues.remote.check import filing
 from llm_prompts.issues.remote.values import (
@@ -193,9 +194,7 @@ class Writer:
     """Collects the field values of an issue that differ from the stored ones."""
 
     def __init__(self, owner: str) -> None:
-        nodes = api.graphql(fields.ORG_FIELDS, {"o": owner})["organization"][
-            "issueFields"
-        ]["nodes"]
+        nodes = org_nodes.issue_field_nodes(owner)
         self.owner = owner
         self.nodes = {node["name"]: node for node in nodes}
         self.logged: set[str] = set()

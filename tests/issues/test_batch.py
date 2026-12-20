@@ -6,13 +6,16 @@ from dataclasses import astuple, dataclass
 from datetime import date
 import re
 import subprocess
+import threading
 from typing import Any
 
 import pytest
 
 from llm_prompts.github import api
-from llm_prompts.issues import fields, score
+from llm_prompts.issues import score
+from llm_prompts.issues.org import nodes as org_nodes
 from llm_prompts.issues.remote import batch, single
+from llm_prompts.issues.remote.plan import dates_only
 
 TODAY = date(2026, 1, 10)
 ORG_NODES = [
@@ -125,7 +128,7 @@ def calls(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[Any]]:
     seen["issues"] = issues  # type: ignore[assignment]
 
     def graphql(query: str, variables: dict[str, Any]) -> dict[str, Any]:
-        if query == fields.ORG_FIELDS:
+        if query == org_nodes.ORG_FIELDS:
             return {"organization": {"issueFields": {"nodes": ORG_NODES}}}
         if query.lstrip().startswith("mutation"):
             seen["mutations"].append(query)
@@ -296,6 +299,70 @@ def test_single_closed_issue_run_writes_only_days_taken(
     assert calls["list_reads"] == []
     [(issue_id, [value])] = calls["writes"]
     assert (issue_id, value) == ("id4", {"fieldId": "f-taken", "numberValue": 4})
+
+
+def test_single_issue_write_without_dates_plans_no_dates(
+    calls: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def no_read(repo: str) -> list[Any]:
+        raise AssertionError("read the other issues")
+
+    monkeypatch.setattr(single, "read_stored", no_read)
+    calls["issues"]["OPEN"] += [_node(1, []), _node(2, ["Costly"])]
+    batch.run(["acme/app"], write=True, number=2, today=TODAY)
+    [(issue_id, values)] = calls["writes"]
+    assert issue_id == "id2"
+    assert {v["fieldId"] for v in values}.isdisjoint({"f-start", "f-target"})
+
+
+def test_dates_only_plans_dates_from_stored_scores_and_scores_nothing(
+    calls: dict[str, Any],
+) -> None:
+    stored_values = Extra(
+        values=[_stored_number("Priority score", 50.0)],
+        status="In Progress",
+    )
+    calls["issues"]["OPEN"] += [_node(1, [], stored_values), _node(2, ["Costly"])]
+    lines = dates_only.run(["acme/app"], today=TODAY)
+    by_issue = {i: {v["fieldId"]: v for v in vs} for i, vs in calls["writes"]}
+    assert len(calls["list_reads"]) == 1  # the recently closed issues
+    assert by_issue["id1"]["f-start"]["dateValue"] == "2026-01-10"
+    assert "f-target" in by_issue["id2"]
+    written = {f for fields_ in by_issue.values() for f in fields_}
+    assert written <= {"f-start", "f-target", "f-taken"}
+    assert calls["requests"] == []
+    assert lines == ["acme/app#1 dates", "acme/app#2 dates"]
+
+
+def test_dates_only_writes_days_taken_of_recently_closed_issues(
+    calls: dict[str, Any],
+) -> None:
+    calls["issues"]["CLOSED"].append(
+        _node(
+            4,
+            [],
+            Extra(
+                closed="2026-01-05T00:00:00Z",
+                values=[_stored_number("Start date", "2026-01-01")],
+            ),
+        )
+    )
+    dates_only.run(["acme/app"], today=TODAY)
+    assert calls["writes"] == [("id4", [{"fieldId": "f-taken", "numberValue": 4}])]
+
+
+def test_read_stored_many_reads_the_repos_in_parallel(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    both_inside = threading.Barrier(2, timeout=5)
+
+    def read(repo: str) -> list[str]:
+        both_inside.wait()
+        return [repo]
+
+    monkeypatch.setattr(single, "read_stored", read)
+    read_all: list[Any] = single.read_stored_many(["a/x", "b/y"])
+    assert read_all == ["a/x", "b/y"]
 
 
 def test_dates_plan_targets_from_rank_order_and_start_in_progress(

@@ -9,6 +9,7 @@ from typing import Any
 
 from llm_prompts.github import api
 from llm_prompts.issues import score
+from llm_prompts.issues.org.nodes import issue_field_nodes
 from llm_prompts.issues.remote.values import (
     EFFORT_FIELD,
     EFFORT_FLAGS_FIELD,
@@ -28,23 +29,6 @@ from llm_prompts.issues.remote.values import (
 
 BAND_NAMES = tuple(name for name, _ in score.BANDS)
 EFFORT_NAMES = tuple(name for name, _ in score.EFFORT_BANDS)
-
-ORG_FIELDS = """
-query($o: String!) {
-  organization(login: $o) {
-    issueFields(first: 50) {
-      nodes {
-        __typename
-        ... on IssueFieldMultiSelect { id name options { id name } }
-        ... on IssueFieldNumber { id name }
-        ... on IssueFieldDate { id name }
-        ... on IssueFieldSingleSelect { id name options { id name } }
-      }
-    }
-  }
-}
-"""
-
 
 VALUE_FRAGMENT = """
 fragment V on IssueFieldValue {
@@ -179,16 +163,13 @@ def has_priority_fields(owner: str) -> bool:
     Returns:
         True where the org has it.
     """
-    nodes = api.graphql(ORG_FIELDS, {"o": owner})["organization"]["issueFields"][
-        "nodes"
-    ]
+    nodes = issue_field_nodes(owner)
     return any(node.get("name") == PRIORITY_FIELD for node in nodes)
 
 
 def org_fields(owner: str) -> OrgFields:
     """Return the org's score fields. Raise FieldError where one is missing or renamed."""
-    data = api.graphql(ORG_FIELDS, {"o": owner})
-    nodes = data["organization"]["issueFields"]["nodes"]
+    nodes = issue_field_nodes(owner)
     flags = _find(
         nodes,
         owner,

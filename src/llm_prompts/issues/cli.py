@@ -15,6 +15,7 @@ from llm_prompts.config.values.repos import is_own
 from llm_prompts.github import api
 from llm_prompts.issues import discover, fields, score
 from llm_prompts.issues.remote import batch, enforce
+from llm_prompts.issues.remote.plan import dates_only
 from llm_prompts.tools.repos import OWNER
 
 if TYPE_CHECKING:
@@ -139,11 +140,15 @@ def _batch(args: argparse.Namespace) -> None:
         raise ValueError("--dates needs --write.")
     repos = args.repo or ["/".join(api.base_repo(Path.cwd()))]
     repos = _with_priority_fields(repos)
-    if repos:
+    if repos and args.dates_only:
+        print("\n".join(dates_only.run(repos)))
+    elif repos:
         print("\n".join(batch.run(repos, args.write, args.dates, args.number)))
 
 
 def _score(args: argparse.Namespace) -> None:
+    if args.dates_only and not (args.write and not args.dates and args.number is None):
+        raise ValueError("--dates-only needs --write and takes no --dates or number.")
     if args.write or args.number is None:
         if args.number is None and not args.write:
             raise ValueError("Give an issue number, or --write for every open issue.")

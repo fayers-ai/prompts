@@ -13,6 +13,7 @@ import pytest
 from llm_prompts.cli import main
 from llm_prompts.issues import fields
 from llm_prompts.issues.remote import batch, enforce
+from llm_prompts.issues.remote.plan import dates_only
 from llm_prompts.issues.score import Facts, Score, score
 
 if TYPE_CHECKING:
@@ -190,6 +191,44 @@ def test_issue_score_write_runs_the_batch_over_every_repo(
     )
     assert code in (0, None)
     assert seen[0][0][:3] == (["a/b", "c/d"], True, True)
+
+
+def test_issue_score_dates_only_plans_the_dates_without_scoring(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    seen: list[list[str]] = []
+
+    def plan(repos: list[str]) -> list[str]:
+        seen.append(repos)
+        return ["a/b#1 dates"]
+
+    def scored(*args: Any, **kwargs: Any) -> list[str]:
+        raise AssertionError("scored the issues")
+
+    monkeypatch.setattr(dates_only, "run", plan)
+    monkeypatch.setattr(batch, "run", scored)
+    code = _run(
+        monkeypatch, "score", "-R", "a/b", "-R", "c/d", "--write", "--dates-only"
+    )
+    assert code in (0, None)
+    assert seen == [["a/b", "c/d"]]
+    assert "a/b#1 dates" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        ["--dates-only"],
+        ["--write", "--dates-only", "--dates"],
+        ["--write", "--dates-only", "7"],
+    ],
+)
+def test_issue_score_dates_only_rejects_a_mix_it_cannot_honour(
+    monkeypatch: pytest.MonkeyPatch, extra: list[str]
+) -> None:
+    monkeypatch.setattr(dates_only, "run", lambda repos: [])
+    code = _run(monkeypatch, "score", "-R", "a/b", *extra)
+    assert code == 1
 
 
 def test_issue_score_prints_the_github_error_of_a_failed_call(
