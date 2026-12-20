@@ -54,7 +54,7 @@ const MAX_NUDGES = 3;
 
 type Block = { type: string; text?: string };
 
-/** Registers reply: a delegate's call made alone ends its turn, and any other call returns an error result. A reply is refused while the delegate has live forks. A delegate whose last text holds a valid OUTCOME line, or that has live forks, is not nudged. */
+/** Registers reply: a delegate's call made alone ends its turn, and any other call returns an error result. A reply is refused while the delegate has live forks or cold workers waiting on a stub. A delegate whose last text holds a valid OUTCOME line, or that has live forks, is not nudged. */
 export function registerReply(pi: ExtensionAPI, delegate: boolean): void {
 	if (!delegate) {
 		pi.registerTool(replyTool);
@@ -72,7 +72,7 @@ export function registerReply(pi: ExtensionAPI, delegate: boolean): void {
 			if (params.verdict === "FINDINGS" && !params.findings?.length) return errorResult("Verdict FINDINGS needs findings. Put each finding in the findings field.");
 			if (params.denied?.some((reason) => reason.includes("This block is not a permission denial"))) return errorResult("A block that says it is not a permission denial does not go in denied. Follow the remedy the block names, then continue.");
 			if (params.ref.includes("pi-tmp-")) return errorResult("The ref is under your temp dir (pi-tmp-*), which is removed when you end. Put the content in text, or use a lasting path, then reply.");
-			const members = registryOf().live().map((run) => run.name);
+			const members = registryOf().pending().map((run) => run.name);
 			if (members.length) return errorResult(`Do not reply yet: ${members.join(", ")} still ${members.length > 1 ? "run" : "runs"}. End your turn and wait for their results, then reply.`);
 			return { content: [{ type: "text", text: "reply sent" }], details: params, terminate: true };
 		},

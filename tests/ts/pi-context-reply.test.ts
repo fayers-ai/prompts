@@ -91,6 +91,13 @@ describe("the reply tool", () => {
 		assert.equal((await ext.callTool("reply", { outcome: "done", ref: "" })).terminate, true);
 	});
 
+	test("reply from a delegate with a cold worker waiting on a stub returns an error result", async () => {
+		const ext = await delegate("team");
+		registryOf().addWaiter({ name: "w1", role: "writer", task: "t", startedAt: 1, waitsFor: "stub" });
+		assert.match((await ext.callTool("reply", { outcome: "done", ref: "" })).content[0].text, /w1/);
+		registryOf().removeWaiter("w1");
+	});
+
 	test("reply called with other tools in the same message returns an error result and does not end the turn", async () => {
 		const ext = await delegate("reader");
 		await ext.fire("message_end", { message: { role: "assistant", content: [{ type: "toolCall", name: "read" }, { type: "toolCall", name: "reply" }] } });
