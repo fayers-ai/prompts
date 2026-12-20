@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { getAgentDir, type SessionEntry } from "@earendil-works/pi-coding-agent";
 import { DEFAULT_TIERS, newestOfTier } from "./tiers.ts";
+import { COLD_SUMMARY_HEAD, PAST_SUMMARY_END } from "./summary.ts";
 
 const holdsCall = (entry: SessionEntry, toolCallId: string) =>
 	entry.type === "message" && entry.message.role === "assistant" && entry.message.content.some((block) => block.type === "toolCall" && block.id === toolCallId);
@@ -28,6 +29,20 @@ type CappedEntry = SessionEntry & { type: "custom"; customType: string; data?: {
 const cappedText = (entries: readonly SessionEntry[], ref: string) => (entries as readonly CappedEntry[]).filter((entry) => entry.type === "custom" && entry.customType === "result-cap" && entry.data?.ref === ref).at(-1)?.data?.text;
 
 export const NAMED_REF_MAX_CHARS = 20_000;
+
+const REF_BLOCK = "\n\nText of ref ";
+
+/** The task a fork message holds: the text after its first `Task: ` after any session summary, without the ref blocks `withNamedRefs` appended. */
+export function taskOfMessage(message: string): string | undefined {
+	const pastEnd = message.lastIndexOf(PAST_SUMMARY_END);
+	const cold = message.indexOf(COLD_SUMMARY_HEAD);
+	const from = pastEnd >= 0 ? pastEnd + PAST_SUMMARY_END.length : cold >= 0 ? message.lastIndexOf("\n\nTask: ") + 2 : 0;
+	const at = message.indexOf("Task: ", from);
+	if (at < 0) return undefined;
+	const task = message.slice(at + "Task: ".length);
+	const refs = task.indexOf(REF_BLOCK);
+	return refs < 0 ? task : task.slice(0, refs);
+}
 
 /** `text` with the text of each of the lead's result refs it names appended, up to `NAMED_REF_MAX_CHARS` each, so the fork can read them. Refs the fork's copied session `seen` already holds stay out. */
 export function withNamedRefs(branch: readonly SessionEntry[], text: string, seen: readonly SessionEntry[] = []): string {

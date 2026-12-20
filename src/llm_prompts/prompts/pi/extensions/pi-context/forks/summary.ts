@@ -14,4 +14,8 @@ export function summaryCache(summarize: Summarize) {
 }
 
 /** The lines that give a resumed fork the summary of its own session, marked as finished work so the task after them reads as the current one. */
-export const pastSummary = (summary: string) => `Summary of your earlier tasks. They are finished and their results are already reported. Do not redo them or reply with their results again:\n${summary}\n\nYour current task is the one below. Reply with its result only.\n\n`;
+export const pastSummary = (summary: string) => `Summary of your earlier tasks. They are finished and their results are already reported. Do not redo them or reply with their results again:\n${summary}${PAST_SUMMARY_END}`;
+export const PAST_SUMMARY_END = "\n\nYour current task is the one below. Reply with its result only.\n\n";
+
+/** The line that opens the summary a cold fork gets of the session it forks from. */
+export const COLD_SUMMARY_HEAD = "Summary of the session you fork from:\n";
