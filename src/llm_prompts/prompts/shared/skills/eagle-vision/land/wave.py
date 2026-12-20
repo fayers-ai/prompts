@@ -192,7 +192,7 @@ def add_parsers(add_cmd: Callable[[str, str], argparse.ArgumentParser]) -> None:
         if name != "scout":
             parser.add_argument("node")
         parser.add_argument("--wave", type=int, default=0)
-        parser.add_argument("--stamp", default="pi")
+        parser.add_argument("--stamp", required=True)
         if name == "lead":
             parser.add_argument("--run", action="store_true")
         if name == "resume":

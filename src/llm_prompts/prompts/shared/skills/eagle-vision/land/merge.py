@@ -242,7 +242,7 @@ def add_parsers(add_cmd: Callable[[str, str], argparse.ArgumentParser]) -> None:
     replay_parser.add_argument("--patch", type=Path, required=True)
     for parser in (merge_parser, cleanup_parser, replay_parser):
         parser.add_argument("--wave", type=int, default=0)
-        parser.add_argument("--stamp", default="pi")
+        parser.add_argument("--stamp", required=True)
 
 
 COMMANDS: dict[str, Callable[[argparse.Namespace], None]] = {

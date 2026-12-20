@@ -105,7 +105,7 @@ def test_scout_prints_pre_fail_when_the_upstream_sync_conflicts(tmp_path: Path) 
 def test_lead_marks_a_node_done_when_its_check_passes(tmp_path: Path) -> None:
     """A lead node whose check passes becomes done."""
     plan = _plan(tmp_path, "true")
-    lead = _focus("lead", str(plan), "alpha")
+    lead = _focus("lead", str(plan), "alpha", "--stamp", "t")
     assert "LEAD_DONE alpha" in lead.stdout
     assert (plan / "nodes" / "done" / "alpha.md").is_file()
 
@@ -122,7 +122,7 @@ def test_scout_skips_the_preflight_of_a_done_lead_node(tmp_path: Path) -> None:
     """A done lead node of an earlier wave has no commit to check for."""
     plan = _plan(tmp_path, "true")
     _focus("add", str(plan), "beta", "--depends", "alpha")
-    _focus("lead", str(plan), "alpha")
+    _focus("lead", str(plan), "alpha", "--stamp", "t")
     scout = _focus("scout", str(plan), "--wave", "2", "--stamp", "t")
     assert "PRE_" not in scout.stdout
     assert "NODE beta notready todo" in scout.stdout
@@ -131,7 +131,7 @@ def test_scout_skips_the_preflight_of_a_done_lead_node(tmp_path: Path) -> None:
 def test_lead_prints_lead_due_when_its_check_fails(tmp_path: Path) -> None:
     """A lead node whose check fails stays to do."""
     plan = _plan(tmp_path, "false")
-    lead = _focus("lead", str(plan), "alpha")
+    lead = _focus("lead", str(plan), "alpha", "--stamp", "t")
     assert "LEAD_DUE alpha ." in lead.stdout
     assert (plan / "nodes" / "alpha.md").is_file()
 
@@ -139,7 +139,7 @@ def test_lead_prints_lead_due_when_its_check_fails(tmp_path: Path) -> None:
 def test_lead_rejects_a_node_without_lead(tmp_path: Path) -> None:
     """A node with no lead key is not a lead node."""
     plan = _plan(tmp_path, "true", lead=False)
-    lead = _focus("lead", str(plan), "alpha", check=False)
+    lead = _focus("lead", str(plan), "alpha", "--stamp", "t", check=False)
     assert lead.returncode == 1
     assert "'alpha' is not a lead node" in lead.stderr
 
@@ -150,7 +150,7 @@ def test_lead_run_calls_ev_lead_with_the_id_and_dir(tmp_path: Path) -> None:
     seen = tmp_path / "seen"
     body = f'echo "$1 $2" > {seen}; return 4'
     (plan / "build.sh").write_text(f"ev_lead() {{ {body}; }}\n")
-    lead = _focus("lead", str(plan), "alpha", "--run")
+    lead = _focus("lead", str(plan), "alpha", "--stamp", "t", "--run")
     assert seen.read_text() == "alpha .\n"
     assert "LEAD_FAIL alpha 4" in lead.stdout
     assert (plan / "nodes" / "alpha.md").is_file()
