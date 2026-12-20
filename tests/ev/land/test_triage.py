@@ -3,11 +3,16 @@
 from __future__ import annotations
 
 from pathlib import Path
+import shutil
 import subprocess
 import sys
+from typing import TYPE_CHECKING
 
 from conftest import skill_script_path
 import pytest
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 pytestmark = pytest.mark.real_io
 
@@ -21,12 +26,9 @@ def node(plan: Path, stage: str, name: str, scope: str, test: str) -> None:
     )
 
 
-def triage(plan: Path, failed: str, *args: str) -> list[str]:
-    """Run focus.py triage on a wave 1 check log holding the failed lines."""
-    logs = Path(f"/tmp/eagle-vision{plan}/wave-1/s1")  # ruff: ignore[hardcoded-temp-file]
-    logs.mkdir(parents=True)
-    (logs / "check-wave-root.log").write_text(failed)
-    out = subprocess.run(
+def run_triage(plan: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    """Run focus.py triage on the wave 1 logs of a plan."""
+    return subprocess.run(
         [
             sys.executable,
             str(skill_script_path("eagle-vision", "focus.py")),
@@ -42,20 +44,41 @@ def triage(plan: Path, failed: str, *args: str) -> list[str]:
         text=True,
         check=False,
     )
-    return out.stdout.splitlines()
+
+
+def triage(plan: Path, failed: str, *args: str) -> list[str]:
+    """The triage lines for a wave 1 check log holding the failed lines."""
+    logs = Path(f"/tmp/eagle-vision{plan}/wave-1/s1")  # ruff: ignore[hardcoded-temp-file]
+    logs.mkdir(parents=True)
+    (logs / "check-wave-root.log").write_text(failed)
+    return run_triage(plan, *args).stdout.splitlines()
 
 
 @pytest.fixture
-def plan(tmp_path: Path) -> Path:
+def plan(tmp_path: Path) -> Iterator[Path]:
     """A plan with a done node and a node in testing."""
     base = tmp_path / "plan"
     node(base, "done", "old", "src/old/", "pytest tests/test_old.py")
     node(base, "testing", "new", "src/new/", "pytest tests/test_new.py")
-    return base
+    yield base
+    shutil.rmtree(f"/tmp/eagle-vision{base}", ignore_errors=True)  # ruff: ignore[hardcoded-temp-file]
 
 
 class TestTriage:
     """Tests for classifying the failing tests of a wave's check logs."""
+
+    def test_exits_zero_after_classifying_a_failure(self, plan: Path) -> None:
+        logs = Path(f"/tmp/eagle-vision{plan}/wave-1/s1")  # ruff: ignore[hardcoded-temp-file]
+        logs.mkdir(parents=True)
+        (logs / "check-wave-root.log").write_text("FAILED src/new/a.py::test_a\n")
+        out = run_triage(plan, "--unmerged", "new")
+        assert out.returncode == 0
+        assert "TRIAGE unbuilt" in out.stdout
+
+    def test_exits_one_without_check_logs(self, plan: Path) -> None:
+        out = run_triage(plan)
+        assert out.returncode == 1
+        assert "TRIAGE_STATE" in out.stdout
 
     def test_unbuilt_in_a_not_done_nodes_scope(self, plan: Path) -> None:
         lines = triage(

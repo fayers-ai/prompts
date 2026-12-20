@@ -104,10 +104,13 @@ def classify(
 
 
 def run_triage(plan: Path, wave: int, stamp: str, merged: str, unmerged: str) -> int:
-    """Print a line per failing test of the wave's check logs, 1 if any."""
+    """Print a line per failing test of the wave's check logs, 1 on an error."""
     root = Path(f"/tmp/eagle-vision{plan}")  # ruff: ignore[hardcoded-temp-file]
     logs = root / f"wave-{wave}" / stamp
     nodes = plan_nodes(plan)
+    if not nodes or not logs.is_dir():
+        print(f"TRIAGE_STATE no nodes or no check logs in {logs}")
+        return 1
     lines = [
         classify(
             nodes,
@@ -120,7 +123,7 @@ def run_triage(plan: Path, wave: int, stamp: str, merged: str, unmerged: str) ->
         for test in log_failures(log)
     ]
     print("\n".join(lines))
-    return 1 if lines else 0
+    return 0
 
 
 def add_parsers(add_cmd: Callable[[str, str], argparse.ArgumentParser]) -> None:
@@ -130,7 +133,7 @@ def add_parsers(add_cmd: Callable[[str, str], argparse.ArgumentParser]) -> None:
         "Classify a wave's failing tests: unbuilt, regression, plan-defect, unmapped",
     )
     parser.add_argument("--wave", type=int, default=0)
-    parser.add_argument("--stamp", default="pi")
+    parser.add_argument("--stamp", required=True)
     parser.add_argument("--merged", default="")
     parser.add_argument("--unmerged", default="")
 
