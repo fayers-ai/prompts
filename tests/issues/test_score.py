@@ -7,7 +7,10 @@ import math
 import pytest
 
 from llm_prompts.issues.score import (
+    BLOCK_STEP,
+    SUB_SHARE,
     Facts,
+    _raw,
     band,
     effort,
     effort_points,
@@ -119,9 +122,30 @@ def test_parent_and_child_pull_a_quarter_of_the_gap() -> None:
     assert score(facts).raw == pytest.approx((50 + 10) * 0.9)
 
 
-def test_unflagged_parent_takes_its_highest_child_score() -> None:
+def test_parent_score_adds_a_quarter_of_the_other_sub_issues() -> None:
     result = score(Facts(frozenset(), child_values=(12.3, 40.1)))
-    assert (result.value, result.band) == (40.1, "High")
+    expected = _raw(40.1) + 0.25 * _raw(12.3)
+    assert result.raw == pytest.approx(expected)
+
+
+def test_many_small_sub_issues_at_most_double_the_top() -> None:
+    result = score(Facts(frozenset(), child_values=(40.1,) + (20.0,) * 20))
+    assert result.raw == pytest.approx(2 * _raw(40.1))
+    assert SUB_SHARE * 20 * _raw(20.0) > _raw(40.1)
+
+
+def test_flagged_parent_counts_its_sub_issues() -> None:
+    alone = score(Facts(frozenset({"Slow"}), effort="Low"))
+    withsubs = score(
+        Facts(frozenset({"Slow"}), child_values=(60.0, 60.0), effort="Low")
+    )
+    assert withsubs.raw > alone.raw
+
+
+def test_parent_own_deadline_raises_its_score() -> None:
+    plain = score(Facts(frozenset(), child_values=(40.1,)))
+    due = score(Facts(frozenset(), child_values=(40.1,), days_to_deadline=0))
+    assert due.raw == pytest.approx(plain.raw + 30)
 
 
 def test_value_has_one_decimal() -> None:
@@ -200,8 +224,12 @@ def test_effort_rejects_an_unknown_flag() -> None:
         _effort(10, "Nope")
 
 
-def test_parent_effort_is_the_highest_open_sub_issue_effort() -> None:
-    assert _effort(None, subs=("Low", "High", "Medium")) == "High"
+def test_two_medium_sub_issues_make_a_high_parent() -> None:
+    assert _effort(None, subs=("Medium", "Medium")) == "High"
+
+
+def test_two_low_sub_issues_make_a_medium_parent() -> None:
+    assert _effort(None, subs=("Low", "Low")) == "Medium"
 
 
 @pytest.mark.parametrize(
@@ -217,3 +245,11 @@ def test_effort_points_is_the_number_behind_the_band() -> None:
     facts = Facts(frozenset(), lines=40, effort_flags=frozenset())
     assert effort_points(facts) >= 0
     assert effort(facts) in ("Low", "Medium", "High")
+
+
+def test_blocking_pull_is_measured_against_the_parent_sub_raw() -> None:
+    subs = (60.0,)
+    blocked = _raw(40.0)
+    plain = score(Facts(frozenset(), child_values=subs, blocked_bases=(blocked,)))
+    expected = _raw(60.0) + BLOCK_STEP
+    assert plain.raw == pytest.approx(expected)

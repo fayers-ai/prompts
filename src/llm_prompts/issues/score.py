@@ -53,6 +53,7 @@ BANDS = (("Urgent", 55.1), ("High", 39.3), ("Medium", 22.1), ("Low", 0.0))
 ACTIVITY_PART = 1.0
 AGE_DAYS, COMMENTS_FULL, REACTIONS_FULL, SEEN_FULL = 30, 5, 5, 5
 BLOCK_STEP, BLOCK_MAX, PULL, BLOCKED_BY = 10, 30, 0.25, 0.7
+SUB_SHARE, SUB_STEP = 0.25, 1
 DEADLINE_BONUS, DEADLINE_DAYS = 30, 30
 EFFORT_FACTORS = {"Low": 1.0, "Medium": 0.9, "High": 0.6}
 UNSCORED_FACTOR = 0.9
@@ -167,6 +168,20 @@ def deadline_bonus(days_to_deadline: int | None) -> float:
     return DEADLINE_BONUS * min(1.0, max(0.0, 1 - days_to_deadline / DEADLINE_DAYS))
 
 
+def _raw(value: float) -> float:
+    return -SCALE * math.log1p(-min(value, SCALE - 1e-9) / SCALE)
+
+
+def _value(raw: float) -> float:
+    return round(SCALE * (1 - math.exp(-raw / SCALE)), 1)
+
+
+def sub_raw(child_values: tuple[float, ...]) -> float:
+    """Return the highest sub-issue raw plus a capped share of the others."""
+    raws = sorted((_raw(v) for v in child_values), reverse=True)
+    return raws[0] + min(raws[0], SUB_SHARE * sum(raws[1:]))
+
+
 def score(facts: Facts) -> Score:
     """Return the score of the facts.
 
@@ -174,18 +189,17 @@ def score(facts: Facts) -> Score:
         ValueError: When a flag is not one of ``FLAG_NAMES``.
     """
     own = base(facts.flags)
-    if not facts.flags and facts.child_values:
-        value = round(max(facts.child_values), 1)
-        return Score(-SCALE * math.log1p(-value / SCALE), value, band(value))
-    raw = own + activity(facts)
+    top = max(own, sub_raw(facts.child_values)) if facts.child_values else own
+    raw = top + activity(facts)
     raw += deadline_bonus(facts.days_to_deadline)
     raw += min(BLOCK_MAX, BLOCK_STEP * len(facts.blocked_bases))
-    raw += PULL * max(0, max(facts.blocked_bases, default=0) - own)
-    raw += PULL * max(0, max(facts.related_bases, default=0) - own)
+    raw += PULL * max(0, max(facts.blocked_bases, default=0) - top)
+    raw += PULL * max(0, max(facts.related_bases, default=0) - top)
     if facts.blocked_by_open:
         raw *= BLOCKED_BY
-    raw *= EFFORT_FACTORS.get(facts.effort or "", UNSCORED_FACTOR)
-    value = round(SCALE * (1 - math.exp(-raw / SCALE)), 1)
+    if not facts.child_values:
+        raw *= EFFORT_FACTORS.get(facts.effort or "", UNSCORED_FACTOR)
+    value = _value(raw)
     return Score(raw, value, band(value))
 
 
@@ -206,7 +220,8 @@ def rank_key(
 def effort_points(facts: Facts) -> int:
     """Return the points behind the Effort band.
 
-    That is the highest open sub-issue band floor, else the size points.
+    That is the sum of the open sub-issue band floors plus a step for each
+    sub-issue after the first, else the size points.
 
     Raises:
         ValueError: When a flag is unknown or Est lines is missing without Open design.
@@ -216,7 +231,8 @@ def effort_points(facts: Facts) -> int:
         raise ValueError(f"Unknown effort flags: {', '.join(sorted(unknown))}")
     if facts.sub_efforts:
         floors = dict(EFFORT_BANDS)
-        return max(floors[band] for band in facts.sub_efforts)
+        total = sum(floors[band] for band in facts.sub_efforts)
+        return total + SUB_STEP * (len(facts.sub_efforts) - 1)
     if facts.lines is None and OPEN_DESIGN not in facts.effort_flags:
         raise ValueError(f'Give --lines unless the effort flag "{OPEN_DESIGN}" is set.')
     points = int(sum(f.weight for f in EFFORT_FLAGS if f.name in facts.effort_flags))
@@ -242,36 +258,37 @@ def rules_table() -> str:
     bands = ", ".join(f"{name} from {floor:g}" for name, floor in BANDS[:-1])
     notes = [
         (
-            "The base is the top kind times the modifiers. Give Every session"
+            "Base is the top kind times the modifiers. Give Every session"
             " or Rarely used, not both."
         ),
         (
-            f"The activity term adds up to {5 * ACTIVITY_PART:g}: {ACTIVITY_PART:g}"
+            f"Activity adds up to {5 * ACTIVITY_PART:g}: {ACTIVITY_PART:g}"
             f" each for age (full at {AGE_DAYS} days),"
             f" comments (full at {COMMENTS_FULL}),"
             f" reactions (full at {REACTIONS_FULL}),"
-            f" Times seen (full at {SEEN_FULL}) and a Low Effort."
+            f" Times seen (full at {SEEN_FULL}), Low Effort."
         ),
         f"Deadline adds up to {DEADLINE_BONUS} over {DEADLINE_DAYS} days.",
         (
-            f"Blocking an open issue adds {BLOCK_STEP}, up to {BLOCK_MAX}."
-            f" It also adds {PULL:.0%} of the gap to the highest base it blocks."
+            f"Blocking an open issue adds {BLOCK_STEP}, up to {BLOCK_MAX},"
+            f" plus {PULL:.0%} of the gap to the top base it blocks."
         ),
         (
             f"A parent and its sub-issues each add {PULL:.0%} of the gap to the"
-            " other's base. A parent with no flags takes the highest score of its"
-            " open sub-issues."
+            " other's base."
         ),
-        f"An issue blocked by an open issue scores x{BLOCKED_BY:g}.",
+        (
+            "A parent's base is the larger of its own and its sub-issue score,"
+            f" the top one plus {SUB_SHARE:.0%} of each other's, at most"
+            " double the top. Effort does not scale a parent's score."
+        ),
+        f"An issue blocked by an open one scores x{BLOCKED_BY:g}.",
         "Effort scales the score: "
         + ", ".join(f"{k} x{v:g}" for k, v in EFFORT_FACTORS.items())
         + f", no Effort x{UNSCORED_FACTOR:g}.",
-        (
-            f"The score is {SCALE} x (1 - e^(-raw/{SCALE})), from 0 to {SCALE}."
-            f" It picks the band: {bands}, else Low."
-        ),
-        "Ties go to the lower Effort, then the older issue, then the lower number.",
-        "Bots get no score, but the triage app does.",
+        (f"Score is {SCALE} x (1 - e^(-raw/{SCALE})). Bands: {bands}, else Low."),
+        "Ties: lower Effort, then older, then lower number.",
+        "Bots get no score. The triage app does.",
     ]
     effort_rows = ["| Effort flag | Effect |", "| --- | --- |"]
     effort_rows += [
@@ -281,15 +298,18 @@ def rules_table() -> str:
     (small, _), (medium, _) = LINE_STEPS
     effort_notes = [
         (
-            f"Est lines is the expected changed lines over all PRs. Up to {small}"
+            f"Est lines is the expected changed lines, all PRs. Up to {small}"
             f" adds {LINE_STEPS[0][1]}, up to {medium} adds {LINE_STEPS[1][1]},"
             f" over {medium} adds {LINES_OVER}."
-            f" Est lines is required unless {OPEN_DESIGN} is set."
+        ),
+        f"It is required unless {OPEN_DESIGN} is set.",
+        (
+            f"Points pick the Effort: {low} is Low, {mid} to {high - 1} is"
+            f" Medium, {high} or more is High."
         ),
         (
-            f"The points pick the Effort: {low} is Low, {mid} to {high - 1} is"
-            f" Medium, {high} or more is High. A parent issue takes the highest"
-            " Effort of its open sub-issues."
+            "A parent sums the band floors of its open sub-issues with an"
+            f" Effort, plus {SUB_STEP} per extra one."
         ),
     ]
     return "\n".join([*rows, "", *notes, "", *effort_rows, "", *effort_notes])

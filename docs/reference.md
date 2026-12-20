@@ -241,16 +241,17 @@ The ranking rules:
 | Rarely used | Score x0.5. The broken path is opt-in, part of one user's setup (a mod or overlay), or a rare path of a common tool. A feature only pi has is not rare. |
 | Unproven | Score x0.6. No one has shown the problem happens. |
 
-The base is the top kind times the modifiers. Give Every session or Rarely used, not both.
-The activity term adds up to 5: 1 each for age (full at 30 days), comments (full at 5), reactions (full at 5), Times seen (full at 5) and a Low Effort.
+Base is the top kind times the modifiers. Give Every session or Rarely used, not both.
+Activity adds up to 5: 1 each for age (full at 30 days), comments (full at 5), reactions (full at 5), Times seen (full at 5), Low Effort.
 Deadline adds up to 30 over 30 days.
-Blocking an open issue adds 10, up to 30. It also adds 25% of the gap to the highest base it blocks.
-A parent and its sub-issues each add 25% of the gap to the other's base. A parent with no flags takes the highest score of its open sub-issues.
-An issue blocked by an open issue scores x0.7.
+Blocking an open issue adds 10, up to 30, plus 25% of the gap to the top base it blocks.
+A parent and its sub-issues each add 25% of the gap to the other's base.
+A parent's base is the larger of its own and its sub-issue score, the top one plus 25% of each other's, at most double the top. Effort does not scale a parent's score.
+An issue blocked by an open one scores x0.7.
 Effort scales the score: Low x1, Medium x0.9, High x0.6, no Effort x0.9.
-The score is 100 x (1 - e^(-raw/100)), from 0 to 100. It picks the band: Urgent from 55.1, High from 39.3, Medium from 22.1, else Low.
-Ties go to the lower Effort, then the older issue, then the lower number.
-Bots get no score, but the triage app does.
+Score is 100 x (1 - e^(-raw/100)). Bands: Urgent from 55.1, High from 39.3, Medium from 22.1, else Low.
+Ties: lower Effort, then older, then lower number.
+Bots get no score. The triage app does.
 
 | Effort flag | Effect |
 | --- | --- |
@@ -259,8 +260,10 @@ Bots get no score, but the triage app does.
 | Open design | Adds 3. The design is still open, so the size is unknown. |
 | Agent only | Adds 0. No step needs the user: no open choice, no review only the user may give (review:human or review:other-human), no secret, no UI or login step, and no device or account the agent lacks. |
 
-Est lines is the expected changed lines over all PRs. Up to 100 adds 0, up to 400 adds 1, over 400 adds 3. Est lines is required unless Open design is set.
-The points pick the Effort: 0 is Low, 1 to 2 is Medium, 3 or more is High. A parent issue takes the highest Effort of its open sub-issues.
+Est lines is the expected changed lines, all PRs. Up to 100 adds 0, up to 400 adds 1, over 400 adds 3.
+It is required unless Open design is set.
+Points pick the Effort: 0 is Low, 1 to 2 is Medium, 3 or more is High.
+A parent sums the band floors of its open sub-issues with an Effort, plus 1 per extra one.
 <!-- priority-rules:end -->
 
 `fai-prompts issue create -R OWNER/NAME --title T --body-file FILE|- (--flag NAME... | --no-flags) (--effort-flag NAME... | --no-effort-flags) [--lines N]` files an issue with its flags, `Priority` band and `Effort` band. It accepts only the fai repos and refuses any other repo, so use plain `gh issue create` there. It prints the score, then the issue URL on the last line. `fai-prompts issue score [-R OWNER/NAME] N` re-reads the issue and writes its `Priority` and `Effort` bands. `--flag` or `--no-flags` replaces the stored flags, `--effort-flag`, `--no-effort-flags` or `--lines` replaces the stored Effort inputs (`Effort flags`, `Est lines`), and `--times-seen N` raises `Times seen`. `fai-prompts issue score --write [-R OWNER/NAME]... [N]` scores every open issue a person filed in each repo, or only issue N, and prints them best first. It writes `Priority score`, `Effort score`, `Priority` and `Effort`, and adds the `needs-flags` label to an issue with no flags. `--dates` also writes `Start date` and `Target date` (open issues run in rank order over `work.max_in_flight` parallel lanes, about 4 Medium issues a day per lane), and `Days taken` for an issue closed in the last 14 days. With `N`, `--dates` plans the dates of every repo from the stored scores, and without it only the fields of issue N are written. `fai-prompts issue score --write --dates-only [-R OWNER/NAME]...` scores nothing: it plans and writes only those dates from the stored scores, and takes no `N` or `--dates`. Both commands need no `fai-prompts setup` and work with telemetry off. `fai-prompts issue report -R OWNER/NAME --component C --flag KIND...` sends an anonymous `issue_sighting` event for a tool repo and sends nothing with telemetry off. A shell guard blocks raw `gh issue create` for the fai repos that `work.own_repos` matches.
