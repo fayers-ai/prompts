@@ -1,7 +1,7 @@
 import type { Usage } from "@earendil-works/pi-ai";
 import { buildSessionContext, type ExtensionAPI, type ExtensionContext, generateSummaryWithUsage, getAgentDir, type SessionEntry } from "@earendil-works/pi-coding-agent";
 import { checkReadMcp, type ReadMcp } from "../roles.ts";
-import type { ForkLimits } from "../cap.ts";
+import { FORK_THREADS, type ForkLimits } from "../cap.ts";
 import { afkActive, afkScaled } from "../afk-state.ts";
 import { installedSetting, installedValue, settingDefault } from "../installed.ts";
 
@@ -38,7 +38,7 @@ const DEFAULT_MAX_LIVE = 10;
 /** Whether a warm fork runs its MCP calls in main: unless `mcpProxy` is false, and, when it is unset, not after a reload, because main runs no MCP call until it next runs a tool. */
 export const proxiesMcp = (mcpProxy: boolean | undefined, reloaded = false) => mcpProxy ?? !reloaded;
 
-type ForkSettings = { mcpProxy?: boolean; privateNames?: string; readMcp?: unknown } & ForkLimits;
+type ForkSettings = { mcpProxy?: boolean; privateNames?: string; readMcp?: unknown; threads?: number } & ForkLimits;
 
 /** The `llmPrompts.forks` object of pi's settings. */
 const rawForkSettings = (pi: ExtensionAPI) => ((pi.getSettings?.() as { llmPrompts?: { forks?: object } } | undefined)?.llmPrompts?.forks ?? {}) as ForkSettings;
@@ -58,13 +58,13 @@ function installedLimit(key: string, fallback: number, agentDir: string, cwd?: s
 	return Number.isInteger(limit) && (limit as number) > 0 ? (limit as number) : fallback;
 }
 
-export function forkSettings(pi: ExtensionAPI, ctx?: ExtensionContext): { mcpProxy?: boolean; privateNames?: string; readMcp: ReadMcp[] } & ForkLimits {
+export function forkSettings(pi: ExtensionAPI, ctx?: ExtensionContext): { mcpProxy?: boolean; privateNames?: string; readMcp: ReadMcp[]; threads?: number } & ForkLimits {
 	const forks = rawForkSettings(pi);
 	const { valid, dropped } = checkReadMcp(forks.readMcp);
 	const warning = `pi-context: dropped invalid llmPrompts.forks.readMcp entries: ${JSON.stringify(dropped)}`;
 	if (dropped.length && ctx?.hasUI) ctx.ui.notify(warning, "warning");
 	else if (dropped.length) process.stderr.write(`${warning}\n`);
-	return { ...forks, readMcp: valid };
+	return { ...forks, threads: Number.isInteger(forks.threads) && (forks.threads as number) > 0 ? forks.threads : FORK_THREADS, readMcp: valid };
 }
 
 /** Archives the full session outside the usage store and retains only the delegate's entries for accounting. */

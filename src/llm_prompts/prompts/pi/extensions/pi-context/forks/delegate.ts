@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { type ExtensionAPI, type ExtensionToolContext, getAgentDir, type SessionEntry } from "@earendil-works/pi-coding-agent";
+import { withThreadCaps } from "../cap.ts";
 import { sharedSlotsDir } from "./slots.ts";
 import { type BridgeConfig, type BridgeOptions, describeMain, forwardedBridge, readBridgeConfig, serveBridge, writeLeadPrefix } from "../bridge.ts";
 import { COLD_CARD, declaredRole, readHandshake, readOnlyMcp, type Role, withReadMcp, WRITER_RULES } from "../roles.ts";
@@ -97,7 +98,7 @@ export async function runDelegate(pi: ExtensionAPI, ctx: ExtensionToolContext, {
 		fs.mkdirSync(files, { recursive: true, mode: 0o700 });
 		fs.rmSync(path.join(files, FINISHED_MARK), { force: true });
 		const settings = forkSettings(pi, ctx);
-		const { memoryMax, cpuQuota } = settings;
+		const { memoryMax, cpuQuota, totalCpuQuota, threads } = settings;
 		const readMcp = [...settings.readMcp, ...readOnlyMcp(withReadMcp(role, settings.readMcp), pi.getAllTools())];
 		const allowed = withReadMcp(role, readMcp);
 		bridge = mcp && (await serveBridge({ role: allowed, execute: mcp }));
@@ -113,12 +114,12 @@ export async function runDelegate(pi: ExtensionAPI, ctx: ExtensionToolContext, {
 		if (session) rehomeSession(session, childCwd);
 		child = RpcChild.start({
 			command,
-			limits: { memoryMax, cpuQuota },
+			limits: { memoryMax, cpuQuota, totalCpuQuota },
 			cwd: childCwd,
 			args: model
 				? coldArgs(role, { model, sessionDir, cardFile, skillsDir: path.join(agentDir, "skills"), session })
 				: ["--mode", "rpc", "--session", seed, "--model", warm.model, "--thinking", warm.thinking, ...(route ? ["--no-mcp"] : [])],
-			env: { ...process.env, PI_CONTEXT_CHILD: handshake, PI_CONTEXT_GATED: "1", PI_CONTEXT_ROLE: role.name, PI_CONTEXT_RUN_ID: runId, PI_CONTEXT_FORK_MODE: mode, PI_CONTEXT_WORKTREE: worktree, PI_SUBAGENT_PARENT_SESSION: permissionParent(ctx), PI_CONTEXT_MEMBERS_FILE: role.name === "team" ? path.join(files, MEMBERS_FILE) : "", PI_CONTEXT_SLOTS_DIR: sharedSlotsDir(), PI_CACHE_RETENTION: cacheRetentionOf(role.name), ...workEnv(ctx, runId) },
+			env: { ...withThreadCaps(process.env, threads), PI_CONTEXT_CHILD: handshake, PI_CONTEXT_GATED: "1", PI_CONTEXT_ROLE: role.name, PI_CONTEXT_RUN_ID: runId, PI_CONTEXT_FORK_MODE: mode, PI_CONTEXT_WORKTREE: worktree, PI_SUBAGENT_PARENT_SESSION: permissionParent(ctx), PI_CONTEXT_MEMBERS_FILE: role.name === "team" ? path.join(files, MEMBERS_FILE) : "", PI_CONTEXT_SLOTS_DIR: sharedSlotsDir(), PI_CACHE_RETENTION: cacheRetentionOf(role.name), ...workEnv(ctx, runId) },
 			signal,
 			onUi: relayDialog(name, ctx),
 		});
