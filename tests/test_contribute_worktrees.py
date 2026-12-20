@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import contextlib
 import io
 from functools import partial
@@ -5322,6 +5323,23 @@ def _landed_branch(project: Project) -> None:
     landed = project.worktree("feat/c")
     project.add_commit(landed, "c.txt", "upstream\n", "feat: c")
     _land_upstream(project, "c.txt")
+
+
+def test_unrecorded_check_caps_its_worker_threads(
+    project: Project,
+) -> None:
+    for n in range(9):
+        project.worktree(f"feat/{n}", f"feat: {n}")
+    sizes: list[int | None] = []
+    real = ThreadPoolExecutor
+
+    def spy(max_workers: int | None = None) -> Any:
+        sizes.append(max_workers)
+        return real(max_workers)
+
+    with patch("llm_prompts.github.contribute.landed.ThreadPoolExecutor", spy):
+        contribute.unrecorded_warning(project.repo, [])
+    assert sizes == [8]
 
 
 def test_unrecorded_check_skips_a_branch_tip_it_already_found_landed(

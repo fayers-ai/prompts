@@ -245,8 +245,10 @@ def unrecorded_warning(repo: Path, entries: Sequence[WorktreeEntry]) -> str | No
         (tip, branch) for tip, branch in candidates if tip not in known | missing
     ]
     landed = partial(_landed, repo, base, squashes)
-    with ThreadPoolExecutor() as pool:
-        hits = dict(zip(unknown, pool.map(landed, [b for _, b in unknown])))
+    hits: dict[tuple[str, str], bool] = {}
+    if unknown:
+        with ThreadPoolExecutor(max_workers=min(8, len(unknown))) as pool:
+            hits = dict(zip(unknown, pool.map(landed, [b for _, b in unknown])))
     found = {tip for (tip, _), hit in hits.items() if hit}
     missing |= {tip for (tip, _), hit in hits.items() if not hit}
     _save_landed_tips(
