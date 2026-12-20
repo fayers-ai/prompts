@@ -325,7 +325,7 @@ describe("a branch held by the kept worktree of a fork", () => {
 		commit(tree.path, "a.txt", "1", "pr work");
 		fs.writeFileSync(path.join(tree.path, "dirty.txt"), "x");
 		registryOf().start({ id: "owner1", name: "ownerfork", role: "writer", state: "done", task: "t", startedAt: Date.now(), endedAt: Date.now(), tree });
-		await assert.rejects(createWorktree(repo, path.join(scratch, "worktrees"), "own-held-by-fork-2", { base: "origin/main", branch: tree.branch }), /the kept worktree of fork ownerfork.*call fork_resume ownerfork/);
+		await assert.rejects(createWorktree(repo, path.join(scratch, "worktrees"), "own-held-by-fork-2", { base: "origin/main", branch: tree.branch }), /the worktree of fork ownerfork: call fork_resume ownerfork with a task/);
 	});
 });
 

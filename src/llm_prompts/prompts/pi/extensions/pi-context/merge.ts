@@ -113,9 +113,9 @@ async function refuseHeld(repo: string, branch: string, root?: string): Promise<
 		const kept = root && fields.includes(`branch ${ref}`) && !path.relative(fs.realpathSync(root), dir).startsWith("..");
 		if (kept && (await removeKept(repo, dir, root))) continue;
 		const owner = ownerOf(dir);
-		const resume = owner ? `: it is the kept worktree of fork ${owner}, so call fork_resume ${owner} to continue it` : "";
-		if (kept && (await git(dir, "status", "--porcelain")).out !== "") throw new Error(`the local branch ${branch} is checked out in ${dir}, a kept fork worktree with uncommitted changes: commit or discard them there and then remove the worktree, or pass target=${dir} to continue from its committed branch, or pick a new branch name${resume}`);
-		throw new Error(`the local branch ${branch} is checked out in ${dir}${resume || ": remove that worktree, or pick a new branch name"}`);
+		const dirty = kept && (await git(dir, "status", "--porcelain")).out !== "";
+		const remedy = owner ? `call fork_resume ${owner} with a task to continue it, or pick a new branch name` : dirty ? "commit or discard the changes there, then remove that worktree, or pick a new branch name" : "remove that worktree, or pick a new branch name";
+		throw new Error(`the local branch ${branch} is checked out in ${dir}${dirty ? ", a kept fork worktree with uncommitted changes" : ""}${owner ? `, the worktree of fork ${owner}` : ""}: ${remedy}`);
 	}
 }
 
