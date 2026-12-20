@@ -427,17 +427,18 @@ class TestBuildWave:
         self, bare: Project
     ) -> None:
         for stage, name, subject in (
-            ("", "alpha", "feat(ui): add alpha, beta"),
+            ("", "ui/alpha", "feat(ui): add alpha, beta"),
             ("done", "pkg/gamma", "fix(pkg): gamma: again"),
         ):
             node, _, slug = name.rpartition("/")
             path = bare.plan / node / "nodes" / stage / f"{slug}.md"
             path.parent.mkdir(parents=True)
             path.write_text(f"---\nsubject: {subject}\n---\n# {slug}\n")
+            (bare.plan / node / "PLAN.md").touch()
         bare.build_sh('ev_subject() { echo "chore: custom $1"; }\n')
         subjects = _hooks_output(
             bare,
-            "ev_node_subject alpha; ev_node_subject pkg/gamma; ev_node_subject delta; ev_node_subject pkg/fix-y",
+            "ev_node_subject ui/alpha; ev_node_subject pkg/gamma; ev_node_subject delta; ev_node_subject pkg/fix-y",
         )
         assert subjects == [
             "feat(ui): add alpha, beta",

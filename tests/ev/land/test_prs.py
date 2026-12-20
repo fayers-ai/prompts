@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from typing import TYPE_CHECKING
@@ -318,6 +319,18 @@ class TestTitle:
             "PR r3 building refactor plan",
         ]
 
+    def test_a_pr_of_nodes_typed_only_by_scope_takes_that_type(
+        self, mod: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        base = plan_dir(mod, tmp_path)
+        typed(mod, base, "x", scope=["docs/guide.txt"])
+        mod.cmd_add(base, "r1", {"depends": ["x"]})
+        mod.set_front_line(base, "r1", "lead", "release", "lead")
+        assert prs(mod, capsys, base, "--check-title", "r1", "docs: guide") == (
+            0,
+            ["TITLE_OK r1"],
+        )
+
 
 class TestJoinHint:
     """Tests for join's hint of a node that no release node depends on."""
@@ -389,3 +402,92 @@ class TestSetLead:
         node(mod, base, "x", done="1")
         with pytest.raises(SystemExit, match="'x' is done: its lead is fixed"):
             focus_cmd(mod, capsys, "set-lead", base, "x", "step")
+
+
+def typed(mod: ModuleType, base: Path, name: str, **links: list[str]) -> None:
+    """Add a node with the given links and no stored subject."""
+    mod.cmd_add(base, name, links)
+
+
+class TestSubject:
+    """Tests for the subject command and the commit type taken from scope."""
+
+    def test_the_type_comes_from_the_scope_when_no_subject_is_stored(
+        self, mod: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        base = plan_dir(mod, tmp_path)
+        typed(mod, base, "x", scope=["docs/guide.txt", "README.md/Usage"])
+        assert focus_cmd(mod, capsys, "subject", base, "x") == (0, ["docs: x"])
+
+    def test_a_parent_plan_node_is_labelled_with_its_dir(
+        self, mod: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        parent = plan_dir(mod, tmp_path, "app")
+        typed(mod, parent / "app", "x", scope=["tests/a.py"])
+        assert focus_cmd(mod, capsys, "subject", parent, "app/x") == (
+            0,
+            ["test(app): x"],
+        )
+
+    def test_a_stored_subject_wins_over_the_scope(
+        self, mod: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        base = plan_dir(mod, tmp_path)
+        typed(mod, base, "x", scope=["tests/a.py"])
+        mod.cmd_set_subject(base, "x", "fix: x")
+        assert focus_cmd(mod, capsys, "subject", base, "x") == (0, ["fix: x"])
+
+    def test_no_subject_and_no_type_exits_1_naming_the_node(
+        self, mod: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        base = plan_dir(mod, tmp_path)
+        typed(mod, base, "x", scope=["src/notes.md"])
+        with pytest.raises(SystemExit, match="x: no subject and no type from scope"):
+            focus_cmd(mod, capsys, "subject", base, "x")
+
+    def test_an_unknown_node_exits_1(
+        self, mod: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        base = plan_dir(mod, tmp_path)
+        with pytest.raises(SystemExit, match="unknown node 'nope'"):
+            focus_cmd(mod, capsys, "subject", base, "nope")
+
+    @pytest.mark.real_io
+    def test_the_hook_falls_back_to_ev_subject_when_the_command_gives_none(
+        self, mod: ModuleType, tmp_path: Path
+    ) -> None:
+        base = plan_dir(mod, tmp_path)
+        typed(mod, base, "typed", scope=["tests/a.py"])
+        typed(mod, base, "fix-mixed", scope=["src/a.py"])
+        hooks = skill_script_path("eagle-vision", "hooks.sh")
+        result = subprocess.run(
+            [
+                "/bin/bash",
+                "-c",
+                '. "$0"; ev_node_subject typed; ev_node_subject fix-mixed',
+                str(hooks),
+            ],
+            env={**os.environ, "EV_PLAN": str(base)},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert result.stdout.splitlines() == ["test: typed", "fix: fix-mixed"]
+
+
+class TestJoinSubjectWarning:
+    """Tests for join's warning of a node with no commit subject."""
+
+    @pytest.mark.real_io
+    def test_join_warns_only_of_a_node_with_no_subject_and_no_type(
+        self, mod: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        base = plan_dir(mod, tmp_path)
+        typed(mod, base, "typed", scope=["tests/a.py"])
+        typed(mod, base, "mixed", scope=["src/a.py"])
+        capsys.readouterr()
+        mod.cmd_join(base)
+        warnings = capsys.readouterr().err.splitlines()
+        assert [ln for ln in warnings if "no commit subject" in ln] == [
+            "warning: mixed has no commit subject, set one with focus.py set-subject"
+        ]

@@ -6,11 +6,11 @@ from contextlib import redirect_stdout
 import io
 import re
 import sys
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 if TYPE_CHECKING:
     import argparse
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
     from pathlib import Path
     from types import ModuleType
 
@@ -18,6 +18,9 @@ LEADS = ("release", "step")
 MARKS = ("open", "merged")
 MERGED_LEVEL = len(MARKS)
 SUBJECT_RE = re.compile(r"(\w+)(?:\([^)]*\))?(!)?:")
+TEST_DIRS = ("tests", "test", "__tests__")
+TEST_FILE_RE = re.compile(r"test_.*|.*_test\..*|.*\.test\..*|.*\.spec\..*")
+DOCS_DIRS = ("docs", "doc")
 
 
 class Pr(NamedTuple):
@@ -26,6 +29,28 @@ class Pr(NamedTuple):
     key: str
     dir: str
     nodes: tuple[str, ...]
+
+
+def is_test_path(path: str) -> bool:
+    """Whether a scope path is a test directory or file."""
+    return any(s in TEST_DIRS or TEST_FILE_RE.fullmatch(s) for s in path.split("/"))
+
+
+def is_docs_path(path: str) -> bool:
+    """Whether a scope path is in a docs directory or is a README."""
+    return any(
+        s in DOCS_DIRS or s.split(".")[0].upper() == "README" for s in path.split("/")
+    )
+
+
+def subject_type(node: Mapping[str, Any]) -> str | None:
+    """A node's commit type from its links: test, docs or refactor, else None."""
+    scope = node["scope"]
+    if scope and all(is_test_path(path) for path in scope):
+        return "test"
+    if scope and all(is_docs_path(path) for path in scope):
+        return "docs"
+    return "refactor" if node["deletes"] and not node["outputs"] else None
 
 
 def full_id(node_id: str, own: str) -> str:
@@ -147,12 +172,19 @@ class Plan:
             if self.meta[a]["lead"]
         )
 
+    def subject(self, node: str) -> str | None:
+        """A node's stored subject, else its type from scope followed by a colon."""
+        if stored := self.meta[node]["subject"]:
+            return stored
+        kind = subject_type(self.nodes[node])
+        return f"{kind}: {node}" if kind else None
+
     def kind(self, pr: Pr) -> str:
         """A PR's title type: feat if any node is feat, else fix, else the first node's."""
         found = [
             m
             for n in pr.nodes
-            if (subject := self.meta[n]["subject"]) and (m := SUBJECT_RE.match(subject))
+            if (subject := self.subject(n)) and (m := SUBJECT_RE.match(subject))
         ]
         kinds = [m[1] for m in found]
         if not kinds:
@@ -254,6 +286,10 @@ def add_parsers(add_cmd: Callable[[str, str], argparse.ArgumentParser]) -> None:
     )
     lead.add_argument("id")
     lead.add_argument("value", choices=LEADS)
+    add_cmd(
+        "subject",
+        "Print a node's commit subject: the stored one, else its type from scope",
+    ).add_argument("node")
 
 
 def set_lead(args: argparse.Namespace) -> None:
@@ -265,7 +301,29 @@ def set_lead(args: argparse.Namespace) -> None:
     focus.set_front_line(args.dir, args.id, "lead", args.value, "lead")
 
 
+def subject(args: argparse.Namespace) -> None:
+    """Print a node's stored subject, else '<type>(<dir>): <name>' from its scope."""
+    import focus
+
+    plan = Plan(focus, args.dir)
+    key = args.node if plan.parent else full_id(args.node, plan.shown[0])
+    if key not in plan.nodes:
+        raise SystemExit(f"unknown node '{args.node}'")
+    if stored := plan.meta[key]["subject"]:
+        print(stored)
+    elif kind := subject_type(plan.nodes[key]):
+        dir_, _, name = key.partition("/")
+        print(
+            f"{kind}({dir_}): {name}"
+            if "/" in args.node or plan.parent
+            else f"{kind}: {args.node}"
+        )
+    else:
+        raise SystemExit(f"{args.node}: no subject and no type from scope")
+
+
 COMMANDS: dict[str, Callable[[argparse.Namespace], None]] = {
     "prs": run,
     "set-lead": set_lead,
+    "subject": subject,
 }

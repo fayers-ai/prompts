@@ -22,7 +22,7 @@ from typing import Any, NoReturn, TypedDict
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ev_cli
 from ev_run import UNOWNED_EXIT
-from land.prs import join_warnings
+from land.prs import join_warnings, subject_type
 from verify.scope import code_warnings, report_outside
 
 SECTION_ORDER = [
@@ -709,6 +709,7 @@ def cmd_join(base: Path, prefix: str = "") -> None:
             for node_id, node in nodes.items()
             if node["stage"] != "done"
             and node_subject(find_node_path(base, node_id).read_text()) is None
+            and not subject_type(node)
         ),
     ]:
         print(warning, file=sys.stderr)
