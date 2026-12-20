@@ -1,51 +1,89 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { describe, test } from "vitest";
+import { EventEmitter } from "node:events";
+import { afterEach, beforeEach, describe, test } from "vitest";
+import { runner } from "../../../../src/llm_prompts/prompts/pi/extensions/pi-context/work/proc/runner.ts";
 import { tempDir, useEnv } from "../../helpers.ts";
 import { load } from "../helpers.ts";
 
+const STREAM_DEADLINE_MS = 5000;
+
 describe("work link read failures", () => {
 	const bin = tempDir("work-read-errors-bin");
-	const lines = path.join(bin, "lines.jsonl");
-	const failure = path.join(bin, "failure");
-	const args = path.join(bin, "args.log");
-	fs.writeFileSync(path.join(bin, "fai-prompts"), `#!/bin/sh\necho "$@" >> ${args}\ncase "$*" in *--interval*) sleep 0.2; [ -f ${failure} ] && { cat ${failure} >&2; exit 1; }; cat ${lines}; sleep 30; exit 0;; esac\n[ -f ${failure} ] && { cat ${failure} >&2; exit 1; }\ncat ${lines}\nexit 124\n`, { mode: 0o755 });
 	const ghFailure = path.join(bin, "gh-failure");
 	fs.writeFileSync(path.join(bin, "gh"), `#!/bin/sh\n[ -f ${ghFailure} ] && { cat ${ghFailure} >&2; exit 1; }\necho ok\n`, { mode: 0o755 });
 	useEnv(() => ({ PI_CONTEXT_CHILD: undefined, PI_CONTEXT_STREAM_RETRY_MS: "50", PATH: `${bin}${path.delimiter}${process.env.PATH}` }));
 
+	let lines = "";
+	let failure = "";
+	let streams = 0;
+	let waiting: { count: number; resolve: () => void } | undefined;
+	const original = { execFile: runner.execFile, spawn: runner.spawn };
+	const fail = (stdout: string, stderr: string, code: number) => Object.assign(new Error(stderr || `exit ${code}`), { stdout, stderr, code });
+	const open = new Set<EventEmitter & { stderr: EventEmitter }>();
+	const end = (child: EventEmitter & { stderr: EventEmitter }, error: string) => {
+		open.delete(child);
+		child.stderr.emit("data", error);
+		child.emit("close", 1);
+	};
+	/** Makes every later read fail with `message`, and every open stream too. */
+	const failWith = (message: string) => {
+		failure = message;
+		for (const child of open) end(child, message);
+	};
+	beforeEach(() => {
+		[streams, waiting] = [0, undefined];
+		open.clear();
+		// fakeRunner in ../fakes/runner.ts does not fit: it fails a stream only with its fixed 404 message, and only on poke().
+		// Stands in for `fai-prompts watch`: a read or a stream prints the PR's line, or fails with the `failure` set when it starts. A stream that reads stays open until `failWith` fails it.
+		runner.execFile = ((command: string, args: string[], options: object) => (command === "fai-prompts" ? (failure ? Promise.reject(fail("", failure, 1)) : Promise.reject(fail(lines, "", 124))) : original.execFile(command, args, options))) as unknown as typeof runner.execFile;
+		runner.spawn = ((_command: string, _args: string[], options: { signal?: AbortSignal }) => {
+			const child = Object.assign(new EventEmitter(), { unref() {}, stdout: Object.assign(new EventEmitter(), { unref() {}, setEncoding() { return this; } }), stderr: Object.assign(new EventEmitter(), { setEncoding() { return this; } }) });
+			streams += 1;
+			if (waiting && streams >= waiting.count) waiting.resolve();
+			const error = failure;
+			if (!error) open.add(child);
+			options.signal?.addEventListener("abort", () => open.delete(child) && child.emit("close", 0));
+			setImmediate(() => (error ? end(child, error) : open.has(child) && child.stdout.emit("data", lines)));
+			return child;
+		}) as unknown as typeof runner.spawn;
+	});
+	afterEach(() => Object.assign(runner, original));
+	/** Runs `poke` until `count` streams have started in all, waiting for the next stream to start (or 50ms) between pokes. Fails once STREAM_DEADLINE_MS passes. */
+	async function streamed(count: number, poke: () => Promise<unknown>) {
+		const start = Date.now();
+		while (streams < count) {
+			if (Date.now() - start > STREAM_DEADLINE_MS) assert.fail("the watch did not restart");
+			await poke();
+			if (streams < count) await new Promise<void>((resolve) => { waiting = { count: streams + 1, resolve }; setTimeout(resolve, 50); });
+		}
+	}
+
 	/** Waits on a PR that read once, makes every later read fail with `message`, and returns the work note after `reads` more reads. Four reads pass the three-miss limit, and the restart backoff stays under a second. */
 	async function noteAfterFailures(message: string, reads: number, woken: string[] = [], recover = false, then = "") {
-		fs.rmSync(failure, { force: true });
-		fs.writeFileSync(lines, `${JSON.stringify({ source: "gh-pr acme/widgets#5", condition: "timeout", fields: { state: "OPEN", merged: "false", conflicts: "false", ci: "pending", comments: "" } })}\n`);
+		failure = "";
+		lines = `${JSON.stringify({ source: "gh-pr acme/widgets#5", condition: "timeout", fields: { state: "OPEN", merged: "false", conflicts: "false", ci: "pending", comments: "" } })}\n`;
 		const { ext, ctx, work, lastWidget } = await load(2, tempDir("work-agent"), { sendMessage: (message: { content?: string }) => void woken.push(String(message.content)) });
 		await work({ action: "add", key: "a", text: "fix a", ref: "https://github.com/acme/widgets/pull/5" });
 		await work({ action: "wait", key: "a", on: "pr" });
-		fs.writeFileSync(failure, message);
-		const reading = () => fs.readFileSync(args, "utf8").split("\n").filter((line) => line.includes("--interval")).length;
-		const start = reading();
-		const deadline = Date.now() + 15_000;
-		while (reading() < start + reads && Date.now() < deadline) {
+		failWith(message);
+		const poke = async () => {
 			await ext.fire("session_start", { reason: "reload" }, ctx);
 			await ext.fire("before_agent_start", { prompt: "hi" }, ctx);
-			await new Promise((resolve) => setTimeout(resolve, 50));
-		}
-		assert.ok(reading() >= start + reads, "the watch did not restart");
+		};
+		await streamed(streams + reads, poke);
 		if (then) {
-			fs.writeFileSync(failure, then);
-			const next = reading();
-			while (reading() < next + 2 && Date.now() < deadline + 15_000) await new Promise((resolve) => setTimeout(resolve, 50));
+			failWith(then);
+			await streamed(streams + 2, poke);
 		}
 		if (recover) {
 			const failing = ext.module.workNote(ctx) as string;
 			const failingWidget = lastWidget(200);
-			fs.rmSync(failure, { force: true });
-			const good = reading();
-			while (reading() < good + 2 && Date.now() < deadline + 15_000) {
-				await ext.fire("before_agent_start", { prompt: "hi" }, ctx);
-				await new Promise((resolve) => setTimeout(resolve, 50));
-			}
+			failure = "";
+			await streamed(streams + 1, () => ext.fire("before_agent_start", { prompt: "hi" }, ctx));
+			await new Promise((resolve) => setImmediate(resolve));
+			await ext.fire("before_agent_start", { prompt: "hi" }, ctx);
 			woken.push(`NOTE ${failing}`, `WIDGET ${failingWidget}`);
 		}
 		return ext.module.workNote(ctx) as string;
