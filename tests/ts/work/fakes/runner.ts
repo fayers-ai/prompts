@@ -48,7 +48,7 @@ export function fakeRunner(dir: string) {
 		const limited = read("limited");
 		if (limited) {
 			if (limited !== "always") fs.writeFileSync(file("limited"), Number(limited) > 1 ? String(Number(limited) - 1) : "");
-			if (limited === "always" || Number(limited) > 0) throw fail("", "gh: You have exceeded a secondary rate limit. (HTTP 403)", 1);
+			if (limited === "always" || Number(limited) > 0) throw fail("", read("limited-text") || "gh: You have exceeded a secondary rate limit. (HTTP 403)", 1);
 		}
 		if (has("down")) throw fail("", "error connecting to api.github.com", 1);
 		const repo = args[1].replace(/\/issues\/.*$/, "");

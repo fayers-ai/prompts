@@ -3,7 +3,7 @@ import { runner } from "./runner.ts";
 const GH_TIMEOUT_MS = 30_000;
 const GH_RETRY_MS = 1_000;
 const GH_ATTEMPTS = 3;
-const TRANSIENT = /secondary rate limit|rate limit exceeded|abuse detection|HTTP (?:429|502|503|504)\b/i;
+const TRANSIENT = /secondary (?:rate )?limit|rate limit exceeded|abuse detection|HTTP (?:429|502|503|504)\b/i;
 
 const text = (error: unknown) => ["stderr", "stdout"].map((stream) => String((error as Record<string, unknown>)?.[stream] ?? "").trim()).filter(Boolean).join("\n");
 

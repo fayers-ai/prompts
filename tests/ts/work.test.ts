@@ -491,6 +491,23 @@ describe("work", () => {
 			}
 		});
 
+		test("link retries the secondary limit message GraphQL returns", async () => {
+			const { work } = await load();
+			const limited = path.join(bin, "limited");
+			const limitedText = path.join(bin, "limited-text");
+			fs.writeFileSync(kinds, "repos/o/i issues\n");
+			try {
+				await work({ action: "add", key: "a", text: "fix a" });
+				fs.writeFileSync(limitedText, "GraphQL: This is a secondary limit. Retry in a minute.");
+				fs.writeFileSync(limited, "1");
+				assert.match(await work({ action: "link", key: "a", ref: "o/i#3" }), /linked a to \[o\/i#3\]/);
+			} finally {
+				fs.rmSync(limited, { force: true });
+				fs.rmSync(limitedText, { force: true });
+				fs.rmSync(kinds);
+			}
+		});
+
 		test("link refuses a PR ref that is an issue and an issue ref that is a PR, and checks no other ref with GitHub", async () => {
 			const { work } = await load();
 			report(prLine("o/r#7", {}));
