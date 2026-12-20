@@ -10,11 +10,19 @@ const table = JSON.stringify({ version: 1, checkpoints: [0, 2], rows: { '["role"
 test("a Claude Code fork shows its ETA in the fork list and the status line, and over p80 once it ran past the p80 minutes", async () => {
 	const { fork, list, status, setNow } = await load(newRepo(), { [TABLE_FILE]: table });
 	await fork({ name: "fix-a", task: "Fix it.", role: "writer" });
-	assert.match((await list()).result, /^fix-a \[writer\] running .*eta ~12m ~1\.2M$/m);
-	assert.match(await status(), /eta ~12m ~1\.2M/);
+	assert.match((await list()).result, /^fix-a \[writer\] running .*eta ~12-20m ~1\.2M$/m);
+	assert.match(await status(), /eta ~12-20m ~1\.2M/);
 	setNow(21 * 60_000);
 	assert.match((await list()).result, /eta over p80$/m);
 	assert.match(await status(), /eta over p80/);
+});
+
+test("a Claude Code fork shows one number where p50 and p80 minutes round the same", async () => {
+	const close = JSON.parse(table);
+	close.rows['["role","writer"]'].at["0"].minutes = SPREAD(12.4, 12.45);
+	const { fork, list } = await load(newRepo(), { [TABLE_FILE]: JSON.stringify(close) });
+	await fork({ name: "fix-a", task: "Fix it.", role: "writer" });
+	assert.match((await list()).result, /^fix-a \[writer\] running .*eta ~12m ~1\.2M$/m);
 });
 
 test("a Claude Code fork's ETA moves between checkpoints as its turns go up", async () => {
@@ -22,7 +30,7 @@ test("a Claude Code fork's ETA moves between checkpoints as its turns go up", as
 	await fork({ name: "fix-a", task: "Fix it.", role: "writer" });
 	await finish("agent1");
 	await resume({ name: "fix-a", task: "Go on." });
-	assert.match((await list()).result, /^fix-a \[writer\] running .*eta ~9m ~900k$/m);
+	assert.match((await list()).result, /^fix-a \[writer\] running .*eta ~9-15m ~900k$/m);
 });
 
 test("a Claude Code fork keeps its key, turns and tokens in a progress file for the actuals row", async () => {

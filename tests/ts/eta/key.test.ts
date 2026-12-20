@@ -29,7 +29,7 @@ describe("etaText", () => {
 	const key = etaKeyOf({ role: "writer", model: undefined }, "fix", undefined);
 
 	test("shows the remaining minutes and the estimated tokens", () => {
-		assert.equal(etaText(table, { key, p80Minutes: 20 }, 0, 60_000), "eta ~12m ~1.2M");
+		assert.equal(etaText(table, { key, p80Minutes: 20 }, 0, 60_000), "eta ~12-20m ~1.2M");
 	});
 
 	test("says over p80 once the fork has run longer than the p80 minutes", () => {
@@ -98,7 +98,7 @@ describe("size and elapsed time in the ETA", () => {
 
 	test("past the p80 minutes etaText shows a number where the table has elapsed-time data and OVERDUE where it has not", () => {
 		const eta = { key, minutes: 10, p80Minutes: 20 };
-		assert.match(etaText(timed, eta, 0, 25 * 60_000), /^eta ~\d+m/);
+		assert.match(etaText(timed, eta, 0, 25 * 60_000), /^eta ~[\d-]+m/);
 		assert.equal(etaText(plain, eta, 0, 25 * 60_000), "eta over p80");
 		assert.deepEqual([isOverdue(timed, eta, 25 * 60_000), isOverdue(plain, eta, 25 * 60_000), isOverdue(plain, eta, 5 * 60_000)], [false, true, false]);
 	});
@@ -121,10 +121,10 @@ describe("size and elapsed time in the ETA", () => {
 		const table: EtaTable = { ...plain, rows: { ...plain.rows, '["role","reader"]': { runs: 9, at: { "0": point(50) } } } };
 		const team: any = { name: "t", role: "team", state: "running", startedAt: 0, eta: { key } };
 		const member = (state: string, role = reader) => ({ name: "m", role: "reader", state, startedAt: 0, eta: { key: role } }) as any;
-		assert.match(teamEta(table, team, [member("running")], 0), /^eta ~50m/);
-		assert.match(teamEta(table, team, [member("done")], 0), /^eta ~10m/);
-		assert.match(teamEta(table, team, [], 0), /^eta ~10m/);
+		assert.match(teamEta(table, team, [member("running")], 0), /^eta ~50-100m/);
+		assert.match(teamEta(table, team, [member("done")], 0), /^eta ~10-20m/);
+		assert.match(teamEta(table, team, [], 0), /^eta ~10-20m/);
 		const queued = { ...member("running"), queued: { message: "", resume: false }, startedAt: -60 * 60_000 };
-		assert.match(teamEta(table, team, [queued], 0), /^eta ~10m/);
+		assert.match(teamEta(table, team, [queued], 0), /^eta ~10-20m/);
 	});
 });

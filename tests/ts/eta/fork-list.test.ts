@@ -24,7 +24,7 @@ test("fork_list shows the ETA of a live fork, and over p80 once it ran past the 
 	registry.start({ id: "a", name: "fresh", role: "writer", eta, state: "running", task: "t", startedAt: Date.now() });
 	registry.start({ id: "b", name: "late", role: "writer", eta, state: "running", task: "t", startedAt: Date.now() - 21 * 60_000 });
 	const text = await listed(registry);
-	assert.match(text, /^fresh \[writer .*\] running \u00b7 .*eta ~12m ~1\.2M/m);
+	assert.match(text, /^fresh \[writer .*\] running \u00b7 .*eta ~12-20m ~1\.2M/m);
 	assert.match(text, /^late \[writer .*\] running \u00b7 .*eta over p80/m);
 });
 
@@ -46,5 +46,5 @@ test("fork_list shows a team with the longest estimate of its live members", asy
 	const member = { id: "m", name: "m", role: "reader", state: "running", task: "t", startedAt: Date.now(), eta: { key: { ...WRITER_ETA_KEY, role: "reader" } } };
 	fs.writeFileSync(path.join(files, "members.json"), JSON.stringify([member]));
 	registry.start({ id: "t", name: "crew", role: "team", files, eta: { key: WRITER_ETA_KEY }, state: "running", task: "t", startedAt: Date.now() });
-	assert.match(await listed(registry), /^crew \[team .*\] running \u00b7 .*eta ~50m/m);
+	assert.match(await listed(registry), /^crew \[team .*\] running \u00b7 .*eta ~50-80m/m);
 });

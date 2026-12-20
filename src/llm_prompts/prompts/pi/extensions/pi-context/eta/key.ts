@@ -47,9 +47,13 @@ export function isOverdue(table: EtaTable | undefined, eta: RunEta | undefined, 
 	return !lookupAt(table, eta, 0, elapsedMs)?.timed;
 }
 
-const words = (left: ReturnType<typeof lookupEta>): string => (left ? `eta ~${Math.round(left.minutes.p50)}m ~${tokens(left.tokens.p50)}` : "");
+const words = (left: ReturnType<typeof lookupEta>): string => {
+	if (!left) return "";
+	const [low, high] = [Math.round(left.minutes.p50), Math.round(left.minutes.p80)];
+	return `eta ~${low === high ? low : `${low}-${high}`}m ~${tokens(left.tokens.p50)}`;
+};
 
-/** `eta ~12m ~1.2M` for what is left after `turns` turns, `eta over p80` once the fork has run past the p80 minutes of its start estimate with no elapsed-time data to go on, else "". */
+/** `eta ~12-20m ~1.2M` (one number when both round the same) for what is left after `turns` turns, `eta over p80` once the fork has run past the p80 minutes of its start estimate with no elapsed-time data to go on, else "". */
 export function etaText(table: EtaTable | undefined, eta: RunEta | undefined, turns: number, elapsedMs: number): string {
 	if (!table || !eta) return "";
 	if (isOverdue(table, eta, elapsedMs)) return OVERDUE;
