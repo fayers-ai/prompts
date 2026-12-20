@@ -5,10 +5,13 @@ from __future__ import annotations
 import subprocess
 from typing import TYPE_CHECKING, Any
 
+from conftest import http_error
+
 from llm_prompts.github import api
 from llm_prompts.issues.remote import writes
 
 if TYPE_CHECKING:
+    from conftest import FakeGitHub
     import pytest
 
 
@@ -35,23 +38,23 @@ def test_set_many_halves_the_request_when_github_limits_it(
     assert sent == [20, 12, 6, 6, 6, 2]
 
 
-def test_set_many_waits_and_retries_on_a_secondary_rate_limit(
-    monkeypatch: pytest.MonkeyPatch,
+def test_set_many_waits_and_retries_on_both_secondary_limit_messages(
+    fake_github: FakeGitHub,
 ) -> None:
-    attempts: list[int] = []
     pauses: list[float] = []
-
-    def limited(query: str, variables: dict[str, Any]) -> dict[str, Any]:
-        attempts.append(len(variables))
-        if len(attempts) <= 2:
-            raise subprocess.CalledProcessError(
-                1,
-                ["POST", "/graphql"],
-                stderr="HTTP 403: You have exceeded a secondary rate limit.",
-            )
-        return {}
-
-    monkeypatch.setattr(api, "graphql", limited)
+    fake_github.on_graphql(
+        "mutation",
+        http_error(403, "You have exceeded a secondary rate limit."),
+        {
+            "errors": [
+                {"message": "API rate limit exceeded for installation ID 1."},
+            ]
+        },
+        {"data": {}},
+    )
+    fake_github.on(
+        "GET", "/rate_limit", {"resources": {"graphql": {"reset": 0, "remaining": 9}}}
+    )
     writes.set_many([("a", [{"fieldId": "f"}])], sleep=pauses.append)
-    assert attempts == [2, 2, 2]
+    assert len(fake_github.graphql_variables("mutation")) == 3
     assert pauses == [60, 120, writes.PACE_SECONDS]
