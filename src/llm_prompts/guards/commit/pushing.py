@@ -81,17 +81,19 @@ def _quality_block(toplevel: Path) -> str | None:
     return quality_block(toplevel, gate_label(toplevel))
 
 
-def _unreviewed(toplevel: Path, refspecs: list[str]) -> bool:
-    """Report whether a refspec sends a branch other than `origin/HEAD`'s whose diff against it had no clean review.
+def _unreviewed(toplevel: Path, refspecs: list[str]) -> list[str]:
+    """Return the source revision of each refspec sending a branch other than `origin/HEAD`'s whose diff against it had no clean review.
 
     shortcut: an `--all` or `--mirror` push goes unchecked, upgrade when such a push skips a review.
     """
     default = _git_out(toplevel, "rev-parse", "--abbrev-ref", "origin/HEAD") or ""
-    return any(
-        target[1] != default.partition("/")[2] and not reviewed(toplevel, target[0])
+    return [
+        target[0]
         for spec in refspecs
         if (target := _push_target(toplevel, spec))
-    )
+        and target[1] != default.partition("/")[2]
+        and not reviewed(toplevel, target[0])
+    ]
 
 
 def _emptied_branch(toplevel: Path, remote: str, refspec: str) -> str | None:

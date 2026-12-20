@@ -303,29 +303,6 @@ def push_order(gate: str) -> str:
     return f"Order: git commit, {gate}, pr-review receipts, git push."
 
 
-def filter_script() -> str:
-    """Return the installed pr-review `filter_findings.py` path, else a phrase naming where it is.
-
-    The session's frontend comes first.
-    """
-    from ..install import _get_dirs, _skills_dir
-    from .gate import session_frontend
-
-    dirs = _get_dirs()
-    frontend = session_frontend()
-    for agent in sorted(dirs, key=lambda name: name != frontend):
-        script = _skills_dir(dirs, agent) / "pr-review" / "filter_findings.py"
-        if script.is_file():
-            return str(script)
-    return "the filter_findings.py script in the pr-review skill's directory"
-
-
-def review_block(action: str, gate: str) -> str:
-    """Return the block for an action on a diff without a clean review."""
-    script = filter_script()
-    return f"MUST run the pr-review skill on the current diff before {action}. It needs both receipts: {script} --scope, then {script} printing []. A change to the diff voids them. Run both from inside the checkout being pushed, since each receipt is keyed by the patch ID of that checkout's diff. A receipt from a call that runs alongside this one does not count yet: run {action} in a later call. This block is not a permission denial: run the skill yourself. Ask the user if the loop stopped without CLEAN. A rebase that leaves the diff unchanged keeps the receipts. If the guard blocks after a rebase, review the current diff again. {push_order(gate)}"
-
-
 def _key(toplevel: Path, command: str) -> str:
     """Return the receipt key of a repo, or of one command run in it."""
     return f"{toplevel}\0{command}" if command else str(toplevel)

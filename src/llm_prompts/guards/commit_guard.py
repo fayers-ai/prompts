@@ -26,12 +26,12 @@ from .git_directory import (
 from .pr.draft import ready_block
 from .push import leak_names, publish
 from .push.submission import submission
+from .push.review_block import review_block
 from .receipts import (
     ReceiptStore,
     gate_label,
     push_order,
     pushed_refs,
-    review_block,
     tree_fingerprint,
 )
 from .shell.nodes import HEREDOC_BODY
@@ -311,7 +311,7 @@ class CommitGuard(GatePlugin):
                 if block := ready_block(cmd.words[2:], repo and repo[0]) or (
                     repo
                     and _unreviewed(repo[0], ["HEAD"])
-                    and review_block("gh pr create", gate_label(repo[0]))
+                    and review_block("gh pr create", gate_label(repo[0]), repo[0])
                 ):
                     return HookResult(block=block)
             verb, submits = _git_verb(cmd), submission(cmd)
@@ -327,10 +327,14 @@ class CommitGuard(GatePlugin):
                 or leak_names.leak_block(repo[0], cmd.words, _push_remote(repo[0]))
             ):
                 return HookResult(block=pushed)
-            if verb == "push" and _unreviewed(
-                repo[0], _push_refspecs(repo[0], cmd.words)[1]
+            if verb == "push" and (
+                sources := _unreviewed(repo[0], _push_refspecs(repo[0], cmd.words)[1])
             ):
-                return HookResult(block=review_block("git push", gate_label(repo[0])))
+                return HookResult(
+                    block=review_block(
+                        "git push", gate_label(repo[0]), repo[0], sources
+                    )
+                )
             if verb == "push" and (quality := _quality_block(repo[0])):
                 return HookResult(block=quality)
             gate = _test_gate(
