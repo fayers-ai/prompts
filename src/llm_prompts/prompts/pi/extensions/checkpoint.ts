@@ -348,8 +348,12 @@ export default function (pi: ExtensionAPI) {
 				const calls = visibleCalls
 					.slice(0, RECENT_CALLS)
 					.map((call, index) => `-${index + 1} call:${call.callId} ${call.name} ${JSON.stringify(call.args)}`);
-				const marks = visible.length ? `a mark (${visible.join(", ")})` : "a mark (none yet)";
-				const reason = target && RESERVED_NAMES.includes(target) ? " (no user message)" : "";
+				const projectedIds = new Set(entries.map(({ sourceEntry }) => sourceEntry.id));
+				const lost = (branchOf(ctx.sessionManager) as readonly Entry[]).filter((entry) => isCheckpointResult(entry.message, "mark") && !projectedIds.has(entry.id));
+				const compacted = entries.some(({ sourceEntry }) => sourceEntry.type === "compaction") && lost.length > 0;
+				const dropped = compacted && lost.some((entry) => entry.message?.details?.name === target);
+				const marks = visible.length ? `a mark (${visible.join(", ")})` : compacted ? "a mark (none: dropped by a compaction)" : "a mark (none yet)";
+				const reason = target && RESERVED_NAMES.includes(target) ? " (no user message)" : dropped ? " (mark dropped by a compaction)" : "";
 				throw new Error(
 					`${target ? `unknown checkpoint "${target}"${reason}` : "no marks to rewind to"}. Target ${[marks, ...builtIns(entries)].join(", ")}, -N for the Nth tool call back, <tool>#<n> for the nth call of that tool back, or call:<id> for an exact call (only ${visibleCalls.length} ${visibleCalls.length === 1 ? "call" : "calls"} visible).${calls.length ? `\nRecent calls:\n${calls.join("\n")}` : ""}`,
 				);

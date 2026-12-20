@@ -16,11 +16,11 @@ const rewindResult = (id: string, callId: string, target: string, mode = "summar
 	result(id, callId, "checkpoint", "rewinding", { action: "rewind", target, mode, summary: "S" });
 const fold = (id: string, text: string) => ({ id, type: "custom_message", message: { role: "custom", customType: "checkpoint-fold", content: text } });
 
-async function load(entries: any[], omitted: string[] = [], shape?: string) {
+async function load(entries: any[], omitted: string[] = [], shape?: string, projected: any[] = entries) {
 	const ext = await loadExtension("checkpoint", { agentDir: forksAgentDir(shape ? { foldShape: shape } : {}), pi: { getSettings: () => ({}) } });
 	const sessionManager = {
 		getBranch: () => entries,
-		buildSessionProjection: () => ({ entries: entries.map((e) => ({ sourceEntry: e, messages: omitted.includes(e.id) ? [] : [e.message] })) }),
+		buildSessionProjection: () => ({ entries: projected.map((e) => ({ sourceEntry: e, messages: omitted.includes(e.id) ? [] : [e.message] })) }),
 	};
 	return { ext, ctx: ext.makeCtx({ sessionManager: sessionManager as any }) };
 }
@@ -368,6 +368,27 @@ describe("rewinding to a built-in target", () => {
 		const { ext, ctx } = await load(entries);
 		const out = await ext.callTool("checkpoint", { action: "rewind", target: "user", summary: "S" }, ctx);
 		assert.equal(out.details.target, "user");
+	});
+
+	test("a rewind to a mark made before a compaction says the compaction dropped it", async () => {
+		const compaction = { id: "k0", type: "compaction", message: { role: "compactionSummary", content: "sum" } };
+		const branch = [call("a1", ["c1", "checkpoint", { action: "mark" }]), mark("r1", "c1", "b4wait"), compaction, call("a2", ["c2", "read", {}])];
+		const { ext, ctx } = await load(branch, [], undefined, [compaction, branch[3]]);
+		await assert.rejects(rewind(ext, ctx, "b4wait"), /unknown checkpoint "b4wait" \(mark dropped by a compaction\)\. Target a mark \(none: dropped by a compaction\), `user`/);
+		await assert.rejects(rewind(ext, ctx, "other"), /unknown checkpoint "other"\. Target a mark \(none: dropped by a compaction\), `user`/);
+	});
+
+	test("a mark made after a compaction and folded by a rewind gets no compaction reason", async () => {
+		const compaction = { id: "k0", type: "compaction", message: { role: "compactionSummary", content: "sum" } };
+		const branch = [compaction, call("a1", ["c1", "checkpoint", { action: "mark" }]), mark("r1", "c1", "late")];
+		const { ext, ctx } = await load(branch, ["r1"]);
+		await assert.rejects(rewind(ext, ctx, "late"), (error: Error) => /unknown checkpoint "late"\. Target a mark \(none yet\), `user`/.test(error.message));
+	});
+
+	test("a compaction in a session with no marks keeps none yet", async () => {
+		const compaction = { id: "k0", type: "compaction", message: { role: "compactionSummary", content: "sum" } };
+		const { ext, ctx } = await load([compaction, call("a1", ["c1", "read", {}])]);
+		await assert.rejects(rewind(ext, ctx, "x"), /unknown checkpoint "x"\. Target a mark \(none yet\), `user`/);
 	});
 
 	test("mark rejects the reserved names user and turn", async () => {
