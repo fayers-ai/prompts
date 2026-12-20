@@ -198,7 +198,7 @@ export function register(on) {
       if (agent.tree) forks.set(agent.agentId, { name: e.name, tree: await reopenWorktree($, agent.tree) })
       const { isDelivered } = await $.session.send({ to: { agentId: agent.agentId }, text: e.task })
       if (isDelivered) {
-        Object.assign(agent, { done: false, task: e.task })
+        Object.assign(agent, { done: false, task: e.task, taskChars: e.task.length })
         return { result: `sent the task to ${e.name}` }
       }
       forks.delete(agent.agentId)

@@ -237,6 +237,13 @@ SETTINGS = (
         rendered=False,
     ),
     Setting(
+        "eta",
+        "record_task_text",
+        False,
+        "Whether each finished fork's ETA actuals row keeps the first 2000 characters of its task text, for matching similar tasks. False records only the task length.",
+        rendered=False,
+    ),
+    Setting(
         "work",
         "own_repos_guard",
         True,

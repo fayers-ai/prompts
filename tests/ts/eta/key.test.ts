@@ -32,6 +32,11 @@ describe("etaText", () => {
 		assert.equal(etaText(table, { key, p80Minutes: 20 }, 0, 60_000), "eta ~12-20m ~1.2M");
 	});
 
+	test("shows one number where p50 and p80 minutes round the same", () => {
+		const close: EtaTable = { ...table, rows: { '["role","writer"]': { runs: 9, at: { "0": { ...table.rows['["role","writer"]'].at["0"], minutes: { p50: 12.4, p80: 12.45 } } } } } };
+		assert.equal(etaText(close, { key }, 0, 0), "eta ~12m ~1.2M");
+	});
+
 	test("says over p80 once the fork has run longer than the p80 minutes", () => {
 		assert.equal(etaText(table, { key, p80Minutes: 20 }, 0, 21 * 60_000), "eta over p80");
 	});
@@ -114,6 +119,18 @@ describe("size and elapsed time in the ETA", () => {
 		const member = (state: string) => ({ name: "m", role: "writer", state, startedAt: 0, eta: { key, p80Minutes: 5 } }) as any;
 		assert.equal(teamEta(plain, team, [member("running")], 10 * 60_000), "eta over p80");
 		assert.match(teamEta(plain, team, [member("done")], 10 * 60_000), /^eta ~/);
+	});
+
+	test("a team and the forks of an ask show the highest p80 of the live ones next to the longest p50", () => {
+		const spread = (p50: number, p80: number) => ({ ...point(1), minutes: { p50, p80 } });
+		const wide: EtaTable = { ...plain, rows: { '["role","writer"]': { runs: 9, at: { "0": spread(40, 50) } }, '["role","reader"]': { runs: 9, at: { "0": spread(30, 90) } } } };
+		const readerKey = { ...key, role: "reader", type: "reader" };
+		const team: any = { name: "t", role: "team", state: "running", startedAt: 0, eta: { key } };
+		const member: any = { name: "m", role: "reader", state: "running", startedAt: 0, work: "bug", eta: { key: readerKey } };
+		assert.match(teamEta(wide, team, [member], 0), /^eta ~40-90m/);
+		const rows = [{ key: "bug", text: "t", status: "doing" as const, at: 1 }];
+		const own: any = { ...team, work: "bug" };
+		assert.match(staffEta(wide, rows[0], rows, [own, member], 0), /^eta ~40-90m/);
 	});
 
 	test("a team shows the longest of its own estimate and its live members' estimates", () => {

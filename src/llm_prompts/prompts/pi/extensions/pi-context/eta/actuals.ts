@@ -1,5 +1,5 @@
 // Appends one row per finished fork to the task ETA actuals file and rebuilds the table with `fai-prompts eta build` and backfills rows from the accounting sessions: `node eta/actuals.ts --backfill [--agent-dir <path>]` prints the rows added, and `--task-chars [--agent-dir <path>]` writes the task text length of each row without one to `task-chars.jsonl` and prints the lines added.
-// Env: XDG_STATE_HOME (holds `llm-prompts/eta/actuals.jsonl`, default `~/.local/state`), PI_CODING_AGENT_SESSION_DIR (the accounting sessions the backfill reads)
+// Config: `eta.record_task_text` in config.toml (installed as `etaRecordTaskText`) keeps the task text in each row. Env: XDG_STATE_HOME (holds `llm-prompts/eta/actuals.jsonl`, default `~/.local/state`), PI_CODING_AGENT_SESSION_DIR (the accounting sessions the backfill reads)
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -10,6 +10,7 @@ import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { Run } from "../registry.ts";
 import type { Usage } from "../runner.ts";
 import { taskOfMessage } from "../forks/seed.ts";
+import { installedValue } from "../installed.ts";
 import { sessionsRoot } from "../usage-sessions.ts";
 
 /** One finished task. `type` and `typeSource` are the estimate key's type and where it came from, null for a backfilled row. `estimate` is the estimate shown at start, null until there is a table. */
@@ -23,6 +24,7 @@ export type Actual = {
 	wallMs: number;
 	estimate: number | null;
 	taskChars?: number;
+	task?: string;
 	turnLimit?: number;
 	owner?: string;
 };
@@ -45,7 +47,7 @@ const rebuildTable = () => spawn("fai-prompts", ["eta", "build"], { detached: tr
 export function recordActual(run: Run, usage: Usage = noUsage()): void {
 	try {
 		const ts = run.endedAt ?? Date.now();
-		const row: Actual = { ts, run: run.id, key: run.eta?.key ?? { type: run.agent ?? run.role, typeSource: "role", role: run.role, agent: run.agent ?? null, model: run.model ?? null }, outcome: run.outcome ?? run.state, turns: run.turnsUsed ?? 0, tokens: usage, wallMs: ts - run.startedAt, estimate: run.eta?.minutes ?? null, ...(run.task !== undefined && { taskChars: run.task.length }), ...(run.turnLimit !== undefined && { turnLimit: run.turnLimit }), ...(run.owner !== undefined && { owner: run.owner }) };
+		const row: Actual = { ts, run: run.id, key: run.eta?.key ?? { type: run.agent ?? run.role, typeSource: "role", role: run.role, agent: run.agent ?? null, model: run.model ?? null }, outcome: run.outcome ?? run.state, turns: run.turnsUsed ?? 0, tokens: usage, wallMs: ts - run.startedAt, estimate: run.eta?.minutes ?? null, ...(run.task !== undefined && { taskChars: run.task.length, ...(installedValue("etaRecordTaskText") === true && { task: run.task.slice(0, 2000) /* same cap as the Claude Code mod eta.js */ }) }), ...(run.turnLimit !== undefined && { turnLimit: run.turnLimit }), ...(run.owner !== undefined && { owner: run.owner }) };
 		append([row]);
 		rebuildTable();
 	} catch { /* the ETA data is optional */ }

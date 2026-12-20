@@ -26,11 +26,32 @@ test("a Claude Code fork shows one number where p50 and p80 minutes round the sa
 });
 
 test("a Claude Code fork's ETA moves between checkpoints as its turns go up", async () => {
-	const { fork, finish, resume, list } = await load(newRepo(), { [TABLE_FILE]: table });
+	const files: Record<string, string> = { [TABLE_FILE]: table };
+	const { fork, finish, resume, list } = await load(newRepo(), files);
 	await fork({ name: "fix-a", task: "Fix it.", role: "writer" });
 	await finish("agent1");
 	await resume({ name: "fix-a", task: "Go on." });
 	assert.match((await list()).result, /^fix-a \[writer\] running .*eta ~9-15m ~900k$/m);
+});
+
+test("a resumed Claude Code fork records the task of the resume", async () => {
+	const files: Record<string, string> = { [TABLE_FILE]: table };
+	const { fork, finish, resume } = await load(newRepo(), files, 0, undefined, true);
+	await fork({ name: "fix-a", task: "Fix it.", role: "writer" });
+	await finish("agent1");
+	await resume({ name: "fix-a", task: "Go on." });
+	await finish("agent1");
+	const progress = JSON.parse(files["/state/llm-prompts/eta/running/agent1.json"]);
+	assert.deepEqual([progress.task, progress.taskChars], ["Go on.", 6]);
+});
+
+test("a Claude Code fork stores a long task cut to 2000 characters and keeps its full length", async () => {
+	const files: Record<string, string> = { [TABLE_FILE]: table };
+	const { fork, finish } = await load(newRepo(), files, 1000, undefined, true);
+	await fork({ name: "fix-a", task: "x".repeat(5000), role: "writer" });
+	await finish("agent1", "done", { input_tokens: 1, output_tokens: 2, cache_read_input_tokens: 3, cache_creation_input_tokens: 4 });
+	const progress = JSON.parse(files["/state/llm-prompts/eta/running/agent1.json"]);
+	assert.deepEqual([progress.task.length, progress.taskChars], [2000, 5000]);
 });
 
 test("a Claude Code fork keeps its key, turns and tokens in a progress file for the actuals row", async () => {
@@ -47,4 +68,15 @@ test("a Claude Code fork keeps its key, turns and tokens in a progress file for 
 		estimate: 12.4,
 		tokens: { input: 1, output: 2, cacheRead: 3, cacheWrite: 4 },
 	});
+});
+
+test("a Claude Code fork stores its task text only when recording it is on", async () => {
+	for (const [on, expected] of [[false, undefined], [true, "Fix it."]] as const) {
+		const files: Record<string, string> = { [TABLE_FILE]: table };
+		const { fork, finish } = await load(newRepo(), files, 1000, undefined, on);
+		await fork({ name: "fix-a", task: "Fix it.", role: "writer" });
+		await finish("agent1");
+		const progress = JSON.parse(files["/state/llm-prompts/eta/running/agent1.json"]);
+		assert.deepEqual([progress.task, progress.taskChars], [expected, 7]);
+	}
 });

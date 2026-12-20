@@ -7,6 +7,8 @@ import subprocess
 import time
 from typing import Any
 
+from llm_prompts.config.settings import configured
+
 from .table import actuals_file
 
 
@@ -33,8 +35,12 @@ def record_stop(agent_id: str) -> None:
         "wallMs": int(now - running["startedAt"]),
         "estimate": running["estimate"],
     }
-    if "taskChars" in running:
-        row["taskChars"] = running["taskChars"]
+    fields = ["taskChars"]
+    if configured("eta.record_task_text"):
+        fields.append("task")
+    for field in fields:
+        if field in running:
+            row[field] = running[field]
     with actuals_file().open("a") as actuals:
         actuals.write(json.dumps(row) + "\n")
     subprocess.Popen(

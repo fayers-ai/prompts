@@ -76,16 +76,24 @@ def test_a_stopped_subagent_adds_a_row_and_rebuilds_the_table(
     assert popen.call_args.kwargs["start_new_session"]
 
 
-def test_a_stopped_subagent_row_keeps_the_task_chars_of_its_progress_file(
+def test_a_stopped_subagent_row_keeps_the_task_text_only_when_recording_it_is_on(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
     monkeypatch.setattr(subprocess, "Popen", MagicMock())
     running = tmp_path / "llm-prompts" / "eta" / "running"
     running.mkdir(parents=True)
-    (running / "a1.json").write_text(json.dumps({**PROGRESS, "taskChars": 420}))
+    actuals = tmp_path / "llm-prompts/eta/actuals.jsonl"
+    for recording in (False, True):
+        monkeypatch.setattr(
+            "llm_prompts.eta.actuals.configured", lambda _name, on=recording: on
+        )
+        (running / "a1.json").write_text(
+            json.dumps({**PROGRESS, "task": "Fix it.", "taskChars": 420})
+        )
 
-    AutoReinstallPlugin().on_hook("SubagentStop", task_id="t1", agent_id="a1")
+        AutoReinstallPlugin().on_hook("SubagentStop", task_id="t1", agent_id="a1")
 
-    row = json.loads((tmp_path / "llm-prompts/eta/actuals.jsonl").read_text())
-    assert row["taskChars"] == 420
+    off, on = (json.loads(line) for line in actuals.read_text().splitlines())
+    assert (off.get("task"), off["taskChars"]) == (None, 420)
+    assert (on["task"], on["taskChars"]) == ("Fix it.", 420)

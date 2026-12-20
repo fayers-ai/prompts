@@ -9,7 +9,12 @@ import { Registry } from "../../src/llm_prompts/prompts/pi/extensions/pi-context
 import { actualsFile, backfillActuals, fillTaskChars, recordActual } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/eta/actuals.ts";
 
 let state: string;
-useEnv(() => ({ XDG_STATE_HOME: (state = tempDir("state")) }));
+let agent: string;
+useEnv(() => ({ XDG_STATE_HOME: (state = tempDir("state")), PI_CODING_AGENT_DIR: (agent = tempDir("agent")) }));
+const recordTaskText = () => {
+	fs.mkdirSync(path.join(agent, "pi-context"), { recursive: true });
+	fs.writeFileSync(path.join(agent, "pi-context", "forks.json"), '{"etaRecordTaskText":true}');
+};
 const rows = () => fs.readFileSync(actualsFile(), "utf8").trim().split("\n").map((line) => JSON.parse(line));
 const jsonl = (entries: unknown[]) => entries.map((entry) => JSON.stringify(entry)).join("\n") + "\n";
 
@@ -33,6 +38,19 @@ describe("task ETA actuals", () => {
 	test("a resumed fork records the wall time of its last segment only", () => {
 		recordActual({ id: "r", name: "r", role: "writer", state: "done", task: "t", firstStartedAt: 0, startedAt: 1000, endedAt: 2000 });
 		assert.equal(rows()[0].wallMs, 1000);
+	});
+
+	test("a long task is stored cut to 2000 characters and taskChars keeps its full length when recording the task text is on", () => {
+		recordTaskText();
+		registry.start({ id: "c", name: "c", role: "writer", state: "running", task: "x".repeat(5000), startedAt: Date.now() - 5000, turnsUsed: 3 });
+		background.finish({ isIdle: () => true }, "c", { state: "done", outcome: "done" }, "OUTCOME done ref:rc");
+		const row = rows().find((r) => r.run === "c");
+		assert.deepEqual([row.task.length, row.taskChars], [2000, 5000]);
+	});
+
+	test("a fork's task text is left out of its row when recording it is off", () => {
+		background.finish({ isIdle: () => true }, "a", { state: "done", outcome: "done" }, "OUTCOME done ref:rc");
+		assert.equal("task" in rows()[0], false);
 	});
 
 	test("a fork that resolved its key at start records that key and the estimate it showed", () => {

@@ -60,13 +60,22 @@ export function etaText(table: EtaTable | undefined, eta: RunEta | undefined, tu
 	return words(lookupAt(table, eta, turns, elapsedMs));
 }
 
+type Left = ReturnType<typeof lookupEta>;
+
+/** The estimate with the most minutes left, with the highest p80 minutes of all of them. */
+function longestLeft(lefts: Left[]): Left {
+	const longest = lefts.reduce<Left>((most, left) => (left && (!most || left.minutes.p50 > most.minutes.p50) ? left : most), undefined);
+	if (!longest) return undefined;
+	return { ...longest, minutes: { ...longest.minutes, p80: Math.max(...lefts.map((left) => left?.minutes.p80 ?? 0)) } };
+}
+
 /** The ETA words of a team: the longest of its own estimate and the estimate of each live member, or its own with no members. */
 export function teamEta(table: EtaTable | undefined, team: Run, members: Run[], now: number): string {
 	if (!table || !team.eta) return "";
 	const live = members.filter((member) => member.state === "running" && !member.queued);
 	if ([team, ...live].some((run) => isOverdue(table, run.eta, now - run.startedAt))) return OVERDUE;
 	const lefts = [lookupAt(table, team.eta, team.turnsUsed ?? 0, now - team.startedAt), ...live.map((member) => lookupAt(table, member.eta, member.turnsUsed ?? 0, now - member.startedAt))];
-	return words(lefts.reduce((most, left) => (left && (!most || left.minutes.p50 > most.minutes.p50) ? left : most), undefined));
+	return words(longestLeft(lefts));
 }
 
 type Staffer = Pick<Run, "name" | "task" | "work" | "state" | "startedAt" | "turnsUsed" | "eta" | "queued">;
@@ -76,7 +85,6 @@ export function staffEta(table: EtaTable | undefined, row: WorkRow, rows: WorkRo
 	const staff = ownForks(row, rows, forks).filter((own) => own.state === "running" && !own.queued);
 	const overdue = staff.find((fork) => fork.eta && isOverdue(table, fork.eta, now - fork.startedAt));
 	if (overdue) return OVERDUE;
-	const left = (fork: Staffer) => (table && fork.eta ? lookupAt(table, fork.eta, fork.turnsUsed ?? 0, now - fork.startedAt)?.minutes.p50 : undefined) ?? -1;
-	const longest = staff.reduce<Staffer | undefined>((most, fork) => (!most || left(fork) > left(most) ? fork : most), undefined);
-	return longest ? etaText(table, longest.eta, longest.turnsUsed ?? 0, now - longest.startedAt) : "";
+	if (!table) return "";
+	return words(longestLeft(staff.map((fork) => lookupAt(table, fork.eta, fork.turnsUsed ?? 0, now - fork.startedAt))));
 }
