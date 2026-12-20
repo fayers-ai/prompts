@@ -130,7 +130,12 @@ def calls(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[Any]]:
 
     def graphql(query: str, variables: dict[str, Any]) -> dict[str, Any]:
         if query == org_nodes.ORG_FIELDS:
-            return {"organization": {"issueFields": {"nodes": ORG_NODES}}}
+            return {
+                "repositoryOwner": {
+                    "__typename": "Organization",
+                    "issueFields": {"nodes": ORG_NODES},
+                }
+            }
         if query.lstrip().startswith("mutation"):
             seen["mutations"].append(query)
             seen["writes"] += [
