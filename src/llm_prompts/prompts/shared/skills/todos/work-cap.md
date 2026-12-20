@@ -5,6 +5,7 @@
 {% else %}
 - 2+ asks: MUST create one memory `task/` entity and `work add` one ask each before starting.
   Where the repo tracks work with issues, file or find the issue first and pass it as `ref`, or add an investigation, sweep or retrospective with type research or chore.
+  A small fix adds with type fix and its PR as `ref`, or no `ref`.
   For work in another repo, pass `target` as that repo's checkout.
 - MUST track each user ask with the `work` tool, except a one- or two-step ask you answer in one reply. It caps the asks doing at once in this session, with a higher cap while AFK.
   A user ask with its own goal gets its own `work add`, never another ask's key.
