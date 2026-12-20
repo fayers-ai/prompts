@@ -225,6 +225,23 @@ test("a live team's retained session is read again only after it changed", () =>
 	assert.deepEqual(members(), ["m2"]);
 });
 
+test("a retained team session no longer sampled is dropped from the cache and read again when sampled later", () => {
+	const file = join(dir, "agent", "sessions", "pi-context", "prunedteam-c1.jsonl");
+	const team = { id: "c1", name: "prunedteam", role: "team", state: "running", files: join(dir, "team"), startedAt: 0 };
+	writeFileSync(file, line({ type: "custom", customType: "pi-context-run", data: { id: "m1", name: "member", role: "writer", state: "running", owner: "c1", files: join(dir, "m1"), startedAt: 0 } }));
+	memory.touch(file, 1);
+	const reads = vi.spyOn(fs, "readFileSync");
+	const sample = (runs: object[]) => ext.module.addForkChildren(ext.module.createScan("owner"), new Map(), runs);
+	const readCount = () => reads.mock.calls.filter(([path]) => path === file).length;
+	sample([team]);
+	reads.mockClear();
+	sample([team]);
+	assert.equal(readCount(), 0);
+	sample([]);
+	sample([team]);
+	assert.equal(readCount(), 1);
+});
+
 test("a retained team session that failed to stat or read is read again on the next sample", () => {
 	const file = join(dir, "agent", "sessions", "pi-context", "failteam-c1.jsonl");
 	const members = () => {

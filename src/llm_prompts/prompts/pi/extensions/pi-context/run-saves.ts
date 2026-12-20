@@ -88,8 +88,9 @@ export function savedRunsBefore(file: string): Run[] {
 type Entry = Parameters<typeof savedRuns>[0][number];
 const cachedEntries = new Map<string, { stamp: string; entries: Entry[] }>();
 
-/** The run records in session file `file`, parsed again only when its device, inode, size, modified time or changed time moved. A file that fails to stat or read gives none and is tried again on the next call. */
-export function cachedRunEntries(file: string): Entry[] {
+/** The run records in session file `file`, parsed again only when its device, inode, size, modified time or changed time moved. A file that fails to stat or read gives none and is tried again on the next call. Each file asked for is added to `asked`. The cache holds a file until `pruneRunEntries` drops it. */
+export function cachedRunEntries(file: string, asked?: Set<string>): Entry[] {
+	asked?.add(file);
 	try {
 		const stat = fs.statSync(file);
 		const stamp = [stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join(":");
@@ -99,4 +100,10 @@ export function cachedRunEntries(file: string): Entry[] {
 		cachedEntries.delete(file);
 		return [];
 	}
+}
+
+/** Drops the cached run records of every session file not in `keep`, so the cache holds only the files the latest sample asked for. */
+export function pruneRunEntries(keep: Iterable<string>): void {
+	const kept = new Set(keep);
+	for (const file of cachedEntries.keys()) if (!kept.has(file)) cachedEntries.delete(file);
 }
