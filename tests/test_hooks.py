@@ -43,7 +43,10 @@ from llm_prompts.hooks.reinstall import (
     _ReinstallDebouncer,
     refresh_update_check,
 )
-from llm_prompts.hooks.remedies import REAPPLY_INSTRUCTION
+from llm_prompts.hooks.remedies import (
+    REAPPLY_INSTRUCTION,
+    RESOLVE_WORKTREE_INSTRUCTION,
+)
 from llm_prompts.size.guard import CHECKED_TARGETS, CheckResult, Violation
 from llm_prompts.size.limits import FINALS, NO_LAZY_CONTINUATIONS, RULE_BYTES
 from llm_prompts.tools import auto_update, auto_update_result
@@ -1541,6 +1544,23 @@ class TestUpdateCheckOnTaskStart:
         assert result is not None
         assert result.notes == [message, REAPPLY_INSTRUCTION, _UPDATE_INSTRUCTION]
         assert result.user_notes[0].user_text == _format_user_text(user_text)
+
+    def test_user_text_omits_the_conflict_resolve_directive(
+        self, tmp_path: Path, background: list[list[str]]
+    ) -> None:
+        plugin = AutoReinstallPlugin()
+        plugin._update_check_debouncer = _ReinstallDebouncer(
+            tmp_path / "update-stamp", interval_seconds=_UPDATE_CHECK_INTERVAL
+        )
+        status = "[pkg] local main is waiting on a conflict in /w: f.txt."
+        with patch(
+            "llm_prompts.cli._collect_update_messages",
+            return_value=[status, RESOLVE_WORKTREE_INSTRUCTION],
+        ):
+            result = self._check(plugin, background)
+        assert result is not None
+        assert result.notes == [status, RESOLVE_WORKTREE_INSTRUCTION]
+        assert result.user_notes[0].user_text == _format_user_text(status)
 
     def test_multiple_messages_produce_single_banner(
         self, tmp_path: Path, background: list[list[str]]

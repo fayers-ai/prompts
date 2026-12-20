@@ -31,6 +31,7 @@ from .gates.skill_owner import skill_owner_block
 from .remedies import (
     user_channel,
     REAPPLY_INSTRUCTION,
+    RESOLVE_WORKTREE_INSTRUCTION,
     SIZE_REMEDY,
     full_update_note,
     reinstall_failure_note,
@@ -678,7 +679,12 @@ class AutoReinstallPlugin(UpdateNoticeMixin, UpdateSafePlugin):
                         "\n\n".join(
                             _shorten_for_user(message)
                             for message in messages
-                            if message not in (_UPDATE_INSTRUCTION, REAPPLY_INSTRUCTION)
+                            if message
+                            not in (
+                                _UPDATE_INSTRUCTION,
+                                REAPPLY_INSTRUCTION,
+                                RESOLVE_WORKTREE_INSTRUCTION,
+                            )
                         )
                     )
                 )

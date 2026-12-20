@@ -124,9 +124,12 @@ def _update_check_or_failure(
 
 def _waiting_conflict_messages(name: str, source: str) -> list[str]:
     """Return a message per saved conflict branch or kept stash, and when local main waits on an unresolved conflict in its resolve worktree."""
-    from llm_prompts.git.main_sync import resolve_worktree, run_git
-    from llm_prompts.hooks.remedies import saved_conflict_notes
-    from llm_prompts.tools.setup import _expand
+    from llm_prompts.git.main_sync import resolve_worktree
+    from llm_prompts.hooks.remedies import (
+        RESOLVE_WORKTREE_INSTRUCTION,
+        saved_conflict_notes,
+    )
+    from llm_prompts.tools.setup import GIT_TIMEOUT, _expand
 
     repo = _expand(source)
     if not (repo / ".git").is_dir():
@@ -134,13 +137,24 @@ def _waiting_conflict_messages(name: str, source: str) -> list[str]:
     messages = saved_conflict_notes(repo, name)
     if not (work := resolve_worktree(repo)).exists():
         return messages
-    if unmerged := run_git(
-        work, "diff", "--name-only", "--diff-filter=U"
-    ).stdout.split():
+    try:
+        probe = subprocess.run(
+            ["git", "-C", str(work), "diff", "--name-only", "-z", "--diff-filter=U"],
+            capture_output=True,
+            check=False,
+            timeout=GIT_TIMEOUT,
+        )
+    except subprocess.TimeoutExpired:
+        return messages
+    listing = probe.stdout if probe.returncode == 0 else b""
+    if unmerged := [
+        path.decode(errors="surrogateescape") for path in listing.split(b"\0") if path
+    ]:
         files = ", ".join(unmerged)
         messages.append(
-            f"[{name}] local main is waiting on a conflict in {work}: {files}"
+            f"[{name}] local main is waiting on a conflict in {work}: {files}."
         )
+        messages.append(RESOLVE_WORKTREE_INSTRUCTION)
     return messages
 
 
