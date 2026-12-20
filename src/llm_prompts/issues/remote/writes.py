@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 
 MUTATIONS_PER_CALL = 25
 LIMIT_MESSAGE = "Resource limits for this query exceeded"
-SECONDARY_MESSAGE = "secondary rate limit"
+SECONDARY_MESSAGES = ("secondary rate limit", "secondary limit")
 PACE_SECONDS = 1.0
 FIRST_WAIT_SECONDS = 60
 MAX_WAITS = 4
@@ -56,7 +56,10 @@ def set_many(
         try:
             _send(chunk)
         except subprocess.CalledProcessError as error:
-            if SECONDARY_MESSAGE in str(error.stderr) and waits < MAX_WAITS:
+            if (
+                any(message in str(error.stderr) for message in SECONDARY_MESSAGES)
+                and waits < MAX_WAITS
+            ):
                 sleep(FIRST_WAIT_SECONDS * 2**waits)
                 waits += 1
                 continue
