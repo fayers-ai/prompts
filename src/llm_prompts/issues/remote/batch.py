@@ -36,11 +36,11 @@ PAGE_SIZE = 25
 
 _REPO_ISSUES = (
     """
-query($o: String!, $r: String!, $after: String, $state: IssueState!) {
+query($o: String!, $r: String!, $after: String) {
   repository(owner: $o, name: $r) {
     labels(first: 100) { nodes { name } }
     issues(
-      first: %d, states: [$state], after: $after,
+      first: %d, states: [OPEN], after: $after,
       orderBy: {field: UPDATED_AT, direction: DESC}
     ) {
       pageInfo { hasNextPage endCursor }
@@ -78,7 +78,7 @@ LIMIT_MESSAGE = writes.LIMIT_MESSAGE
 
 
 def _read_page(
-    owner: str, name: str, after: str | None, state: str, size: int
+    owner: str, name: str, after: str | None, size: int
 ) -> tuple[dict[str, Any], int]:
     """Return a page and the page size that worked.
 
@@ -90,9 +90,7 @@ def _read_page(
     while True:
         query = _REPO_ISSUES.replace("first: %d, states", f"first: {size}, states")
         try:
-            data = api.graphql(
-                query, {"o": owner, "r": name, "after": after, "state": state}
-            )
+            data = api.graphql(query, {"o": owner, "r": name, "after": after})
         except subprocess.CalledProcessError as error:
             if LIMIT_MESSAGE not in str(error.stderr) or size == 1:
                 raise
@@ -152,17 +150,14 @@ def _item(repo: str, node: dict[str, Any]) -> Item:
     return Item(repo, node, facts, score.score(facts), points)
 
 
-def read_repo(repo: str, state: str) -> tuple[list[Item], set[str]]:
-    """Return the ``state`` issues people filed in ``repo`` and its label names.
-
-    OPEN lists every issue, CLOSED only the page of the most recently updated.
-    """
+def read_repo(repo: str) -> tuple[list[Item], set[str]]:
+    """Return the open issues people filed in ``repo`` and its label names."""
     owner, _, name = repo.partition("/")
     items: list[Item] = []
     after = None
     size = PAGE_SIZE
     while True:
-        data, size = _read_page(owner, name, after, state, size)
+        data, size = _read_page(owner, name, after, size)
         page = data["issues"]
         for node in page["nodes"]:
             if not node["subIssues"].get("totalCount"):
@@ -174,7 +169,7 @@ def read_repo(repo: str, state: str) -> tuple[list[Item], set[str]]:
         items += [
             _item(repo, node) for node in page["nodes"] if scored_author(node["author"])
         ]
-        if state == "CLOSED" or not page["pageInfo"]["hasNextPage"]:
+        if not page["pageInfo"]["hasNextPage"]:
             return items, {label["name"] for label in data["labels"]["nodes"]}
         after = page["pageInfo"]["endCursor"]
 
@@ -302,17 +297,6 @@ def _days_taken(item: Item) -> dict[str, float | str | None]:
     return {DAYS_TAKEN_FIELD: (taken - date.fromisoformat(start)).days}
 
 
-def _recently_closed(repos: list[str], today: date) -> list[Item]:
-    cutoff = today - timedelta(days=CLOSED_WITHIN_DAYS)
-    return [
-        item
-        for repo in repos
-        for item in read_repo(repo, "CLOSED")[0]
-        if item.node["closedAt"]
-        and datetime.fromisoformat(item.node["closedAt"]).date() >= cutoff
-    ]
-
-
 def _add_label(item: Item, labels: set[str]) -> None:
     if item.facts.flags or NEEDS_FLAGS in {
         label["name"] for label in item.node["labels"]["nodes"]
@@ -344,19 +328,19 @@ def run(
     Returns:
         One line per issue, best first.
     """
+    from llm_prompts.issues.remote import single
+
     today = today or datetime.now(UTC).date()
     if number is not None:
-        from llm_prompts.issues.remote import single
-
         return single.run_one(repos, write, dates, number, today)
-    read = {repo: read_repo(repo, "OPEN") for repo in repos}
+    read = {repo: read_repo(repo) for repo in repos}
     ranked = rank([item for items, _ in read.values() for item in items])
     wanted_dates = _dates(ranked, today) if dates else {}
     chosen = ranked
     if write:
         writers: dict[str, Writer] = {}
         pending: list[tuple[str, list[dict[str, Any]]]] = []
-        for item in [*chosen, *(_recently_closed(repos, today) if dates else [])]:
+        for item in [*chosen, *(single.recently_closed(repos, today) if dates else [])]:
             owner = item.repo.partition("/")[0]
             writer = writers.setdefault(owner, Writer(owner))
             open_item = item.node["closedAt"] is None
@@ -401,7 +385,7 @@ def preview(repos: list[str]) -> list[Preview]:
 
     Reads only. Nothing is written to GitHub.
     """
-    ranked = rank([i for repo in repos for i in read_repo(repo, "OPEN")[0]])
+    ranked = rank([i for repo in repos for i in read_repo(repo)[0]])
     rows = []
     for item in ranked:
         values = item.values

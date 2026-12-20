@@ -10,10 +10,9 @@ from llm_prompts.issues.remote.batch import (
     Writer,
     _dates,
     _days_taken,
-    _recently_closed,
     rank,
 )
-from llm_prompts.issues.remote.single import read_stored_many
+from llm_prompts.issues.remote.single import read_stored_many, recently_closed
 
 if TYPE_CHECKING:
     from datetime import date
@@ -34,7 +33,7 @@ def run(repos: list[str], today: date | None = None) -> list[str]:
     writers: dict[str, Writer] = {}
     pending: list[tuple[str, list[dict[str, Any]]]] = []
     lines = []
-    for item in [*ranked, *_recently_closed(repos, today)]:
+    for item in [*ranked, *recently_closed(repos, today)]:
         wanted: dict[str, Any] = (
             planned.get((item.repo, item.number), {})
             if item.node["closedAt"] is None

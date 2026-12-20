@@ -123,6 +123,7 @@ def calls(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[Any]]:
         "mutations": [],
         "sub_reads": [],
         "list_reads": [],
+        "closed_reads": [],
     }
     issues: dict[str, list[dict[str, Any]]] = {"OPEN": [], "CLOSED": []}
     seen["issues"] = issues  # type: ignore[assignment]
@@ -148,11 +149,15 @@ def calls(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[Any]]:
                 if n["number"] == variables["n"]
             )
             return {"repository": {"labels": {"nodes": []}, "issue": node}}
-        if query == single.LIGHT_ISSUES:
-            page = {"pageInfo": {"hasNextPage": False}, "nodes": issues["OPEN"]}
+        if query in (single.LIGHT_ISSUES, single.CLOSED_ISSUES):
+            closed = query == single.CLOSED_ISSUES
+            if closed:
+                seen["closed_reads"].append(variables)
+            nodes = issues["CLOSED" if closed else "OPEN"]
+            page = {"pageInfo": {"hasNextPage": False}, "nodes": nodes}
             return {"repository": {"issues": page}}
         seen["list_reads"].append(query)
-        page = {"pageInfo": {"hasNextPage": False}, "nodes": issues[variables["state"]]}
+        page = {"pageInfo": {"hasNextPage": False}, "nodes": issues["OPEN"]}
         return {"repository": {"labels": {"nodes": []}, "issues": page}}
 
     monkeypatch.setattr(api, "graphql", graphql)
@@ -201,7 +206,7 @@ def test_sub_issues_are_read_only_for_issues_that_have_some(
     parent = _node(1, [])
     parent["subIssues"] = {"totalCount": 1}
     calls["issues"]["OPEN"] += [parent, _node(2, [])]
-    items, _ = batch.read_repo("acme/app", "OPEN")
+    items, _ = batch.read_repo("acme/app")
     assert len(calls["sub_reads"]) == 1
     assert {i.number: i.node["subIssues"]["nodes"] for i in items} == {
         1: [CHILD],
@@ -215,7 +220,7 @@ def test_issue_with_no_sub_issues_scores_from_the_list_page_count(
     node = _node(1, [])
     node["subIssues"] = {"totalCount": 0}
     calls["issues"]["OPEN"].append(node)
-    items, _ = batch.read_repo("acme/app", "OPEN")
+    items, _ = batch.read_repo("acme/app")
     assert calls["sub_reads"] == []
     assert items[0].facts.sub_efforts == ()
 
@@ -325,7 +330,6 @@ def test_dates_only_plans_dates_from_stored_scores_and_scores_nothing(
     calls["issues"]["OPEN"] += [_node(1, [], stored_values), _node(2, ["Costly"])]
     lines = dates_only.run(["acme/app"], today=TODAY)
     by_issue = {i: {v["fieldId"]: v for v in vs} for i, vs in calls["writes"]}
-    assert len(calls["list_reads"]) == 1  # the recently closed issues
     assert by_issue["id1"]["f-start"]["dateValue"] == "2026-01-10"
     assert "f-target" in by_issue["id2"]
     written = {f for fields_ in by_issue.values() for f in fields_}
@@ -349,6 +353,62 @@ def test_dates_only_writes_days_taken_of_recently_closed_issues(
     )
     dates_only.run(["acme/app"], today=TODAY)
     assert calls["writes"] == [("id4", [{"fieldId": "f-taken", "numberValue": 4}])]
+
+
+def test_recently_closed_asks_github_only_for_issues_updated_since_the_cutoff(
+    calls: dict[str, Any],
+) -> None:
+    dates_only.run(["acme/app"], today=TODAY)
+    assert calls["closed_reads"][0]["since"] == "2025-12-27T00:00:00Z"
+    assert calls["list_reads"] == []
+
+
+def test_recently_closed_skips_issues_closed_before_the_cutoff(
+    calls: dict[str, Any],
+) -> None:
+    calls["issues"]["CLOSED"].append(
+        _node(
+            4,
+            [],
+            Extra(
+                closed="2025-12-01T00:00:00Z",
+                values=[_stored_number("Start date", "2025-11-01")],
+            ),
+        )
+    )
+    dates_only.run(["acme/app"], today=TODAY)
+    assert calls["writes"] == []
+
+
+def test_read_closed_reads_every_page(monkeypatch: pytest.MonkeyPatch) -> None:
+    closed = "2026-01-05T00:00:00Z"
+    pages: dict[str | None, dict[str, Any]] = {
+        None: {"pageInfo": {"hasNextPage": True, "endCursor": "c1"}, "nodes": [4]},
+        "c1": {"pageInfo": {"hasNextPage": False}, "nodes": [5]},
+    }
+
+    def graphql(query: str, variables: dict[str, Any]) -> dict[str, Any]:
+        page = dict(pages[variables["after"]])
+        page["nodes"] = [_node(n, [], Extra(closed=closed)) for n in page["nodes"]]
+        return {"repository": {"issues": page}}
+
+    monkeypatch.setattr(api, "graphql", graphql)
+    items = single.read_closed("acme/app", date(2025, 12, 27))
+    assert [i.number for i in items] == [4, 5]
+
+
+def test_recently_closed_reads_the_repos_in_parallel(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    both_inside = threading.Barrier(2, timeout=5)
+
+    def read(repo: str, cutoff: date) -> list[str]:
+        both_inside.wait()
+        return [repo]
+
+    monkeypatch.setattr(single, "read_closed", read)
+    read_all: list[Any] = single.recently_closed(["a/x", "b/y"], TODAY)
+    assert read_all == ["a/x", "b/y"]
 
 
 def test_read_stored_many_reads_the_repos_in_parallel(
@@ -468,7 +528,7 @@ def test_read_repo_halves_the_page_when_github_limits_the_query(
         return result
 
     monkeypatch.setattr(api, "graphql", limited)
-    items, _ = batch.read_repo("acme/app", "OPEN")
+    items, _ = batch.read_repo("acme/app")
     assert [i.number for i in items] == [1]
     assert sizes == [25, 12, 6]
 
@@ -481,7 +541,7 @@ def test_read_repo_raises_other_graphql_errors(
 
     monkeypatch.setattr(api, "graphql", broken)
     with pytest.raises(subprocess.CalledProcessError):
-        batch.read_repo("acme/app", "OPEN")
+        batch.read_repo("acme/app")
 
 
 def test_preview_ranks_and_shows_current_and_previewed_values_without_writing(
@@ -595,7 +655,7 @@ def test_only_allowed_bots_are_scored(
     calls: dict[str, Any], login: str, kept: bool
 ) -> None:
     calls["issues"]["OPEN"].append(_node(1, [], Extra(author="Bot", login=login)))
-    items, _ = batch.read_repo("acme/app", "OPEN")
+    items, _ = batch.read_repo("acme/app")
     assert [i.number for i in items] == ([1] if kept else [])
 
 
