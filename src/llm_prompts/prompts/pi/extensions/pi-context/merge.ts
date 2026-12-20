@@ -234,7 +234,10 @@ export async function createWorktree(cwd: string, root: string, name: string, ow
 		}
 		if (remoteTip && own.base && own.base !== branch) throw new Error(`${branch} already exists on ${PUSH_REMOTE}: leave out base to continue it`);
 	}
-	if (own?.base && own.base !== branch && (await git(repo, "rev-parse", "--verify", "--quiet", `${own.base}^{commit}`)).code !== 0 && (await git(repo, "rev-parse", "--verify", "--quiet", `refs/remotes/${PUSH_REMOTE}/${own.base}^{commit}`)).code === 0) own = { ...own, base: `${PUSH_REMOTE}/${own.base}` };
+	if (own?.base && own.base !== branch && (await git(repo, "rev-parse", "--verify", "--quiet", `${own.base}^{commit}`)).code !== 0 && (await git(repo, "rev-parse", "--verify", "--quiet", `refs/remotes/${PUSH_REMOTE}/${own.base}^{commit}`)).code === 0) {
+		if (!fetched) throw new Error(`could not fetch ${PUSH_REMOTE} for the base ${own.base}`);
+		own = { ...own, base: `${PUSH_REMOTE}/${own.base}` };
+	}
 	const found = own?.base === branch ? (await git(repo, "rev-parse", "--verify", "--quiet", `refs/heads/${branch}^{commit}`)).out.trim() : undefined;
 	const fetchedTip = fetched ? remoteTip : undefined;
 	const local = found || undefined;
