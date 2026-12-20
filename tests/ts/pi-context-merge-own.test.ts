@@ -24,6 +24,22 @@ describe("a writer that starts its own branch from a base ref", () => {
 		assert.equal(git(tree.path, "rev-parse", "HEAD"), git(repo, "rev-parse", "origin/stack"));
 	});
 
+	test("starts an unqualified base at the freshly fetched origin tip, not the cached one", async () => {
+		const repo = originRepo("origin-fresh-base");
+		git(repo, "push", "-q", "origin", "main:stack");
+		git(repo, "fetch", "-q", "origin");
+		const cached = git(repo, "rev-parse", "origin/stack");
+		const other = path.join(scratch, "other-fresh-base");
+		git(scratch, "clone", "-q", git(repo, "remote", "get-url", "origin"), other);
+		git(other, "checkout", "-q", "stack");
+		commit(other, "new.txt", "1", "advance stack");
+		git(other, "push", "-q", "origin", "stack");
+		const advanced = git(other, "rev-parse", "HEAD");
+		assert.notEqual(advanced, cached);
+		const tree = await createWorktree(repo, path.join(scratch, "worktrees"), "own-fresh", { base: "stack", branch: "feature/own" });
+		assert.equal(git(tree.path, "rev-parse", "HEAD"), advanced);
+	});
+
 	test("lands by the branch push without escalating", async () => {
 		const repo = originRepo("pushed");
 		const tree = await own(repo, "own-pushed");
@@ -350,6 +366,14 @@ describe("a writer whose base is a ref of another remote", () => {
 		const repo = originRepo("stale-origin");
 		git(repo, "remote", "set-url", "origin", path.join(scratch, "missing.git"));
 		await assert.rejects(createWorktree(repo, path.join(scratch, "worktrees"), "own-stale-origin", { base: "origin/main", branch: "feature/own-origin" }), /could not fetch origin/);
+	});
+
+	test("refuses an unqualified base found only as a cached origin ref when the origin fetch fails", async () => {
+		const repo = originRepo("stale-cached-base");
+		git(repo, "push", "-q", "origin", "main:stack");
+		git(repo, "fetch", "-q", "origin");
+		git(repo, "remote", "set-url", "origin", path.join(scratch, "missing-cached.git"));
+		await assert.rejects(createWorktree(repo, path.join(scratch, "worktrees"), "own-stale-cached", { base: "stack", branch: "feature/own-cached" }), /could not fetch origin for the base stack/);
 	});
 
 	test("keeps a local branch named like a remote's ref when that remote's fetch fails", async () => {
