@@ -20,6 +20,7 @@
 - MUST NOT `checkpoint rewind` or `compact_now` when the task is within about two calls of done, such as a final reply, a push or a last check. The summary costs more than the few requests left save
 - Before compacting, MUST try a rewind first. Compact only when a rewind can't free enough (most of the context is old history)
 - MUST NOT rewind over raw detail that later steps still need
+- MUST NOT call `checkpoint mark` twice in a row with no other work between. Mark only right before a detour you plan to rewind
 - A compaction drops the marks it summarizes. A `compact_now` or rewind summary MUST NOT list a mark it folds as usable
 - Before an action that breaks the prompt cache (`reload_now`, `restart`) on a large context, SHOULD rewind or `compact_now` first, with the pending action named in the summary, then run that action
 - Before an idle wait likely to outlast cache warming (a long CI watch, the user away), SHOULD rewind or `compact_now` while the cache is warm, so the next request rebuilds only a small cache
