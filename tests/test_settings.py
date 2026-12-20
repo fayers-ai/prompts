@@ -86,6 +86,7 @@ def test_check_prints_values_with_defaults(
         'eta.branch_types = ["fix=fix", "bugfix=fix", "feat=feature", '
         '"feature=feature", "refactor=refactor", "docs=docs", "test=test", '
         '"chore=chore"] (default)\n'
+        "eta.record_task_text = false (default)\n"
         "work.own_repos_guard = true (default)\n"
         "work.comment_prefix =  (default)\n"
         "work.comment_prefix_repos = [] (default)\n"

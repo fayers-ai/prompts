@@ -77,3 +77,11 @@ test("fork_list shows each fork's role and state, and a writer's worktree and br
 	await finish("agent1");
 	assert.deepEqual(await list(), { result: `look [reader] done\nfix [writer] running \u00b7 ${spawned[1].cwd} (fork/fix)` });
 });
+
+test("a running fork's progress file holds the length of its task", async () => {
+	const files: Record<string, string> = {};
+	const { fork, finish } = await load(newRepo(), files);
+	await fork({ name: "look", task: "Read it." });
+	await finish("agent1");
+	assert.equal(JSON.parse(files["/state/llm-prompts/eta/running/agent1.json"]).taskChars, "Read it.".length);
+});

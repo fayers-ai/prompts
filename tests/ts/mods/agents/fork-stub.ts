@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { loadMod } from "../../mod-helpers.ts";
 
 /** Loads the fai mod with a stub `$` whose agents, notes and sent messages the test reads. */
-export async function load(repo: string, files: Record<string, string> = {}, now = 0, branchTypes = '["fix=fix"]') {
+export async function load(repo: string, files: Record<string, string> = {}, now = 0, branchTypes = '["fix=fix"]', recordTaskText = false) {
 	const setNow = (value: number) => { now = value; };
 	const mod = await loadMod("index.js");
 	const spawned: any[] = [];
@@ -11,7 +11,7 @@ export async function load(repo: string, files: Record<string, string> = {}, now
 	const sent: any[] = [];
 	const called: any[] = [];
 	const run = (argv: string[], { cwd }: { cwd: string }) =>
-		argv[0] === "fai-prompts" ? Promise.resolve({ exitCode: 0, stdout: branchTypes, stderr: "" }) : new Promise((resolve) => execFile(argv[0], argv.slice(1), { cwd }, (error, stdout, stderr) => resolve({ exitCode: error ? 1 : 0, stdout, stderr })));
+		argv[0] === "fai-prompts" ? Promise.resolve({ exitCode: 0, stdout: argv[3] === "eta.record_task_text" ? String(recordTaskText) : branchTypes, stderr: "" }) : new Promise((resolve) => execFile(argv[0], argv.slice(1), { cwd }, (error, stdout, stderr) => resolve({ exitCode: error ? 1 : 0, stdout, stderr })));
 	const $ = {
 		tool: { register: async () => {}, call: async (request: any) => (called.push(request), {}) },
 		command: { register: async () => {} },

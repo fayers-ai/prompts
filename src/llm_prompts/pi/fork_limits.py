@@ -394,6 +394,7 @@ def fork_limits_json() -> str:
         or None,
         "ownRepos": configured_list("work.own_repos") or None,
         "branchTypes": configured_list("eta.branch_types") or None,
+        "etaRecordTaskText": configured("eta.record_task_text") or None,
         "contribute": contribute_setting(),
         "mcpFullSchemaServers": configured_list("mcp.full_schema_servers") or None,
         "ceilingTokens": configured("context.ceiling_tokens"),

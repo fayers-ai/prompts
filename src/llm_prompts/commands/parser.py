@@ -155,6 +155,12 @@ def _add_core_parsers(
     eta_parser = subparsers.add_parser("eta")
     eta_sub = eta_parser.add_subparsers(dest="eta_command")
     eta_sub.add_parser("build", help="Write eta/table.json from the actuals file.")
+    backtest = eta_sub.add_parser(
+        "backtest", help="Score the old and new estimators on the actuals file."
+    )
+    backtest.add_argument(
+        "--json", action="store_true", help="Print the metrics as JSON."
+    )
     eta_sub.add_parser(
         "report",
         help="Print the estimate error per week and the median tokens and minutes per task type.",

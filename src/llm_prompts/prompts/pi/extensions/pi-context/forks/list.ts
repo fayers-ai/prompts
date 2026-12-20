@@ -4,9 +4,9 @@ import { Type } from "typebox";
 import { forkActivity } from "../transcript-view.ts";
 import { assertMayFork, withMembers } from "./session.ts";
 import { elapsed, shortModel, tilde, tokens, type LiveView } from "../live-view.ts";
-import { etaText } from "../eta/key.ts";
+import { etaText, teamEta } from "../eta/key.ts";
 import { readTable, type EtaTable } from "../eta/table.ts";
-import { cacheLeftMs, cacheText, isLive, recordMainTools, queuedRun, registryOf, type Registry, type Run } from "../registry.ts";
+import { cacheLeftMs, cacheText, isLive, membersOf, recordMainTools, queuedRun, registryOf, type Registry, type Run } from "../registry.ts";
 
 /** `prefix` and `value`, or "" without a value. */
 const labelled = (prefix: string, value: string | number | undefined): string => (value ? `${prefix}${value}` : "");
@@ -16,6 +16,9 @@ const FINISHED_SHOWN = 5;
 
 /** The activity lines shown for a fork by default. */
 const ACTIVITY_LINES = 40;
+
+/** The ETA words of a live fork: a team's own estimate and its members' together, else the fork's own. */
+const liveEta = (run: Run, used: number, now: number, table: EtaTable | undefined): string => (run.role === "team" ? teamEta(table, { ...run, turnsUsed: used }, run.files ? membersOf(run.files) : [], now) : etaText(table, run.eta, used, now - run.startedAt));
 
 /** One line for `run`: name, role, agent type and model, status, turns, elapsed time, task ETA, context size, cache time left, work ask, last tool call and worktree, each part only when known. */
 function forkLine(run: Run & { waitsFor?: string }, view: LiveView, now: number, table: EtaTable | undefined): string {
@@ -28,7 +31,7 @@ function forkLine(run: Run & { waitsFor?: string }, view: LiveView, now: number,
 		labelled("waits for ", run.waitsFor),
 		labelled("", used && `${used} turn${used === 1 ? "" : "s"}`),
 		elapsed((run.endedAt ?? now) - run.startedAt),
-		isLive(run) ? etaText(table, run.eta, used, now - run.startedAt) : "",
+		isLive(run) ? liveEta(run, used, now, table) : "",
 		labelled("ctx ", size && tokens(size)),
 		left === undefined ? "" : cacheText(left),
 		labelled("ask ", run.work?.replace(/\s+/g, " ")),

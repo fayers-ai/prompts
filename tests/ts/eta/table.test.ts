@@ -59,3 +59,25 @@ describe("task ETA lookup", () => {
 		}
 	});
 });
+
+describe("task ETA lookup with size and elapsed time", () => {
+	const shared = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, "../../eta/fixtures/lookup-cases.json"), "utf8")) as { table: EtaTable; cases: { key: typeof key; turns: number; chars?: number; elapsedMinutes?: number; minutes: number | null; p80: number | null }[] };
+
+	test("every case of the shared fixture gives the minutes the Python lookup gives", () => {
+		for (const { key: caseKey, turns, chars, elapsedMinutes, minutes, p80 } of shared.cases) {
+			const got = lookupEta(shared.table, caseKey, turns, { chars, elapsedMinutes });
+			assert.ok(minutes === null ? got === undefined : Math.abs((got?.minutes.p50 ?? NaN) - minutes) < 1e-6, JSON.stringify({ caseKey, turns, chars, elapsedMinutes, minutes, got: got?.minutes }));
+			assert.ok(p80 === null ? got === undefined : Math.abs((got?.minutes.p80 ?? NaN) - p80) < 1e-6, JSON.stringify({ caseKey, turns, chars, elapsedMinutes, p80, got: got?.minutes }));
+		}
+	});
+
+	test("a table without size or after data gives the same result with or without options", () => {
+		assert.deepEqual(lookupEta(golden, key, 7, { chars: 5000, elapsedMinutes: 30 }), lookupEta(golden, key, 7));
+	});
+
+	test("the minutes are the larger of the turn estimate and the elapsed-time estimate, and the size factor scales every value", () => {
+		const k = { type: "t", role: "r", agent: "a", model: "m" };
+		const got = lookupEta(shared.table, k, 20, { elapsedMinutes: 4, chars: 4000 });
+		assert.deepEqual([got?.minutes.p50, got?.turns.p50], [14, 4]);
+	});
+});

@@ -6,8 +6,9 @@ import json
 import subprocess
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
+from llm_prompts.cli import main
 from llm_prompts.hooks.reinstall import AutoReinstallPlugin
 
 if TYPE_CHECKING:
@@ -66,6 +67,33 @@ def test_a_stopped_subagent_adds_a_row_and_rebuilds_the_table(
         }
     ]
     assert list(running.iterdir()) == []
-    assert popen.call_args.args[0][1:4] == ["eta", "build", "--finished"]
-    assert json.loads(popen.call_args.args[0][4]) == rows[0]
+    with (
+        patch("sys.argv", popen.call_args.args[0]),
+        patch("llm_prompts.eta.table.write_table") as write_table,
+    ):
+        main()
+    write_table.assert_called_once()
     assert popen.call_args.kwargs["start_new_session"]
+
+
+def test_a_stopped_subagent_row_keeps_the_task_text_only_when_recording_it_is_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    monkeypatch.setattr(subprocess, "Popen", MagicMock())
+    running = tmp_path / "llm-prompts" / "eta" / "running"
+    running.mkdir(parents=True)
+    actuals = tmp_path / "llm-prompts/eta/actuals.jsonl"
+    for recording in (False, True):
+        monkeypatch.setattr(
+            "llm_prompts.eta.actuals.configured", lambda _name, on=recording: on
+        )
+        (running / "a1.json").write_text(
+            json.dumps({**PROGRESS, "task": "Fix it.", "taskChars": 420})
+        )
+
+        AutoReinstallPlugin().on_hook("SubagentStop", task_id="t1", agent_id="a1")
+
+    off, on = (json.loads(line) for line in actuals.read_text().splitlines())
+    assert (off.get("task"), off["taskChars"]) == (None, 420)
+    assert (on["task"], on["taskChars"]) == ("Fix it.", 420)
