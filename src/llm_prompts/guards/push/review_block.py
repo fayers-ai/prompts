@@ -10,6 +10,7 @@ from ..receipts import (
     REVIEWED,
     ReceiptStore,
     has_findings,
+    review_by,
     push_order,
     review_key,
     review_store,
@@ -37,8 +38,13 @@ def filter_script() -> str | None:
     return None
 
 
-def missing_receipts(toplevel: Path, rev: str, script: str | None) -> str:
-    """Return a sentence listing each review receipt the revision's diff lacks, with its command where the script path is known."""
+def missing_receipts(
+    toplevel: Path, rev: str, script: str | None, session: str = ""
+) -> str:
+    """Return a sentence listing each review receipt the revision's diff lacks, with its command where the script path is known.
+
+    A clean receipt the session ``session`` wrote counts as missing.
+    """
     key = review_key(toplevel, rev)
     receipts, store = ReceiptStore(), review_store(toplevel)
     have = {
@@ -56,15 +62,20 @@ def missing_receipts(toplevel: Path, rev: str, script: str | None) -> str:
         )
     if has_findings(toplevel, key):
         lines.append(
-            "Missing receipt: clean review. The last review left findings: fix them, "
-            + (f"run {scope} again" if script else "run the scope step again")
-            + ", then pipe `[]`, or pipe the findings with a non-empty declined reason."
+            "Missing receipt: clean review. The last review left findings: fix them, then the reviewer runs "
+            + (scope if script else "the scope step")
+            + " again and pipes `[]`, or pipes the findings with a non-empty declined reason."
         )
     elif not have[REVIEWED]:
         lines.append(
-            f"Missing receipt: clean review. Run {clean} once the review is clean."
+            f"Missing receipt: clean review. The reviewer runs {clean} once its review is clean."
             if script
             else "Missing receipt: clean review."
+        )
+    elif session and review_by(toplevel, rev).get("session") == session:
+        lines.append(
+            "Missing receipt: clean review. This session wrote the clean receipt itself, so it does not count."
+            " Have a separate reviewer session run both pr-review steps from a checkout of this diff."
         )
     return " ".join(lines)
 
@@ -81,6 +92,7 @@ def review_block(
     gate: str,
     toplevel: Path | None = None,
     revs: str | list[str] = "HEAD",
+    session: str = "",
 ) -> str:
     """Return the block for an action on a diff without a clean review, listing the receipts it lacks where the repo is given."""
     found = filter_script()
@@ -88,10 +100,10 @@ def review_block(
     sources = [revs] if isinstance(revs, str) else revs
     missing = (
         "".join(
-            f" {_for_rev(rev, len(sources) > 1)}{missing_receipts(toplevel, rev, found)}"
+            f" {_for_rev(rev, len(sources) > 1)}{missing_receipts(toplevel, rev, found, session)}"
             for rev in sources
         )
         if toplevel
         else ""
     )
-    return f"MUST run the pr-review skill on the current diff before {action}. It needs both receipts: {script} --scope, then {script} printing []. A change to the diff voids them. Run both from inside the checkout being pushed, since each receipt is keyed by the patch ID of that checkout's diff. A receipt from a call that runs alongside this one does not count yet: run {action} in a later call. This block is not a permission denial: run the skill yourself. Ask the user if the loop stopped without CLEAN. A rebase that leaves the diff unchanged keeps the receipts. If the guard blocks after a rebase, review the current diff again. {push_order(gate)}{missing}"
+    return f"MUST run the pr-review skill on the current diff before {action}. It needs both receipts: {script} --scope, then {script} printing []. A change to the diff voids them. Run both from inside the checkout being pushed, since each receipt is keyed by the patch ID of that checkout's diff. A receipt from a call that runs alongside this one does not count yet: run {action} in a later call. This block is not a permission denial: a reviewer session other than the one that pushes runs the skill. Ask the user if the loop stopped without CLEAN. A rebase that leaves the diff unchanged keeps the receipts. If the guard blocks after a rebase, review the current diff again. {push_order(gate)}{missing}"

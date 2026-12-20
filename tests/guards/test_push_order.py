@@ -36,7 +36,10 @@ def test_a_review_block_starts_the_order_with_the_gate_it_receives() -> None:
 @pytest.mark.parametrize("action", ["git push", "the push", "readying the PR"])
 def test_a_review_block_says_it_is_not_a_permission_denial(action: str) -> None:
     block = review_block(action, "`just`")
-    assert "not a permission denial: run the skill yourself" in block
+    assert (
+        "not a permission denial: a reviewer session other than the one that pushes"
+        in block
+    )
 
 
 @pytest.mark.real_io
@@ -151,7 +154,10 @@ def test_a_review_block_lists_only_the_missing_receipts_with_their_commands(
     )
     add_review(tmp_path, "k", [REVIEW_SCOPED])
     block = review_block("git push", "`just`", tmp_path)
-    assert "Run `echo '[]' | python3 \"F.py\"` once the review is clean." in block
+    assert (
+        "The reviewer runs `echo '[]' | python3 \"F.py\"` once its review is clean."
+        in block
+    )
     assert "Missing receipt: scope" not in block
 
 

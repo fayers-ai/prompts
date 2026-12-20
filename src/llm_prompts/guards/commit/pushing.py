@@ -81,8 +81,8 @@ def _quality_block(toplevel: Path) -> str | None:
     return quality_block(toplevel, gate_label(toplevel))
 
 
-def _unreviewed(toplevel: Path, refspecs: list[str]) -> list[str]:
-    """Return the source revision of each refspec sending a branch other than `origin/HEAD`'s whose diff against it had no clean review.
+def _unreviewed(toplevel: Path, refspecs: list[str], session: str = "") -> list[str]:
+    """Return the source revision of each refspec sending a branch other than `origin/HEAD`'s whose diff against it had no clean review from a session other than ``session``.
 
     shortcut: an `--all` or `--mirror` push goes unchecked, upgrade when such a push skips a review.
     """
@@ -92,7 +92,7 @@ def _unreviewed(toplevel: Path, refspecs: list[str]) -> list[str]:
         for spec in refspecs
         if (target := _push_target(toplevel, spec))
         and target[1] != default.partition("/")[2]
-        and not reviewed(toplevel, target[0])
+        and not reviewed(toplevel, target[0], session)
     ]
 
 

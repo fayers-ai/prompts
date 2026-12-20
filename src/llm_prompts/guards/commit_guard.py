@@ -134,7 +134,8 @@ class CommitGuard(GatePlugin):
             command = cast("str", kwargs.get("command") or "")
             roots = cast("list[str]", kwargs.get("workspace_roots") or [])
             self._mark(command, roots)
-            return self._skip(command, roots) or self._check(command, roots)
+            session = str(kwargs.get("task_id") or "").partition(":")[0]
+            return self._skip(command, roots) or self._check(command, roots, session)
         if (
             hook_name == CanonicalHook.POST_TOOL_USE
             and kwargs.get("tool_name") == CanonicalTool.SHELL
@@ -300,7 +301,9 @@ class CommitGuard(GatePlugin):
                 )
         return None
 
-    def _check(self, command: str, workspace_roots: list[str]) -> HookResult | None:
+    def _check(
+        self, command: str, workspace_roots: list[str], session: str = ""
+    ) -> HookResult | None:
         """Return a block for a gh call sending a listed name, or a git commit or submission command in a repo whose tests have not passed on its current files."""
         commands, root = _parse(command, split=True), _root(workspace_roots)
         for index, cmd in enumerate(commands or []):
@@ -310,8 +313,10 @@ class CommitGuard(GatePlugin):
                 repo = _repo(effective_cwd(commands, index, root))
                 if block := ready_block(cmd.words[2:], repo and repo[0]) or (
                     repo
-                    and _unreviewed(repo[0], ["HEAD"])
-                    and review_block("gh pr create", gate_label(repo[0]), repo[0])
+                    and _unreviewed(repo[0], ["HEAD"], session)
+                    and review_block(
+                        "gh pr create", gate_label(repo[0]), repo[0], session=session
+                    )
                 ):
                     return HookResult(block=block)
             verb, submits = _git_verb(cmd), submission(cmd)
@@ -328,11 +333,13 @@ class CommitGuard(GatePlugin):
             ):
                 return HookResult(block=pushed)
             if verb == "push" and (
-                sources := _unreviewed(repo[0], _push_refspecs(repo[0], cmd.words)[1])
+                sources := _unreviewed(
+                    repo[0], _push_refspecs(repo[0], cmd.words)[1], session
+                )
             ):
                 return HookResult(
                     block=review_block(
-                        "git push", gate_label(repo[0]), repo[0], sources
+                        "git push", gate_label(repo[0]), repo[0], sources, session
                     )
                 )
             if verb == "push" and (quality := _quality_block(repo[0])):

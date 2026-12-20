@@ -257,7 +257,7 @@ def _review(
         patch("llm_prompts.github.pr._commit_fixes", return_value=committed),
         patch("llm_prompts.github.pr._push") as push,
         patch("llm_prompts.github.pr.review_key", return_value="fixed diff"),
-        patch("llm_prompts.github.pr.add_review", recorded or MagicMock()),
+        patch("llm_prompts.github.pr.add_clean_review", recorded or MagicMock()),
         patch("llm_prompts.github.pr._print_pushed", shown or MagicMock()),
     ):
         clean = pr.review_and_fix(Path("/wt"), 7, "feat/x", "origin/main", after)
@@ -394,7 +394,7 @@ def test_findings_are_fixed_reviewed_again_and_pushed_once_clean() -> None:
         recorded=recorded,
     )
 
-    recorded.assert_called_once_with(Path("/wt"), "fixed diff")
+    recorded.assert_called_once_with(Path("/wt"), "fixed diff", {"reviewer": "pi m"})
 
     assert clean
     assert "Earlier findings:\n1. a.py:1" in asked.call_args_list[2].args[2]

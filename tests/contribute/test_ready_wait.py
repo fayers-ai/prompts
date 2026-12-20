@@ -2,15 +2,21 @@ from __future__ import annotations
 
 import subprocess
 from typing import TYPE_CHECKING
-from unittest.mock import call, patch
+from unittest.mock import MagicMock, call, patch
 
 import pytest
 from support.contribute_patch import patch_contribute, set_contribute
 from support.git_repo import git, tagged_remote
 
 from llm_prompts.common.exit_reason import ExitReason
-from llm_prompts.github import contribute, ready_wait
-from llm_prompts.guards.receipts import add_review, review_key
+from llm_prompts.github import contribute, pr, ready_wait
+from llm_prompts.guards.receipts import (
+    REVIEW_SCOPED,
+    REVIEWED,
+    add_review,
+    record_review,
+    review_key,
+)
 from llm_prompts.watch.sources.pr.blockers import merge_blockers
 
 if TYPE_CHECKING:
@@ -196,6 +202,132 @@ def test_ready_fetches_the_api_head_before_github_makes_the_pull_ref(
         call("POST", f"/repos/octo/widgets/statuses/{head}", ready_wait.LOCAL_REVIEW)
         in request.call_args_list
     )
+
+
+@pytest.fixture
+def reviewed_clone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, str]:
+    """Return a PR clone on its head, with receipts from the session ``reviewer``."""
+    monkeypatch.setenv("PI_CODING_AGENT", "true")
+    monkeypatch.setattr(
+        "llm_prompts.github.api.base_repo", lambda _repo: ("octo", "widgets")
+    )
+    repo, head = _pr_clone(tmp_path, pull_ref=True)
+    git(repo, "checkout", "-q", head)
+    monkeypatch.setenv("PI_SESSION_ID", "reviewer")
+    for command in (REVIEW_SCOPED, REVIEWED):
+        assert record_review(repo, command) == 0
+    return repo, head
+
+
+@pytest.mark.real_io
+def test_local_review_names_the_review_session_and_the_sha_it_reviewed(
+    monkeypatch: pytest.MonkeyPatch, reviewed_clone: tuple[Path, str]
+) -> None:
+    repo, head = reviewed_clone
+    monkeypatch.setenv("PI_SESSION_ID", "pusher")
+    with patch(
+        "llm_prompts.github.api.request", return_value={"workflow_runs": []}
+    ) as request:
+        assert ready_wait.post_local_review(repo, "octo", "widgets", 7, head) == []
+    assert request.call_args_list[0] == call(
+        "POST",
+        f"/repos/octo/widgets/statuses/{head}",
+        {
+            "state": "success",
+            "context": "local-review",
+            "description": f"A clean pr-review by session reviewer covers {head[:12]}",
+        },
+    )
+
+
+@pytest.mark.real_io
+def test_a_pi_session_may_not_ready_a_pr_on_its_own_review_receipt(
+    reviewed_clone: tuple[Path, str],
+) -> None:
+    repo, head = reviewed_clone
+    with patch("llm_prompts.github.api.request") as request:
+        (block,) = ready_wait.post_local_review(repo, "octo", "widgets", 7, head)
+    request.assert_not_called()
+    assert "a separate reviewer session" in block
+
+
+@pytest.mark.real_io
+def test_a_receipt_for_an_older_head_with_the_same_diff_sets_no_local_review(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    reviewed_clone: tuple[Path, str],
+) -> None:
+    repo, head = reviewed_clone
+    monkeypatch.setenv("PI_SESSION_ID", "pusher")
+    remote = tmp_path / "remote"
+    git(remote, "checkout", "-q", "feat")
+    git(remote, "commit", "-q", "--amend", "-m", "feat again")
+    new_head = git(remote, "rev-parse", "HEAD")
+    git(remote, "update-ref", "refs/pull/7/head", new_head)
+    with patch("llm_prompts.github.api.request") as request:
+        (block,) = ready_wait.post_local_review(repo, "octo", "widgets", 7, new_head)
+    request.assert_not_called()
+    assert block == (
+        f"#7: the clean pr-review covers {head[:12]}, not head {new_head[:12]}."
+        " Re-run the independent review on the new head."
+    )
+
+
+@pytest.mark.real_io
+def test_ready_wait_names_its_own_review_of_the_head_a_rebase_made(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    reviewed_clone: tuple[Path, str],
+) -> None:
+    repo, _ = reviewed_clone
+    monkeypatch.setenv("PI_SESSION_ID", "pusher")
+    remote = tmp_path / "remote"
+    git(remote, "checkout", "-q", "feat")
+    git(remote, "commit", "-q", "--amend", "-m", "rebased")
+    new_head = git(remote, "rev-parse", "HEAD")
+    git(remote, "update-ref", "refs/pull/7/head", new_head)
+    git(repo, "fetch", "-q", "origin", "feat")
+    git(repo, "checkout", "-q", new_head)
+    with (
+        patch("llm_prompts.github.pr.judge_harness", return_value="judge"),
+        patch("llm_prompts.github.pr.AGENTS", {"judge": MagicMock(judge_model="m")}),
+        patch("llm_prompts.github.pr.REVIEWER_TOOLS", {"judge": ""}),
+        patch("llm_prompts.github.pr.brief", return_value="brief"),
+        patch("llm_prompts.github.pr.review_context", return_value="context"),
+        patch("llm_prompts.github.pr._require_pr_head", return_value=new_head),
+        patch("llm_prompts.github.pr._fresh_tip", return_value="origin/main"),
+        patch("llm_prompts.github.pr._ask", return_value="OUTCOME review\nCLEAN"),
+    ):
+        assert pr.review_and_fix(repo, 7, "feat", "origin/main", lambda: True)
+    with patch(
+        "llm_prompts.github.api.request", return_value={"workflow_runs": []}
+    ) as request:
+        assert ready_wait.post_local_review(repo, "octo", "widgets", 7, new_head) == []
+    assert request.call_args_list[0].args[2]["description"] == (
+        f"A clean pr-review by judge m covers {new_head[:12]}"
+    )
+
+
+@pytest.mark.real_io
+def test_a_receipt_for_another_diff_sets_no_local_review(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PI_CODING_AGENT", "true")
+    monkeypatch.setattr(
+        "llm_prompts.github.api.base_repo", lambda _repo: ("octo", "widgets")
+    )
+    repo, head = _pr_clone(tmp_path, pull_ref=True)
+    add_review(repo, review_key(repo, head))
+    remote = tmp_path / "remote"
+    git(remote, "checkout", "-q", "feat")
+    (remote / "feat.txt").write_text("changed\n")
+    git(remote, "commit", "-q", "-am", "change")
+    new_head = git(remote, "rev-parse", "HEAD")
+    git(remote, "update-ref", "refs/pull/7/head", new_head)
+    with patch("llm_prompts.github.api.request") as request:
+        (block,) = ready_wait.post_local_review(repo, "octo", "widgets", 7, new_head)
+    request.assert_not_called()
+    assert "MUST run the pr-review skill" in block
 
 
 @pytest.mark.parametrize(
