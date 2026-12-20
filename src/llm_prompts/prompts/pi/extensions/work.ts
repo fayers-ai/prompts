@@ -28,6 +28,7 @@ import { addDiscovered } from "./pi-context/work/discover/add.ts";
 import { fileOf, readFile, writeFile, type WorkRow } from "./pi-context/work/store.ts";
 import { recordMainTools } from "./pi-context/registry.ts";
 import { staffEta, WORK_TYPES } from "./pi-context/eta/key.ts";
+import { withMembers } from "./pi-context/forks/session.ts";
 import { readTable } from "./pi-context/eta/table.ts";
 
 export type { WorkRow };
@@ -142,7 +143,7 @@ const nextLine = (rows: WorkRow[], ctx: Session) => {
 	const next = active(rows) < workCap(ctx) ? keysOf(rows, "queued")[0] : undefined;
 	return next ? ` Next queued: ${next}. Start it now.` : "";
 };
-const etaOf = (row: WorkRow, rows: WorkRow[]) => staffEta(readTable(), row, rows, forkRegistry()?.live() ?? [], Date.now());
+const etaOf = (row: WorkRow, rows: WorkRow[]) => staffEta(readTable(), row, rows, withMembers(forkRegistry()?.live() ?? []), Date.now());
 const trackedLinks = (rows: WorkRow[]) => rows.flatMap((row) => (row.links ?? []).filter((link) => (row.status !== "done" || !link.events) && link.kind !== "link" && !link.events?.includes("merged")));
 
 /** Moves each doing ask whose forks all ended, the last not blocked on the user, and whose PRs are ready to merge to waiting on them, and returns their keys. */
