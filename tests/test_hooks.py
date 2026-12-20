@@ -545,6 +545,28 @@ class TestShellChangedPaths:
         fake_subprocess.assert_sequence()
 
     @patch("llm_prompts.hooks.reinstall.read_manifest")
+    def test_shell_update_command_gives_no_reinstall_or_full_update_note(
+        self,
+        mock_manifest: MagicMock,
+        manifest_data: dict[str, Any],
+        tmp_path: Path,
+        fake_subprocess: FakeSubprocess,
+    ) -> None:
+        vars_file = _write(tmp_path / "vars.json", "{}")
+        files = next(iter(manifest_data.values()))["files"]
+        files.append(str(vars_file))
+        mock_manifest.return_value = manifest_data
+        rule = files[0]
+        result = AutoReinstallPlugin().on_hook(
+            "PostToolUse",
+            tool_name="execute_command",
+            parameters={"command": f"cd repo && {_UPDATE_VERB}"},
+            changed_paths=[rule, str(vars_file)],
+        )
+        assert result is None
+        fake_subprocess.assert_sequence()
+
+    @patch("llm_prompts.hooks.reinstall.read_manifest")
     def test_shell_change_to_a_managed_file_triggers_reinstall(
         self,
         mock_manifest: MagicMock,
