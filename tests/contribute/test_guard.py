@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 from support.git_repo import git
@@ -166,3 +167,137 @@ def test_blocks_ready_in_a_fork_clone_of_a_registered_repo(
     )
     assert result
     assert "contribute ready" in (result.block or "")
+
+
+SYNC_APPLY = "fai-prompts contribute sync --tool llm-prompts --apply --only fix/x"
+GRANT_LINE = "GRANT contribute-sync-apply fix/x"
+
+
+def _entry(task: str, entry_id: str) -> dict[str, Any]:
+    return {
+        "type": "message",
+        "id": entry_id,
+        "message": {"role": "user", "content": [{"type": "text", "text": task}]},
+    }
+
+
+def _transcript(
+    tmp_path: Path,
+    *tasks: str,
+    inherited: tuple[str, ...] = (),
+    header: bool = True,
+    boundary: str | None = None,
+) -> Path:
+    path = tmp_path / "session.jsonl"
+    entries = [_entry(t, f"i{n}") for n, t in enumerate(inherited)]
+    entries += [_entry(t, f"o{n}") for n, t in enumerate(tasks)]
+    fork = {"inherited": boundary or (f"i{len(inherited) - 1}" if inherited else None)}
+    head = {"type": "session", "id": "s", "piContextFork": fork if inherited else {}}
+    lines = ([head] if header else []) + entries
+    path.write_text("\n".join(map(json.dumps, lines)) + "\n", encoding="utf-8")
+    return path
+
+
+def _blocked(path: Path, command: str = SYNC_APPLY) -> bool:
+    result = ContributeGuard().on_hook(
+        "PreShell",
+        logger=logging.getLogger("test"),
+        command=command,
+        workspace_roots=["/work"],
+        agent_id="delegate-1",
+        transcript_path=str(path),
+    )
+    return result is not None
+
+
+def test_delegate_sync_apply_allowed_with_token_for_its_branch(tmp_path: Path) -> None:
+    path = _transcript(tmp_path, f"{GRANT_LINE}\nDo the work, then report.")
+    assert not _blocked(path)
+    reordered = SYNC_APPLY.replace(
+        "--tool llm-prompts --apply --only fix/x",
+        "--only=fix/x --apply --tool llm-prompts",
+    )
+    assert not _blocked(path, reordered)
+
+
+def test_delegate_sync_apply_allowed_after_inherited_entries(tmp_path: Path) -> None:
+    assert not _blocked(_transcript(tmp_path, GRANT_LINE, inherited=("parent chat",)))
+
+
+def test_delegate_sync_apply_blocked_for_another_branch(tmp_path: Path) -> None:
+    path = _transcript(tmp_path, GRANT_LINE)
+    assert _blocked(path, SYNC_APPLY.replace("fix/x", "other"))
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        SYNC_APPLY.replace(" --only fix/x", ""),
+        SYNC_APPLY + " --only fix/x",
+        SYNC_APPLY + " --only other",
+    ],
+)
+def test_delegate_sync_apply_blocked_without_one_only(
+    tmp_path: Path, command: str
+) -> None:
+    assert _blocked(_transcript(tmp_path, GRANT_LINE), command)
+
+
+def test_delegate_sync_apply_blocked_when_token_is_inherited(tmp_path: Path) -> None:
+    path = _transcript(tmp_path, "Report only.", inherited=(GRANT_LINE,))
+    assert _blocked(path)
+
+
+@pytest.mark.parametrize(
+    "task",
+    [
+        f"Do the work.\n{GRANT_LINE}",
+        f"\n{GRANT_LINE}",
+        f"> {GRANT_LINE}",
+        f"The lead may send {GRANT_LINE} later.",
+        f"{GRANT_LINE} now",
+        GRANT_LINE.lower(),
+        f"    {GRANT_LINE}",
+        f" {GRANT_LINE}",
+        f"\t{GRANT_LINE}",
+    ],
+)
+def test_delegate_sync_apply_blocked_for_a_changed_token_line(
+    tmp_path: Path, task: str
+) -> None:
+    assert _blocked(_transcript(tmp_path, task))
+
+
+def test_delegate_sync_apply_allowed_for_a_padded_first_line(tmp_path: Path) -> None:
+    assert not _blocked(_transcript(tmp_path, f"{GRANT_LINE}  \nDo the work."))
+
+
+@pytest.mark.parametrize(
+    "task",
+    [
+        f"```\n{GRANT_LINE}\n```\nDone.",
+        f"Example:\n```\n{GRANT_LINE}\n```",
+        f"~~~text\n{GRANT_LINE}\n~~~",
+        f"```\n{GRANT_LINE}",
+    ],
+)
+def test_delegate_sync_apply_blocked_for_a_token_in_a_code_fence(
+    tmp_path: Path, task: str
+) -> None:
+    assert _blocked(_transcript(tmp_path, task))
+
+
+def test_delegate_sync_apply_blocked_when_token_is_in_a_later_message(
+    tmp_path: Path,
+) -> None:
+    assert _blocked(_transcript(tmp_path, "Report only.", GRANT_LINE))
+
+
+def test_delegate_sync_apply_blocked_without_session_header(tmp_path: Path) -> None:
+    assert _blocked(_transcript(tmp_path, GRANT_LINE, header=False))
+
+
+def test_delegate_sync_apply_blocked_with_no_own_message(tmp_path: Path) -> None:
+    assert _blocked(_transcript(tmp_path, inherited=(GRANT_LINE,)))
+    gone = _transcript(tmp_path, GRANT_LINE, inherited=("a",), boundary="gone")
+    assert _blocked(gone)

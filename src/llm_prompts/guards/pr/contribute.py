@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import itertools
+import json
 import os
 from pathlib import Path
 import re
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from cline_hooks.core.plugin import HookResult
 
@@ -121,21 +122,84 @@ def contribute_block(command: ParsedCommand, cwd: str) -> str | None:
 
 _SYNC_APPLY_MESSAGE = (
     "A delegate MUST NOT run `fai-prompts contribute sync --apply`"
-    " unless its task says so."
+    " unless the first line of its own task is"
+    " `GRANT contribute-sync-apply <branch>` and the command has `--only <branch>`."
     " It removes merged branches and worktrees in other repos."
     " Run `fai-prompts contribute sync` without `--apply` for a dry run,"
     " or leave the apply to the lead."
 )
 
 
-def sync_apply_block(command: ParsedCommand) -> str | None:
-    """Return the block for a `contribute sync --apply` call, else None."""
+def _text(entry: dict[str, Any]) -> str:
+    """Return the text of a session entry's user message, else an empty string."""
+    message = entry.get("message")
+    if entry.get("type") != "message" or not isinstance(message, dict):
+        return ""
+    if message.get("role") != "user":
+        return ""
+    content = message.get("content")
+    blocks = content if isinstance(content, list) else [content]
+    texts = [b.get("text") if isinstance(b, dict) else b for b in blocks]
+    return "\n".join(t for t in texts if isinstance(t, str))
+
+
+def _entries(transcript_path: object) -> list[dict[str, Any]]:
+    """Return the pi session entries, else an empty list."""
+    if not isinstance(transcript_path, str) or not transcript_path:
+        return []
+    try:
+        lines = Path(transcript_path).read_text(encoding="utf-8").splitlines()
+        entries = [json.loads(line) for line in lines if line.strip()]
+    except (OSError, ValueError):
+        return []
+    return entries if all(isinstance(e, dict) for e in entries) else []
+
+
+def _own_task(transcript_path: object) -> str | None:
+    """Return the first user message after the fork's inherited entries, else None."""
+    entries = _entries(transcript_path)
+    if not entries or entries[0].get("type") != "session":
+        return None
+    rest = entries[1:]
+    fork = entries[0].get("piContextFork")
+    inherited = fork.get("inherited") if isinstance(fork, dict) else None
+    if inherited is not None:
+        ids = [e.get("id") for e in rest]
+        if inherited not in ids:
+            return None
+        rest = rest[ids.index(inherited) + 1 :]
+    return next((text for e in rest if (text := _text(e))), None)
+
+
+def _task_allows(command: ParsedCommand, transcript_path: object) -> bool:
+    """Return whether the delegate's own task starts with the branch's grant token."""
+    only = _flag_values(command.words, {"--only"})
+    if len(only) != 1 or sum(w.startswith("--only") for w in command.words) != 1:
+        return False
+    branch = only[0]
+    task = _own_task(transcript_path)
+    token = f"GRANT contribute-sync-apply {branch}"
+    first = task.split("\n", 1)[0].rstrip() if task is not None else ""
+    return bool(branch) and first == token
+
+
+def sync_apply_block(
+    command: ParsedCommand, transcript_path: object = None
+) -> str | None:
+    """Return the block for a `contribute sync --apply` call, else None.
+
+    The first user message after the fork's inherited entries allows the call when
+    its first line is exactly `GRANT contribute-sync-apply <branch>`, for the
+    `--only` branch.
+    """
     args = command.args
     if command.name not in {"fai-prompts", "llm-prompts"}:
         return None
-    if args[:2] != ["contribute", "sync"]:
+    if args[:2] != ["contribute", "sync"] or "--apply" not in command.words:
         return None
-    return _SYNC_APPLY_MESSAGE if "--apply" in command.words else None
+    if _task_allows(command, transcript_path):
+        return None
+    return _SYNC_APPLY_MESSAGE
 
 
 def _is_contribute_ready(command: ParsedCommand) -> bool:
@@ -158,7 +222,9 @@ class ContributeGuard(GatePlugin):
         commands = list(pre_shell_commands(hook_name, kwargs))
         readies = any(_is_contribute_ready(cmd) for cmd, _ in commands)
         for cmd, cwd in commands:
-            if delegate and (block := sync_apply_block(cmd)):
+            if delegate and (
+                block := sync_apply_block(cmd, kwargs.get("transcript_path"))
+            ):
                 return merge_results([*results, HookResult(block=block)])
             if block := contribute_block(cmd, cwd):
                 return merge_results([*results, HookResult(block=block)])
