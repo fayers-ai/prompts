@@ -6,8 +6,9 @@ import json
 import subprocess
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
+from llm_prompts.cli import main
 from llm_prompts.hooks.reinstall import AutoReinstallPlugin
 
 if TYPE_CHECKING:
@@ -66,6 +67,10 @@ def test_a_stopped_subagent_adds_a_row_and_rebuilds_the_table(
         }
     ]
     assert list(running.iterdir()) == []
-    assert popen.call_args.args[0][1:4] == ["eta", "build", "--finished"]
-    assert json.loads(popen.call_args.args[0][4]) == rows[0]
+    with (
+        patch("sys.argv", popen.call_args.args[0]),
+        patch("llm_prompts.eta.table.write_table") as write_table,
+    ):
+        main()
+    write_table.assert_called_once()
     assert popen.call_args.kwargs["start_new_session"]
