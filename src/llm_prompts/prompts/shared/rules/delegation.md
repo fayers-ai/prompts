@@ -44,6 +44,7 @@ targets: claude-code, pi
 {% if not has(FrontendCapability.AGENT_MESSAGING) %}
 - Any delegate except a `team` MUST NOT fork.
 - A `team` forks readers and writers (landing in its worktree) and reports once. Given `branch`, it pushes and owns that change per the `lead` skill.
+  A writer member gets branch `fork/<name>` unless `branch` is set. For a second repo, set `target`, `branch` and `base`, never a clone in the worktree.
 - A `reader` (default) only reads. A `writer` works only in its worktree, landing on the current branch or its `branch`, one per branch.
   A writer given `branch` MUST get `target`, the change's checkout, else the fork uses another. On an existing checkout it takes `target` alone.
 - SHOULD keep each writer task in one context.
