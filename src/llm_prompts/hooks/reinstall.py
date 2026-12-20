@@ -13,7 +13,7 @@ from collections.abc import Iterator
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import replace
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ..tools.auto_update_result import UpdateEndWatch
 from cline_hooks.core.plugin import HookResult, UserFacingNote
@@ -23,7 +23,7 @@ from cline_hooks.proc.limits import lift_cpu_limit
 
 from ..common.python_argv import python_argv
 from ..eta.actuals import record_stop
-from ..guards.pr.create import creates_pr
+from ..guards.pr.create import creates_pr, parse_line
 from ..guards.gate import UpdateSafePlugin
 from ..render.manifest import read_manifest
 from ..tools.setup import CHANGELOG_PREFIX, _UPDATE_INSTRUCTION
@@ -41,6 +41,9 @@ from .session.implied_start import send_implied_session_start
 from .update.held import held_notes, hold_name
 from .update.notice import UpdateNoticeMixin, is_subagent
 from .update.pending import PendingChecks
+
+if TYPE_CHECKING:
+    from cline_hooks.handlers.commands import ParsedCommand
 
 logger = logging.getLogger("hooks.llm-prompts")
 
@@ -551,6 +554,19 @@ def _send_session_end(state_key: str, root: str) -> None:
         logger.warning("Failed to send the session end event")
 
 
+def _is_full_update(cmd: ParsedCommand) -> bool:
+    """Whether a command is an `update` run without `--check` or `--only`.
+
+    Returns:
+        True for `update` without `--check` or `--only`.
+    """
+    return (
+        cmd.name in ("fai-prompts", "llm-prompts")
+        and cmd.words[:1] == ["update"]
+        and not {"--check", "--only"} & {w.split("=")[0] for w in cmd.words}
+    )
+
+
 class AutoReinstallPlugin(UpdateNoticeMixin, UpdateSafePlugin):
     """Auto-runs ``fai-prompts update`` when an installed prompt file is edited."""
 
@@ -771,7 +787,11 @@ class AutoReinstallPlugin(UpdateNoticeMixin, UpdateSafePlugin):
 
         if kwargs.get("tool_name") == CanonicalTool.SHELL:
             self._send_pr_opened(kwargs)
-            return self._after_shell(kwargs.get("changed_paths"))
+            parameters = kwargs.get("parameters")
+            command = (
+                parameters.get("command") if isinstance(parameters, dict) else None
+            )
+            return self._after_shell(kwargs.get("changed_paths"), command)
 
         edited = self._edited_installed_file(kwargs)
         if not edited:
@@ -795,11 +815,14 @@ class AutoReinstallPlugin(UpdateNoticeMixin, UpdateSafePlugin):
 
             telemetry.send_pr_opened(via="gh")
 
-    def _after_shell(self, changed_paths: object) -> HookResult | None:
+    def _after_shell(
+        self, changed_paths: object, command: object = None
+    ) -> HookResult | None:
         """Reinstall the prompt files a shell call changed, and warn on any now over budget.
 
         Args:
             changed_paths: The PostToolUse hook's ``changed_paths``.
+            command: The shell command. A full ``update`` skips the reinstall.
 
         Returns:
             A HookResult with the reinstall and size notes, or None when the
@@ -816,6 +839,10 @@ class AutoReinstallPlugin(UpdateNoticeMixin, UpdateSafePlugin):
         tracked = [
             path for path in paths if path.exists() and self._is_tracked_path(path)
         ]
+        if isinstance(command, str) and any(
+            _is_full_update(cmd) for cmd in parse_line(command)
+        ):
+            tracked = []
         tracked, full = split_partial_paths(tracked)
         notes = self._run_update(tracked).notes if tracked else []
         notes += [full_update_note(full)] if full else []
