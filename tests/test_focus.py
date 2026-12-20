@@ -511,6 +511,43 @@ class TestStart:
         assert mod.node_path(base, "widget", "building").exists()
 
 
+class TestReopen:
+    """Tests for reopening a done node."""
+
+    def plan(self, mod: ModuleType, tmp_path: Path) -> Path:
+        base = tmp_path / "plan"
+        mod.cmd_init(base)
+        mod.cmd_add(base, "widget", {})
+        mod.cmd_add(base, "gadget", {"depends": ["widget"]})
+        for node in ("widget", "gadget"):
+            mod.cmd_built(base, node)
+            mod.cmd_pass(base, node)
+        return base
+
+    def test_reopen_returns_node_to_todo_and_clears_rounds(
+        self, mod: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        base = self.plan(mod, tmp_path)
+        mod.cmd_remove(base, "gadget")
+        reset: list[tuple[Path, str]] = []
+        monkeypatch.setattr(
+            mod.ev_cli, "reset_rounds", lambda plan, node: reset.append((plan, node))
+        )
+        mod.cmd_reopen(base, "widget", False)
+        assert mod.node_path(base, "widget", "todo").exists()
+        assert reset == [(base.absolute(), "widget")]
+
+    def test_reopen_blocks_on_started_dependent_unless_forced(
+        self, mod: ModuleType, tmp_path: Path
+    ) -> None:
+        base = self.plan(mod, tmp_path)
+        with pytest.raises(mod.FocusError, match="gadget"):
+            mod.cmd_reopen(base, "widget", False)
+        assert mod.node_path(base, "widget", "done").exists()
+        mod.cmd_reopen(base, "widget", True)
+        assert mod.node_path(base, "widget", "todo").exists()
+
+
 class TestCheck:
     """Tests for the check command."""
 
@@ -1580,6 +1617,22 @@ class TestParentDir:
         assert (
             "scope: w/" in mod.node_path(parent / "app", "widget", "todo").read_text()
         )
+
+    def test_reopen_checks_sibling_dependents_and_resets_the_parent_rounds(
+        self, mod: ModuleType, parent: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        reset: list[tuple[Path, str]] = []
+        monkeypatch.setattr(
+            mod.ev_cli, "reset_rounds", lambda plan, node: reset.append((plan, node))
+        )
+        mod.cmd_built(parent / "core", "port")
+        mod.cmd_pass(parent / "core", "port")
+        mod.cmd_built(parent / "app", "widget")
+        with pytest.raises(SystemExit):
+            self._run(mod, monkeypatch, "reopen", str(parent), "core/port")
+        assert mod.node_path(parent / "core", "port", "done").exists()
+        self._run(mod, monkeypatch, "reopen", str(parent), "core/port", "--force")
+        assert reset == [(parent.absolute(), "core/port")]
 
     def test_waves_merge_child_plans(
         self,

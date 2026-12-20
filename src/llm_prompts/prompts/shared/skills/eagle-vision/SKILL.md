@@ -81,6 +81,8 @@ MUST follow `{{SKILL_DIR}}/plan/criteria.md` for every node's criteria and the p
 {% endif %}
 - Build steps go in `<dir>/build.sh`, overriding the script's `HOOKS`, and MUST include `ev_lint` running each fast check in the repo's check recipe.
   The node gate runs the plan's Checks. `EV_GATE_CHECKS=node` in `build.sh` limits it to the node's tests, e.g. for a slow suite.
+- To rebuild a merged node, `focus.py reopen <dir> <node>` returns it to to-do and clears its rounds. It refuses while a dependent has started or finished, unless `--force`.
+  Then `set-subject` may change its subject.
 - MUST fix each escalation (asking the user what only they decide), run `focus.py reset <dir> <node>`, then {% if has(FrontendCapability.ROLE_BUNDLES) %}`fork_resume` the fork{% else %}`resume: true`{% endif %}.
 - While a wave runs, the lead MUST NOT edit, commit or run state-changing git in a node worktree or on the target branch. Repairs wait for between waves.
   Each escalated node's fix goes to one agent. MUST NOT build a node outside the workflow.

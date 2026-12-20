@@ -793,6 +793,30 @@ def cmd_fail(base: Path, node_id: str, reason: str) -> None:
     write_atomic(path, update_failed_line(path.read_text(), reason))
 
 
+def cmd_reopen(base: Path, node_id: str, force: bool) -> None:
+    """Return a done node to to-do to rebuild it."""
+    started = sorted(
+        other
+        for other, node in with_siblings(
+            base, require_known_node(base, node_id)
+        ).items()
+        if node_id in node["depends"] and node["stage"] != "todo"
+    )
+    if started and not force:
+        raise FocusError(
+            f"cannot reopen '{node_id}': {', '.join(started)} depends on it and"
+            " has started, reopen with --force to ignore that"
+        )
+    move_node(base, node_id, ("done",), "todo", "reopen")
+    ev_cli.reset_rounds(
+        *(
+            (base.absolute().parent, f"{base.name}/{node_id}")
+            if plan_path(base.absolute().parent).is_file()
+            else (base.absolute(), node_id)
+        )
+    )
+
+
 def fail_and_exit(base: Path, node_id: str, reason: str, code: int = 1) -> NoReturn:
     """Fail a node, then exit with code."""
     cmd_fail(base, node_id, reason)
@@ -1102,6 +1126,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     fail_parser.add_argument("id")
     fail_parser.add_argument("reason")
+    reopen_parser = add_cmd(
+        "reopen",
+        "Return a done node to to-do and clear its rounds, to rebuild it; blocked while a dependent has started or finished, unless --force",
+    )
+    reopen_parser.add_argument("id")
+    reopen_parser.add_argument("--force", action="store_true")
     set_test_parser = add_cmd(
         "set-test", "Set a node's one-line test command, with its criteria"
     )
@@ -1160,6 +1190,7 @@ COMMANDS: dict[str, Callable[[argparse.Namespace], None]] = {
     "built": lambda a: cmd_built(a.dir, a.id),
     "pass": lambda a: cmd_pass(a.dir, a.id),
     "fail": lambda a: cmd_fail(a.dir, a.id, a.reason),
+    "reopen": lambda a: cmd_reopen(a.dir, a.id, a.force),
     "set-test": lambda a: cmd_set_test(a.dir, a.id, a.test_command),
     "set-subject": lambda a: cmd_set_subject(a.dir, a.id, a.subject),
     "check": lambda a: cmd_check(a.dir, a.id, a.base, a.node_only),
