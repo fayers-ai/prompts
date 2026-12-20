@@ -181,6 +181,13 @@ class TestOversizedSearchGuard:
         assert "MUST narrow" in result.block
         assert "rg <pattern> <directory>" in result.block
 
+    def test_names_the_blocked_search_step_in_a_chain(self, fake_home: Path) -> None:
+        result = _pre_shell("ls && rg foo ~", [])
+        assert result is not None
+        assert result.block is not None
+        assert result.block.startswith("Blocked step: `rg foo ~`. Nothing ran.")
+        assert "No other step ran either" in result.block.splitlines()[0]
+
     def test_names_find_for_a_find_of_the_home_directory(self, fake_home: Path) -> None:
         result = _pre_shell("find ~ -name foo", [])
         assert result is not None

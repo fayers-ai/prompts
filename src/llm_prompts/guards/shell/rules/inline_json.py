@@ -9,6 +9,10 @@ if TYPE_CHECKING:
     from cline_hooks.handlers.commands import ParsedCommand
 
 
+INLINE_JSON_MESSAGE = (
+    "MUST parse JSON in the shell with jq, not an inline python -c or node -e script "
+    "(e.g. `curl -s URL | jq '.field'`)."
+)
 _INLINE_SCRIPT_FLAGS = {
     "python": frozenset({"-c"}),
     "python3": frozenset({"-c"}),

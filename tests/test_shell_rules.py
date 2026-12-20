@@ -206,15 +206,33 @@ class TestStashInWorktrees:
         result = corrected(command, checkouts[1])
         assert result is not None and "git diff > " in str(result.block)
 
+    def test_a_block_from_another_check_does_not_name_a_stash_step(
+        self, checkouts: tuple[Path, Path]
+    ) -> None:
+        line = "git stash; python3 filter_findings.py --scope | head -400"
+        result = corrected(line, checkouts[1])
+        assert result is not None
+        block = str(result.block)
+        assert "--scope" in block
+        assert block.startswith("Blocked. Nothing ran.")
+        assert "Blocked step: `git stash`" not in block
+        assert block.count("Blocked. ") == 1
+
     def test_a_block_of_a_chained_call_says_no_step_ran(
         self, checkouts: tuple[Path, Path]
     ) -> None:
         chained = corrected("cd sub && git stash pop", checkouts[1])
         alone = corrected("git stash pop", checkouts[1])
-        assert chained is not None and "No part of this shell call ran" in str(
-            chained.block
+        assert chained is not None
+        assert str(chained.block).startswith(
+            "Blocked step: `git stash pop`. Nothing ran."
         )
-        assert alone is not None and "No part" not in str(alone.block)
+        assert "run them again" in str(chained.block).splitlines()[0]
+        assert alone is not None
+        assert str(alone.block).startswith(
+            "Blocked step: `git stash pop`. Nothing ran."
+        )
+        assert "run them again" not in str(alone.block).splitlines()[0]
 
     def test_blocks_stash_run_in_a_linked_worktree_with_dash_c(
         self, checkouts: tuple[Path, Path]
@@ -234,6 +252,15 @@ class TestStashInWorktrees:
         self, checkouts: tuple[Path, Path], command: str, linked: bool
     ) -> None:
         assert corrected(command, checkouts[linked]) is None
+
+
+@pytest.mark.usefixtures("guards_on")
+def test_rule_block_of_a_chained_call_names_the_step_and_says_nothing_ran() -> None:
+    result = corrected("echo hi && fuser -k 8080/tcp; ls")
+    assert result is not None
+    first_line = str(result.block).splitlines()[0]
+    assert first_line.startswith("Blocked step: `fuser -k 8080/tcp`. Nothing ran.")
+    assert "kill <pid>" in first_line
 
 
 @pytest.mark.usefixtures("guards_on")
@@ -259,7 +286,7 @@ def test_rule_blocks_name_the_replacement(command: str, replacement: str) -> Non
 @pytest.mark.parametrize(
     ("command", "replacement"),
     [
-        ("python3 -c 'import json; json.loads(s)'", "| jq '<filter>'"),
+        ("python3 -c 'import json; json.loads(s)'", "| jq '.field'"),
         ("set -e $x", "set -u"),
     ],
 )
@@ -796,3 +823,109 @@ class TestExternalRepoWrites:
 def test_blocks_hidden_scope_output(command: str, *, blocked: bool) -> None:
     result = corrected(command)
     assert bool(result and result.block) is blocked
+
+
+@pytest.mark.usefixtures("guards_on")
+@pytest.mark.parametrize(
+    "command",
+    [
+        "x=$((1+2)); fuser -k 8080/tcp",
+        "time fuser -k 8080/tcp",
+        "cat <<'EOF'\n$(date)\nEOF\nfuser -k 8080/tcp",
+    ],
+)
+def test_rule_block_holds_on_lines_bashlex_cannot_parse(command: str) -> None:
+    result = corrected(command)
+    assert result is not None
+    assert str(result.block).startswith(
+        "Blocked step: `fuser -k 8080/tcp`. Nothing ran."
+    )
+
+
+@pytest.mark.usefixtures("guards_on")
+@pytest.mark.parametrize(
+    ("command", "step"),
+    [
+        ("echo a | fuser -k 8080/tcp", "fuser -k 8080/tcp"),
+        ("(cd x && fuser -k 8080/tcp)", "fuser -k 8080/tcp"),
+        (
+            "echo a\nfuser -k 8080/tcp 2>/dev/null\necho b",
+            "fuser -k 8080/tcp 2>/dev/null",
+        ),
+        ("echo a && fuser -k '80 80/tcp'", "fuser -k '80 80/tcp'"),
+    ],
+)
+def test_rule_block_names_the_step_as_typed(command: str, step: str) -> None:
+    result = corrected(command)
+    assert result is not None
+    assert str(result.block).startswith(f"Blocked step: `{step}`. Nothing ran.")
+
+
+@pytest.mark.usefixtures("guards_on")
+@pytest.mark.parametrize(
+    ("command", "step"),
+    [
+        (
+            "echo hi && python3 -c 'import json; json.loads(s)'; ls",
+            "python3 -c 'import json; json.loads(s)'",
+        ),
+        (
+            "echo hi; python3 -c 'import json; json.loads(s)'",
+            "python3 -c 'import json; json.loads(s)'",
+        ),
+        (
+            "python3 -c 'import json; json.loads(s)'",
+            "python3 -c 'import json; json.loads(s)'",
+        ),
+    ],
+)
+def test_other_guards_name_the_step_in_the_first_line(command: str, step: str) -> None:
+    result = corrected(command)
+    assert result is not None
+    first = str(result.block).splitlines()[0]
+    assert first.startswith(f"Blocked step: `{step}`. Nothing ran.")
+
+
+@pytest.mark.usefixtures("guards_on")
+def test_a_rewrite_gets_no_nothing_ran_note() -> None:
+    result = corrected("echo hi && set -e; ls")
+    assert result is not None and result.updated_input is not None
+    assert "Nothing ran" not in str(result.block or "")
+
+
+@pytest.mark.usefixtures("guards_on")
+def test_a_first_step_block_does_not_claim_an_earlier_step() -> None:
+    from llm_prompts.guards.shell.rules.command_rules import CommandRulesPlugin
+
+    result = CommandRulesPlugin().on_hook(
+        "PreShell", logger=logging.getLogger("t"), command="rm -f x; echo hi"
+    )
+    assert result is not None
+    assert "earlier" not in str(result.block).splitlines()[0]
+
+
+@pytest.mark.usefixtures("guards_on")
+def test_inline_json_block_text_is_the_same_from_both_guards() -> None:
+    from llm_prompts.guards.shell.rules.command_rules import CommandRulesPlugin
+
+    command = "echo '{}' | python3 -c 'import json,sys; json.load(sys.stdin)'"
+    log = logging.getLogger("t")
+    rules = CommandRulesPlugin().on_hook("PreShell", logger=log, command=command)
+    shell = ShellRules().on_hook("PreShell", logger=log, command=command)
+    assert rules is not None and shell is not None
+    assert (
+        str(rules.block).split("Nothing ran.")[-1]
+        == str(shell.block).split("Nothing ran.")[-1]
+    )
+    assert "MUST parse JSON in the shell with jq" in str(shell.block)
+
+
+@pytest.mark.usefixtures("guards_on")
+def test_command_rules_plugin_names_the_step() -> None:
+    from llm_prompts.guards.shell.rules.command_rules import CommandRulesPlugin
+
+    result = CommandRulesPlugin().on_hook(
+        "PreShell", logger=logging.getLogger("t"), command="echo hi && rm -f x"
+    )
+    assert result is not None
+    assert str(result.block).startswith("Blocked step: `rm -f x`. Nothing ran.")

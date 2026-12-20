@@ -7,7 +7,7 @@ import re
 from typing import TYPE_CHECKING, cast
 
 from cline_hooks.core.host.git import has_linked_worktrees, source_directories
-from cline_hooks.core.plugin import HookResult, HooksPlugin
+from cline_hooks.core.plugin import HookResult
 from cline_hooks.core.vocabulary import PluginScope
 from cline_hooks.handlers.commands import (
     extract_commands,
@@ -29,6 +29,8 @@ from cline_hooks.handlers.search_scope import (
     find_oversized_search,
     scope_oversized_searches,
 )
+
+from llm_prompts.guards.gate import ShellGuard
 
 if TYPE_CHECKING:
     import logging
@@ -214,10 +216,12 @@ def _pre_shell_guard(logger: logging.Logger, **kwargs: object) -> HookResult | N
     return None
 
 
-class ShellGuardsPlugin(HooksPlugin):
+class ShellGuardsPlugin(ShellGuard):
     """Bundled plugin enforcing shell-command guards."""
 
     fails_closed = True
+    # Every check only reads state, so each step of a chain can be probed alone.
+    names_blocked_step = True
 
     def on_hook(
         self, hook_name: str, *, logger: logging.Logger, **kwargs: object

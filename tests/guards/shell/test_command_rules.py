@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from contextlib import ExitStack
+from contextlib import ExitStack, suppress
+import logging
 from typing import TYPE_CHECKING
 
 from cline_hooks.core.plugin import collect_contributions, plugins_override
@@ -27,6 +28,7 @@ from llm_prompts.guards.shell.rules.command_rules import (
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
+    from pathlib import Path
 
     from cline_hooks.core.plugin import HooksPlugin
     from cline_hooks.core.protocol import Protocol
@@ -48,18 +50,13 @@ def use_plugins() -> Iterator[Callable[..., None]]:
 
 
 @pytest.fixture
-def rules(use_plugins: Callable[..., None]) -> list[CommandRule]:
+def rules() -> list[CommandRule]:
     """The command rules collected with only CommandRulesPlugin loaded.
 
     Returns:
         Every rule the plugin contributes, in contribution order.
     """
-    use_plugins(CommandRulesPlugin())
-    return [
-        rule
-        for contribution in collect_contributions(CommandRulesSpec.command_rules, list)
-        for rule in contribution
-    ]
+    return CommandRulesPlugin().all_rules()
 
 
 class TestCommandRulesPluginCommandRules:
@@ -336,9 +333,12 @@ class TestBlockMessagesNameAnAlternative:
         set_protocol(ClaudeCodeProtocol())
         use_plugins(CommandRulesPlugin(), BuildToolsPlugin())
         rules = [
-            rule
-            for rules in collect_contributions(CommandRulesSpec.command_rules, list)
-            for rule in rules
+            *CommandRulesPlugin().all_rules(),
+            *(
+                rule
+                for rules in collect_contributions(CommandRulesSpec.command_rules, list)
+                for rule in rules
+            ),
         ]
         violated = _violated(rules, command)
         assert violated is not None
@@ -359,3 +359,107 @@ class TestBlockMessagesNameAnAlternative:
     ) -> None:
         set_protocol(protocol())
         assert f"the {tool_name} tool" in read_instead()
+
+
+def _frontend_name() -> str:
+    spec = PiProtocol.frontend_spec
+    assert spec is not None
+    return spec.name
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "a=(1 2); fuser -k 8080/tcp",
+        "for ((i=0;i<3;i++)); do echo; done; fuser -k 8080/tcp",
+        "[[ -f x ]] && fuser -k 8080/tcp",
+    ],
+)
+def test_unparsable_lines_still_block_a_rule_step(
+    monkeypatch: pytest.MonkeyPatch, command: str
+) -> None:
+    from llm_prompts.guards.shell_rules import ShellRules
+
+    monkeypatch.setenv("CLINE_HOOKS_FRONTEND", _frontend_name())
+    result = ShellRules().on_hook(
+        "PreShell", logger=logging.getLogger("t"), command=command, workspace_roots=[]
+    )
+    assert result is not None
+    assert "Blocked step: `fuser" in str(result.block).splitlines()[0]
+
+
+def test_the_real_pre_shell_handler_keeps_the_step_line(
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    import io
+    import json
+    from unittest.mock import patch
+
+    from cline_hooks._main import _run_hook
+
+    monkeypatch.setenv("CLINE_HOOKS_FRONTEND", _frontend_name())
+    payload = {
+        "session_id": "s1",
+        "cwd": str(tmp_path),
+        "hook_event_name": "tool_call",
+        "tool_name": "bash",
+        "agent_id": "x",
+        "tool_input": {"command": "echo hi && rm -f x", "timeout": 5},
+    }
+    with (
+        plugins_override([CommandRulesPlugin()]),
+        patch("sys.stdin", io.StringIO(json.dumps(payload))),
+        pytest.raises(SystemExit),
+    ):
+        _run_hook()
+    assert "Blocked step: `rm -f x`. Nothing ran." in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        (True, "echo hi", False),
+        (True, "true", False),
+        (False, "echo hi", True),
+        (True, "rm -f x", False),
+    ],
+)
+def test_nested_calls_skip_top_level_only_rules(
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    case: tuple[bool, str, bool],
+) -> None:
+    import io
+    import json
+    from unittest.mock import patch
+
+    from cline_hooks._main import _run_hook
+
+    nested, command, blocked = case
+    monkeypatch.setenv("CLINE_HOOKS_FRONTEND", _frontend_name())
+    payload = {
+        "session_id": "s1",
+        "cwd": str(tmp_path),
+        "hook_event_name": "tool_call",
+        "tool_name": "bash",
+        "agent_id": "x",
+        "tool_input": {"command": command, "timeout": 5},
+    }
+    if nested:
+        payload["parent_tool_call_id"] = "parent1"
+    with (
+        plugins_override([CommandRulesPlugin()]),
+        patch("sys.stdin", io.StringIO(json.dumps(payload))),
+        suppress(SystemExit),
+    ):
+        _run_hook()
+    assert ("MUST NOT use standalone" in capsys.readouterr().err) is blocked
+
+
+def test_blocked_step_shows_newlines() -> None:
+    from llm_prompts.guards.shell.nodes import blocked_prefix
+
+    assert "a \\n b" in blocked_prefix("git commit -m 'a\nb'", 1)

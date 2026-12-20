@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import subprocess
 from typing import TYPE_CHECKING
 
@@ -28,6 +29,15 @@ def _number_of(_repo: Path, branch: str) -> int:
     if branch not in _PRS:
         raise ExitReason("no_github_token")
     return _PRS[branch]
+
+
+def _without_prefix(block: str) -> str:
+    """Return the block without its first-line step and nothing-ran note."""
+    return re.sub(
+        r"^Blocked.*?Nothing ran\.(?: No other step ran either: run them again\.)? ",
+        "",
+        block,
+    )
 
 
 def _drafted(*numbers: int) -> list[str]:
@@ -63,7 +73,8 @@ def test_push_makes_a_ready_pr_a_draft(
     result = (
         ContributeGuard().on_hook("PreShell", logger=_LOG, **kwargs) or HookResult()
     )
-    assert (result.notes, (result.block or "")[: len(block) or 1]) == (notes, block)
+    reason = _without_prefix(result.block or "")
+    assert (result.notes, reason[: len(block) or 1]) == (notes, block)
 
 
 @pytest.mark.real_io
@@ -87,6 +98,6 @@ def test_failed_pr_check_block_shows_the_first_stderr_line(
         command="git push",
     )
     assert result is not None
-    assert result.block == (
+    assert _without_prefix(result.block or "") == (
         "Not pushed: could not check the PR on feature: HTTP 401: Bad credentials"
     )
