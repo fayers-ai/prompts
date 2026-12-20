@@ -13,7 +13,7 @@ import { bytesToTokens, usageTokens, utf8Bytes } from "./pi-context/tokens.ts";
 import { membersOf } from "./pi-context/live-view.ts";
 import { cacheRates, type CacheRates } from "./pi-context/usage/cache-rate.ts";
 import { PACE_EVENT, trackGrowth, type PaceSample } from "./pi-context/pace/note.ts";
-import { RUN_TYPE, RunSaves, cachedRunEntries, savedRuns } from "./pi-context/run-saves.ts";
+import { RUN_TYPE, RunSaves, cachedRunEntries, pruneRunEntries, savedRuns } from "./pi-context/run-saves.ts";
 import { formatDollars, formatTokens, trackRate } from "./core/status.js";
 
 export { trackRate };
@@ -247,12 +247,14 @@ function forkSessionFiles({ files = "", model, name, id }: Run): string[] {
 }
 
 /** A team's members: from its run dir, else from the runs its retained sessions saved once the run dir is swept. */
-const membersOfTeam = (team: Run): Run[] =>
-	fs.existsSync(team.files ?? "") ? membersOf(team.files ?? "") : [...savedRuns(forkSessionFiles(team).flatMap((file) => cachedRunEntries(file)), RUN_TYPE, new RunSaves(), (run) => run.owner === team.id).values()];
+const membersOfTeam = (team: Run, sampled: Set<string>): Run[] =>
+	fs.existsSync(team.files ?? "") ? membersOf(team.files ?? "") : [...savedRuns(forkSessionFiles(team).flatMap((file) => cachedRunEntries(file, sampled)), RUN_TYPE, new RunSaves(), (run) => run.owner === team.id).values()];
 
-/** Records each fork run and team member that is not queued as a child of the root, a finished one with its last sampled context. A member of a team that is no longer live counts as finished, and an ended team's members are read only on the first sample that finds it ended. */
+/** Records each fork run and team member that is not queued as a child of the root, a finished one with its last sampled context. A member of a team that is no longer live counts as finished, and an ended team's members are read only on the first sample that finds it ended. Session files this sample did not ask for are dropped from the run record cache. */
 export function addForkChildren(root: Scan, scans: Map<string, Scan>, runs: Run[]): void {
-	const members = runs.flatMap((run) => (run.role === "team" && run.files && !root.children.get(run.id)?.done ? membersOfTeam(run).map((member) => (isLive(run) ? member : { ...member, state: "done" as const })) : []));
+	const sampled = new Set<string>();
+	const members = runs.flatMap((run) => (run.role === "team" && run.files && !root.children.get(run.id)?.done ? membersOfTeam(run, sampled).map((member) => (isLive(run) ? member : { ...member, state: "done" as const })) : []));
+	pruneRunEntries(sampled);
 	for (const run of [...runs, ...members].filter((candidate) => !candidate.queued)) {
 		const done = !isLive(run);
 		const tracked = root.children.get(run.id);
