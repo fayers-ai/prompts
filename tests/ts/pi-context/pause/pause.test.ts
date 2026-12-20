@@ -63,4 +63,25 @@ describe("pause", () => {
 		sendOrHold(pi, { customType: "a", content: "3", display: false });
 		assert.equal(sent.length, 3);
 	});
+
+	test("drops a note to a pi that a reload made stale, and still throws any other error", () => {
+		const failing = (message: string) => ({ sendMessage: () => {
+			throw new Error(message);
+		} }) as any;
+		assert.doesNotThrow(() => sendOrHold(failing("This extension ctx is stale after session replacement or reload."), { customType: "a", content: "x", display: false }));
+		assert.throws(() => sendOrHold(failing("boom"), { customType: "a", content: "x", display: false }), /boom/);
+	});
+
+	test.each([["This extension ctx is stale after session replacement or reload.", false], ["boom", true]])("a flush drops a held note to a pi a reload made stale, and still throws any other error (%s)", async (error, throws) => {
+		const { background } = await start({ task: "STUB_REPORT", name: "x", model: "prov/cheap" });
+		const on: Record<string, () => void> = {};
+		const pi = { sendMessage: () => {
+			throw new Error(error);
+		}, registerTool: () => undefined, registerCommand: () => undefined, events: { on: () => undefined, emit: () => undefined }, on: (e: string, h: () => void) => (on[e] = h) } as any;
+		registerPause(pi, background);
+		on.session_before_compact();
+		sendOrHold(pi, { customType: "a", content: "1", display: false });
+		if (throws) assert.throws(() => on.session_compact(), /boom/);
+		else assert.doesNotThrow(() => on.session_compact());
+	});
 });

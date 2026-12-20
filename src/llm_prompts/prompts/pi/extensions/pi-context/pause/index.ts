@@ -3,6 +3,7 @@
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import type { Background } from "../background.ts";
+import { detach } from "../../core/detached.js";
 
 type Message = Parameters<ExtensionAPI["sendMessage"]>[0];
 type Options = Parameters<ExtensionAPI["sendMessage"]>[1];
@@ -16,10 +17,10 @@ const LIVE_STATUS = new Set(["running", "terminating", "terminate_timeout"]);
 /** Whether a pause holds notes and refuses new forks. */
 export const isPaused = () => state().paused;
 
-/** Sends a message to the session, or holds it while paused or compacting so it starts no turn until a resume or the compaction's end. */
+/** Sends a message to the session, dropping it where a reload made `pi` stale, or holds it while paused or compacting so it starts no turn until a resume or the compaction's end. */
 export function sendOrHold(pi: Sender, message: Message, options?: Options) {
 	if (state().paused || state().compacting) state().held.push({ message, options });
-	else pi.sendMessage(message, options);
+	else detach(() => pi.sendMessage(message, options))();
 }
 
 /** Throws while paused, so no fork starts. */
@@ -59,7 +60,7 @@ export async function pause(background: Background, events: Bus): Promise<{ fork
 /** Delivers the held notes in order once no pause or compaction holds them. */
 function flush(pi: Sender): number {
 	const held = state().held.splice(0);
-	for (const { message, options } of held) pi.sendMessage(message, options);
+	for (const { message, options } of held) detach(() => pi.sendMessage(message, options))();
 	return held.length;
 }
 
