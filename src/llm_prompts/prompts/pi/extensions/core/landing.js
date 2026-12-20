@@ -263,11 +263,27 @@ export function makeLanding({ git: run, exists, homedir, removeProvided }) {
 		return entries.find((entry) => entry.endsWith(` to ${short}`) && entry.includes(" checkout: moving from "))?.split(" ")[0];
 	}
 
-	/** Rebases the fork's clean worktree onto its base, only the commits after `replayed` when it is set, and leaves it as it was when the base no longer descends from the commit the fork started at, or the rebase conflicts. @param {Worktree} tree */
+	/** Rebases the fork's clean worktree onto its base, only the commits after `replayed` when it is set, and leaves it as it was when the base no longer descends from the commit the fork started at, the rebase conflicts, or it would drop one of the fork's commits, as the base holds its changes, and then returns why, to keep the fork's branch and worktree. @param {Worktree} tree @returns {Promise<string | undefined>} */
 	async function rebaseOntoBase(tree) {
 		const checkout = checkoutOf(tree);
 		if (!tree.start || (await git(checkout, "merge-base", "--is-ancestor", tree.start, tree.base)).code || (await offBranch(tree)) || (await gitOut(checkout, "status", "--porcelain")) !== "" || [tree.base, tree.replayed ? tree.base : await upstream(checkout)].includes(/** @type {string} */ (await landFrom(tree)))) return;
-		if ((await git(checkout, "rebase", "-q", ...(tree.replayed ? ["--onto", tree.base, tree.replayed] : [tree.base]))).code) await git(checkout, "rebase", "--abort");
+		const from = tree.replayed ?? tree.base;
+		const own = async (/** @type {string} */ range) => (await gitOut(checkout, "log", "--no-merges", "--reverse", "--format=%H%x00%s", range)).split("\n").filter(Boolean).map((line) => {
+			const [sha, subject] = line.split("\0");
+			return { sha: sha.slice(0, 7), subject };
+		});
+		const [head, before] = [await gitOut(checkout, "rev-parse", "HEAD"), await own(`${from}..HEAD`)];
+		if ((await git(checkout, "rebase", "-q", ...(tree.replayed ? ["--onto", tree.base, tree.replayed] : [tree.base]))).code) return void (await git(checkout, "rebase", "--abort"));
+		const kept = (await own(`${tree.base}..HEAD`)).map((commit) => commit.subject);
+		const gone = before.filter((commit) => {
+			const at = kept.indexOf(commit.subject);
+			if (at >= 0) kept.splice(at, 1);
+			return at < 0;
+		});
+		if (!gone.length) return;
+		const reset = await git(checkout, "reset", "-q", "--keep", head);
+		const why = `the rebase onto ${tree.base} dropped ${gone.length} of ${before.length} commits (${gone.map((commit) => `${commit.sha} ${commit.subject}`).join("; ")}), as ${tree.base} already holds their changes; check whether they already landed`;
+		return reset.code ? `${why}. Resetting the fork branch to ${head.slice(0, 7)} failed: ${reset.out.trim()}` : why;
 	}
 
 	/** The tip of the remote branch `remote`, such as `origin/<branch>`, when it holds `sha` or has its tree, as a landing by push accepts it. @param {string} checkout @param {string} remote @param {string} sha */
@@ -319,8 +335,8 @@ export function makeLanding({ git: run, exists, homedir, removeProvided }) {
 
 	/** Lands the worktree's commits on its main checkout now, without a queue. Never pushes. @param {LandOptions} options @returns {Promise<Landing>} */
 	async function landNow({ tree, first, privateNames: extraNames, signal, rebase }) {
-		/** @param {string} reason @returns {Promise<Landing>} */
-		const escalate = async (reason) => ((await dropIfClean(tree)) ? { state: "escalated", reason, removed: true } : { state: "escalated", reason, removed: false, unpushed: await unpushedOf(tree) });
+		/** @param {string} reason @param {boolean} [keep] Keeps the worktree and branch, as the fork still holds commits that landed in the base in another form. @returns {Promise<Landing>} */
+		const escalate = async (reason, keep = false) => (!keep && (await dropIfClean(tree)) ? { state: "escalated", reason, removed: true } : { state: "escalated", reason, removed: false, unpushed: await unpushedOf(tree) });
 		if (signal?.aborted) return escalate(CANCELLED);
 		if (first.type === "fork-failed") return escalate(`fork failed: ${first.reason}`);
 		if (first.type === "fork-blocked") return escalate(`fork is blocked: ${first.reason}`);
@@ -332,7 +348,8 @@ export function makeLanding({ git: run, exists, homedir, removeProvided }) {
 		if (pushed) tree.pushedTip = pushed.head === `refs/heads/${tree.branch}` ? await acceptedTip(checkoutOf(tree), pushed.remote, /** @type {string} */ (sha)) : undefined;
 		if (pushed) return { state: "landed", sha, note: [`landed on ${pushed.remote} by push`, await cleanup(tree, true)].filter(Boolean).join("; ") };
 		if (tree.own) return (await ownLanded(tree)) ? { state: "landed", note: (await keptFor(tree)) ?? (await cleanup(tree)) } : escalate(`${tree.branch} was not pushed`);
-		if (rebase || tree.replayed) await rebaseOntoBase(tree);
+		const dropped = (rebase || tree.replayed) && (await rebaseOntoBase(tree));
+		if (dropped) return escalate(dropped, true);
 		const reason = await refusal(tree, extraNames);
 		if (reason) return escalate(reason);
 		const checkout = checkoutOf(tree);
