@@ -114,17 +114,12 @@ def _reapply_commands(toplevel: Path) -> set[tuple[str, ...]]:
     """Return the git calls of each command llm-prompts printed to reapply what a sync set aside in the checkout."""
     from ..git.main_sync import saved_conflicts  # ruff: ignore[import-outside-top-level]
 
-    commands = {
+    return {
         (cmd.name, *words)
         for line in saved_conflicts(toplevel)
         for cmd in parse_line(line.partition("reapply them with: ")[2])
         for words in (cmd.words, [word for word in cmd.words if word != "--index"])
     }
-    if any(command[:2] == ("git", "rebase") for command in commands):
-        commands |= {
-            ("git", "rebase", f"--{step}") for step in ("continue", "skip", "abort")
-        }
-    return commands
 
 
 def _safe_change(

@@ -1678,10 +1678,9 @@ class TestPrimaryCheckoutGuard:
         for line in saved_conflicts(repo):
             assert primary(line.partition("reapply them with: ")[2]) is None
         assert primary("git stash apply stash@{0}") is None
-        for step in ("--continue", "--skip", "--abort"):
-            assert primary(f"git rebase {step}") is None
+        assert primary("git rebase --continue") is not None
+        assert primary("git rebase main llm-prompts/conflict-0123") is not None
         assert primary("git reset --hard llm-prompts/conflict-0123") is not None
-        assert primary("git rebase main other") is not None
 
     def test_blocks_the_reapply_command_with_nothing_set_aside(
         self, primary: RunHook
