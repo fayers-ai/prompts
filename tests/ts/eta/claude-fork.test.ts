@@ -34,6 +34,7 @@ test("a Claude Code fork keeps its key, turns and tokens in a progress file for 
 		key: { type: "fix", typeSource: "branch", role: "writer", agent: null, model: "m" },
 		startedAt: 1000,
 		turns: 1,
+		taskChars: 7,
 		outcome: "done",
 		estimate: 12.4,
 		tokens: { input: 1, output: 2, cacheRead: 3, cacheWrite: 4 },

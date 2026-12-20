@@ -74,3 +74,18 @@ def test_a_stopped_subagent_adds_a_row_and_rebuilds_the_table(
         main()
     write_table.assert_called_once()
     assert popen.call_args.kwargs["start_new_session"]
+
+
+def test_a_stopped_subagent_row_keeps_the_task_chars_of_its_progress_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    monkeypatch.setattr(subprocess, "Popen", MagicMock())
+    running = tmp_path / "llm-prompts" / "eta" / "running"
+    running.mkdir(parents=True)
+    (running / "a1.json").write_text(json.dumps({**PROGRESS, "taskChars": 420}))
+
+    AutoReinstallPlugin().on_hook("SubagentStop", task_id="t1", agent_id="a1")
+
+    row = json.loads((tmp_path / "llm-prompts/eta/actuals.jsonl").read_text())
+    assert row["taskChars"] == 420

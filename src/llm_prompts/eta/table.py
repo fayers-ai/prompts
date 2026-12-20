@@ -121,6 +121,15 @@ def read_actuals() -> list[dict[str, Any]]:
         row = json.loads(line)
         if row["run"] not in rows and _plausible(row):
             rows[row["run"]] = row
+    sizes = source.with_name("task-chars.jsonl")
+    if sizes.exists():
+        for line in sizes.read_text().splitlines():
+            if not line.strip():
+                continue
+            size = json.loads(line)
+            row = rows.get(size["run"])
+            if row is not None and "taskChars" not in row:
+                row["taskChars"] = size["taskChars"]
     return list(rows.values())
 
 

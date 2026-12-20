@@ -33,6 +33,8 @@ def record_stop(agent_id: str) -> None:
         "wallMs": int(now - running["startedAt"]),
         "estimate": running["estimate"],
     }
+    if "taskChars" in running:
+        row["taskChars"] = running["taskChars"]
     with actuals_file().open("a") as actuals:
         actuals.write(json.dumps(row) + "\n")
     subprocess.Popen(

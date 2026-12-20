@@ -83,7 +83,7 @@ export async function saveProgress($, agentId, agent, e) {
   for (const [name, field] of [['input', 'input_tokens'], ['output', 'output_tokens'], ['cacheRead', 'cache_read_input_tokens'], ['cacheWrite', 'cache_creation_input_tokens']]) agent.tokens[name] += e.usage?.[field] ?? 0
   const dir = `${await stateDir($)}/running`
   await $.process.run(['mkdir', '-p', dir], {}).catch(() => undefined)
-  const progress = { key: agent.eta.key, startedAt: agent.startedAt, turns: agent.turns, outcome: e.isAborted ? 'failed' : 'done', estimate: agent.eta.minutes ?? null, tokens: agent.tokens }
+  const progress = { key: agent.eta.key, startedAt: agent.startedAt, taskChars: agent.taskChars, turns: agent.turns, outcome: e.isAborted ? 'failed' : 'done', estimate: agent.eta.minutes ?? null, tokens: agent.tokens }
   await $.fs.write(`${dir}/${agentId}.json`, JSON.stringify(progress)).catch(() => undefined)
   await loadTable($)
 }

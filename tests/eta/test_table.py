@@ -82,3 +82,25 @@ def test_read_actuals_keeps_a_run_once_and_drops_epoch_wide_and_negative_rows(
     actuals_file().parent.mkdir(parents=True)
     actuals_file().write_text("".join(json.dumps(row) + "\n" for row in rows))
     assert [row["wallMs"] for row in read_actuals()] == [10]
+
+
+def test_read_actuals_merges_task_chars_from_the_sidecar(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    now = 1_800_000_000_000
+    rows = [
+        {"run": "a", "ts": now, "wallMs": 10},
+        {"run": "b", "ts": now, "wallMs": 10, "taskChars": 7},
+    ]
+    sidecar = [
+        {"run": "a", "taskChars": 300},
+        {"run": "b", "taskChars": 999},
+        {"run": "gone", "taskChars": 5},
+    ]
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
+    actuals_file().parent.mkdir(parents=True)
+    actuals_file().write_text("".join(json.dumps(row) + "\n" for row in rows))
+    actuals_file().with_name("task-chars.jsonl").write_text(
+        "".join(json.dumps(line) + "\n" for line in sidecar)
+    )
+    assert [row.get("taskChars") for row in read_actuals()] == [300, 7]

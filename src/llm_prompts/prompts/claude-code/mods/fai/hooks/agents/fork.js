@@ -177,7 +177,7 @@ export function register(on) {
       const prompt = role === 'team' ? `${TEAM_CARD}\n\n${e.task}` : e.task
       const { agentId, model } = await $.agent.spawn({ prompt, cwd: tree?.path ?? root, background: true, description: e.name, ...(tree ? {} : { subagentType: 'fai:reader' }) })
       const eta = await startEta($, { role, model, branch: tree?.branch })
-      agents.set(key(owner, e.name), { name: e.name, agentId, role, owner, tree, task: e.task, done: false, eta, startedAt: await $.clock.now(), turns: 0, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } })
+      agents.set(key(owner, e.name), { name: e.name, agentId, role, owner, tree, task: e.task, taskChars: e.task.length, done: false, eta, startedAt: await $.clock.now(), turns: 0, tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } })
       if (tree) forks.set(agentId, { name: e.name, tree })
       return { result: `started ${e.name} (${agentId})${tree ? ` in ${tree.path} on ${tree.branch}` : ''}` }
     } catch (error) {
