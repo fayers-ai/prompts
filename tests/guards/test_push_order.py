@@ -223,3 +223,10 @@ def test_a_review_block_for_one_other_ref_names_it(
     )
     block = review_block("git push", "`just`", tmp_path, "topic")
     assert "For topic (run the commands from a checkout of topic" in block
+
+
+@pytest.mark.parametrize("action", ["git push", "the push", "readying the PR"])
+def test_a_review_block_opens_with_not_a_permission_denial(action: str) -> None:
+    block = review_block(action, "`just`")
+    assert block.startswith("Not a permission denial. MUST run the pr-review skill")
+    assert "hands the review and the push back to its lead" in block

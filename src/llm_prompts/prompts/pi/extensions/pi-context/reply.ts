@@ -70,7 +70,7 @@ export function registerReply(pi: ExtensionAPI, delegate: boolean): void {
 			recordMainTools(ctx, toolCallId);
 			if (callsInMessage > 1) return errorResult("Call reply alone, in a message with no other tool calls.");
 			if (params.verdict === "FINDINGS" && !params.findings?.length) return errorResult("Verdict FINDINGS needs findings. Put each finding in the findings field.");
-			if (params.denied?.some((reason) => reason.includes("This block is not a permission denial"))) return errorResult("A block that says it is not a permission denial does not go in denied. Follow the remedy the block names, then continue.");
+			if (params.denied?.some((reason) => reason.includes("This block is not a permission denial") || reason.includes("MUST run the pr-review skill on the current diff before") || /not a permission denial/i.test(reason))) return errorResult("A block that says it is not a permission denial does not go in denied. Follow the remedy the block names, then continue.");
 			if (params.ref.includes("pi-tmp-")) return errorResult("The ref is under your temp dir (pi-tmp-*), which is removed when you end. Put the content in text, or use a lasting path, then reply.");
 			const members = registryOf().pending().map((run) => run.name);
 			if (members.length) return errorResult(`Do not reply yet: ${members.join(", ")} still ${members.length > 1 ? "run" : "runs"}. End your turn and wait for their results, then reply.`);
