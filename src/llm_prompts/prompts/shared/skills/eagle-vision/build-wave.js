@@ -204,7 +204,7 @@ const resumePrompt = n => scriptPrompt(`prepare the existing git worktree of pla
 
 const testWriterPrompt = (n, retry) => `${COMMON}
 
-Your task: write the acceptance tests for plan node ${n.id} in ${n.pkgDir} (a git worktree). Run "cd ${n.pkgDir} && ${FOCUS} show ${PLAN} ${n.id}" once: it prints the plan, the node brief and its dependencies' outputs. Write one test per user-facing goal and no others, where and how the brief and the package's existing tests say; reuse existing fixtures. Edit only test files in the node's Scope. Use the Edit or Write tool for every file write, never sed -i, heredocs or other shell writes. Do not write implementation code, run builds or tests, or commit. A criterion the node's test command checks without a new test (e.g. a docs-only node) needs none - say which in notes. Return the test files you wrote or changed.${retry ? ` ${retry}` : ''}`
+Your task: write the acceptance tests for plan node ${n.id} in ${n.pkgDir} (a git worktree). Run "cd ${n.pkgDir} && ${FOCUS} show ${PLAN} ${n.id}" once: it prints the plan, the node brief and its dependencies' outputs. Write only the tests the testing rule keeps, where and how the brief and the package's existing tests say; reuse existing fixtures. Edit only test files in the node's Scope. Use the Edit or Write tool for every file write, never sed -i, heredocs or other shell writes. Do not write implementation code, run builds or tests, or commit. A criterion the node's test command checks without a new test (e.g. a docs-only node) needs none - say which in notes. Return the test files you wrote or changed.${retry ? ` ${retry}` : ''}`
 
 const nodeArgs = (n, attempt) => `"${PLAN}" ${n.id} --wave ${WAVE} --stamp ${STAMP} --attempt ${attempt}`
 
