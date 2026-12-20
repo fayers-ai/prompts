@@ -628,3 +628,18 @@ class TestIssueSourceWatch:
             "`fai-prompts watch gh-issue --follow --until update"
             " --repo acme/app --repo acme/lib`" in text
         )
+
+    @pytest.mark.parametrize(("mods", "linked"), [(True, True), (False, False)])
+    def test_linked_pr_text_follows_the_work_tool(
+        self, mods: bool, linked: bool
+    ) -> None:
+        source = self.WATCH_MD.read_text(encoding="utf-8")
+
+        with patch(
+            "llm_prompts.config.settings.configured",
+            side_effect=lambda name: mods and name == "claude.mods",
+        ):
+            text = substitute_variables(source, {"AGENT": ClaudeCode.name})
+
+        assert ("not linked to a work ask" in text) is linked
+        assert ("A PR linked to a work ask needs no watch" in text) is linked
