@@ -51,15 +51,15 @@ _static-affected: test-scripts _static-core ts-lint _static-py-affected _static-
 _static-core: check name-check validate-mods dead-code ascii-code file-length folder-limit
 
 # Run mypy and pylint duplicate-code only when a Python file changed.
+[script('bash')]
 _static-py-affected:
-    #!/usr/bin/env bash
     set -eu
     [ "$(python3 tests/affect/affected.py has py)" = yes ] || exit 0
     {{just_executable()}} type-check duplicates
 
 # Run tsc and jscpd only when a TS or JS file changed.
+[script('bash')]
 _static-ts-affected:
-    #!/usr/bin/env bash
     set -eu
     [ "$(python3 tests/affect/affected.py has ts)" = yes ] || exit 0
     {{just_executable()}} type-check-ts ts-duplicates
@@ -123,8 +123,8 @@ test-cov shard='': _uv
     TEST_SHARD={{shard}} TEST_CORES={{test_cores}} {{slot}} {{low}} uv run pytest -q --no-header --disable-warnings --nf -n auto --dist worksteal --cov=. --cov-report=xml
 
 # Run the Python tests testmon and tests/affect/affected.py select, or all of them when a shared file changed.
+[script('bash')]
 test-affected: _uv
-    #!/usr/bin/env bash
     set -eu
     mapped="$(uv run python tests/affect/affected.py python)"
     if [ "$mapped" = ALL ]; then {{just_executable()}} test; exit; fi
@@ -133,8 +133,8 @@ test-affected: _uv
     TEST_CORES={{test_cores}} {{slot}} {{low}} uv run pytest -q --no-header --disable-warnings -p no:testmon -n auto --dist worksteal $mapped
 
 # Run the TS tests that vitest finds affected by a change since the branch upstream or origin's default branch.
+[script('bash')]
 test-ts-affected: _pnpm _uv
-    #!/usr/bin/env bash
     set -eu
     chosen="$(python3 tests/affect/affected.py ts)"
     min=1
@@ -156,8 +156,8 @@ name-check: _uv
     uv run python tests/support/run/ci/name_check.py
 
 # Validate the Claude Code mod plugins with claude, each with the shared core copied in as the installer does. It skips where claude is not on PATH.
+[script('bash')]
 validate-mods:
-    #!/usr/bin/env bash
     command -v claude > /dev/null || { echo 'validate-mods: claude is not on PATH, skipping.'; exit 0; }
     scratch="$(mktemp -d)"
     trap 'rm -r "$scratch"' EXIT
@@ -192,8 +192,8 @@ upgrade-seed:
     @echo 'upgrade-seed: the latest release setup holds all the state upgrade-smoke checks.'
 
 # Check an upgraded install: the tool env's startup imports, an update under the hook resource caps, and Claude Code files that match this checkout.
+[script('bash')]
 upgrade-smoke: _uv
-    #!/usr/bin/env bash
     fail() { echo "upgrade-smoke: $*" >&2; exit 1; }
     tool_python="$(uv tool dir)/llm-prompts/bin/python"
     [ -x "$tool_python" ] || fail "no llm-prompts tool env at $tool_python."
