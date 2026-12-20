@@ -8,6 +8,7 @@ import pytest
 from support.contribute_patch import patch_contribute, set_contribute
 from support.git_repo import git, tagged_remote
 
+from llm_prompts.common.exit_reason import ExitReason
 from llm_prompts.github import contribute, ready_wait
 from llm_prompts.guards.receipts import add_review, review_key
 from llm_prompts.watch.sources.pr.blockers import merge_blockers
@@ -274,6 +275,15 @@ def test_a_new_local_review_status_reruns_the_prs_latest_pr_event_run(
         ),
         call("POST", "/repos/octo/widgets/actions/runs/1/rerun"),
     ]
+
+
+def test_a_rejected_token_only_warns_when_the_pr_event_rerun_fails(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    rejected = ExitReason("bad_github_token", "GitHub rejected the token")
+    with patch("llm_prompts.github.api.request", side_effect=rejected):
+        ready_wait._rerun_pr_event("octo", "widgets", 7, "abc123")
+    assert "GitHub rejected the token" in capsys.readouterr().err
 
 
 def test_a_forbidden_status_post_or_empty_sha_blocks_a_pi_session(

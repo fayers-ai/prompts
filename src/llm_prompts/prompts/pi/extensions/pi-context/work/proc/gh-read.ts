@@ -1,9 +1,12 @@
+import fs from "node:fs";
 import { runner } from "./runner.ts";
 
 const GH_TIMEOUT_MS = 30_000;
 const GH_RETRY_MS = 1_000;
 const GH_ATTEMPTS = 3;
-const TRANSIENT = /secondary rate limit|rate limit exceeded|abuse detection|HTTP (?:429|502|503|504)\b/i;
+/** The error patterns `llm_prompts.git.network` also retries, kept in one file so both sides classify a failure alike. */
+const shared = JSON.parse(fs.readFileSync(new URL("./transient-errors.json", import.meta.url), "utf8")) as { rateLimit: string; gateway: string };
+const TRANSIENT = new RegExp(`${shared.rateLimit}|${shared.gateway}`, "i");
 
 const text = (error: unknown) => ["stderr", "stdout"].map((stream) => String((error as Record<string, unknown>)?.[stream] ?? "").trim()).filter(Boolean).join("\n");
 

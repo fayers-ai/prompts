@@ -8,6 +8,7 @@ import subprocess
 import sys
 from typing import TYPE_CHECKING
 
+from llm_prompts.common.exit_reason import ExitReason
 from llm_prompts.config.settings import configured
 from llm_prompts.git.network import stderr_text, with_retries
 from llm_prompts.guards.gate import guards_active
@@ -159,9 +160,14 @@ def _rerun_pr_event(owner: str, name: str, number: int, sha: str) -> None:
         github_api.request("POST", f"{runs}/{run['id']}/rerun")
     except StopIteration:
         pass
-    except subprocess.CalledProcessError as error:
+    except (subprocess.CalledProcessError, ExitReason) as error:
+        reason = (
+            stderr_text(error)
+            if isinstance(error, subprocess.CalledProcessError)
+            else str(error)
+        )
         print(
-            f"#{number}: could not rerun its PR event run ({stderr_text(error)})."
+            f"#{number}: could not rerun its PR event run ({reason})."
             " Its codeowner-review may wait for the next PR event.",
             file=sys.stderr,
         )
