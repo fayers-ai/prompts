@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import fai_core
-from fai_core import CodeHost
+from fai_core import CodeHost, CodeHostName
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -22,8 +22,8 @@ def load(
     return tuple(d for d in found if issubclass(d, CodeHost))
 
 
-def named(name: str) -> type[CodeHost]:
-    """Return the code host called ``name``.
+def named(name: CodeHostName) -> type[CodeHost]:
+    """Return the shipped code host called ``name``.
 
     Raises:
         fai_core.UnknownDefinitionError: No code host has that name.

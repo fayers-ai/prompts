@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, cast
+
 import fai_core
-from fai_core import CodeHost
+from fai_core import CodeHost, CodeHostName
+from mypy import api as mypy_api
 import pytest
 
 from llm_prompts import code_hosts
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 class Codeberg(CodeHost):
@@ -28,4 +34,18 @@ def test_core_hosts_are_the_public_hosts() -> None:
 
 def test_an_unknown_host_name_is_reported() -> None:
     with pytest.raises(fai_core.UnknownDefinitionError, match="nope"):
-        code_hosts.named("nope")
+        code_hosts.named(cast("CodeHostName", "nope"))
+
+
+def test_a_shipped_host_is_found_by_its_typed_name() -> None:
+    assert code_hosts.named(CodeHostName.GITLAB).name == CodeHostName.GITLAB
+
+
+def test_a_misspelled_host_name_fails_the_type_check(tmp_path: Path) -> None:
+    source = tmp_path / "typo.py"
+    source.write_text(
+        "from llm_prompts import code_hosts\n\ncode_hosts.named('gitlabb')\n"
+    )
+    report, _, status = mypy_api.run([str(source)])
+    assert status == 1
+    assert "arg-type" in report
