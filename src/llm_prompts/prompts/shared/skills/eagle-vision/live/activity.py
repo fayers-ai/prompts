@@ -9,14 +9,21 @@ from operator import itemgetter
 import os
 from pathlib import Path
 import re
+import threading
 import time
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 WINDOW = 24 * 3600
 LIVE = 900
+TAIL_BYTES = 4 * 1024 * 1024
+ENDS = {"user": False, "assistant": False, "cost-state": True}
 Record = dict[str, Any]
 _MATCH: dict[tuple[Path, str], tuple[int, str, str] | None] = {}
 _TAIL: dict[Path, Record] = {}
+_TAIL_LOCK = threading.Lock()
 
 
 def _iso(seconds: float) -> str:
@@ -91,7 +98,7 @@ def _run_match(journal: Path, base: Path) -> tuple[int, str, str] | None:
 
 def _detail(item: Record) -> str:
     """The name and short detail of a tool_use item."""
-    name, args = item.get("name", ""), item.get("input")
+    name, args = item.get("name", ""), item.get("input") or item.get("arguments")
     args = args if isinstance(args, dict) else {}
     keys = {"Bash": "command", "Skill": "skill"}
     keys |= dict.fromkeys(("Read", "Edit", "Write"), "file_path")
@@ -101,40 +108,75 @@ def _detail(item: Record) -> str:
         detail = str(args.get(keys[name], ""))
     else:
         detail = next((v for v in args.values() if isinstance(v, str)), "")
-    return f"{name}: {detail[:160]}"
+    detail = " ".join(detail.split())[:160]
+    return f"{name}: {detail}" if detail else str(name)
 
 
-def _tail(path: Path) -> Record:
-    """Transcript facts, reading only the complete lines added since the last call."""
-    seen = _TAIL.setdefault(
-        path, {"offset": 0, "tools": 0, "last": "", "started": "", "updated": ""}
-    )
-    try:
-        if path.stat().st_size < seen["offset"]:
-            seen.update(offset=0, tools=0, last="", started="", updated="")
-        with path.open("rb") as handle:
-            handle.seek(seen["offset"])
-            data = handle.read()
-    except OSError:
-        return seen
-    end = data.rfind(b"\n") + 1
-    seen["offset"] += end
-    for raw in data[:end].splitlines():
-        with suppress(ValueError):
-            entry = json.loads(raw)
-            if not isinstance(entry, dict):
-                continue
-            stamp = entry.get("timestamp")
-            if isinstance(stamp, str):
-                seen["started"] = seen["started"] or stamp
-                seen["updated"] = stamp
-            message = entry.get("message")
-            content = message.get("content") if isinstance(message, dict) else None
-            for item in content if isinstance(content, list) else []:
-                if isinstance(item, dict) and item.get("type") == "tool_use":
+def _fresh() -> Record:
+    return {
+        "offset": 0,
+        "tools": 0,
+        "last": "",
+        "started": "",
+        "updated": "",
+        "ended": False,
+    }
+
+
+def _tail(
+    path: Path,
+    kind: str = "tool_use",
+    visit: Callable[[Record, Record, list[Record]], None] | None = None,
+) -> Record:
+    """Transcript facts, reading only the complete lines added since the last call.
+
+    A first read of a big file starts TAIL_BYTES before its end, at a line start.
+    Items of type kind are tool calls. visit(seen, entry, calls) sees each entry.
+    """
+    with _TAIL_LOCK:
+        seen = _TAIL.setdefault(path, _fresh())
+        try:
+            size = path.stat().st_size
+        except OSError:
+            return seen
+        if size < seen["offset"]:
+            seen.clear()
+            seen.update(_fresh())
+        elif size == seen["offset"]:
+            return seen
+        start = seen["offset"] or max(0, size - TAIL_BYTES)
+        try:
+            with path.open("rb") as handle:
+                handle.seek(start)
+                data = handle.read()
+        except OSError:
+            return seen
+        skip = (data.find(b"\n") + 1 or len(data)) if start != seen["offset"] else 0
+        data = data[skip:]
+        end = data.rfind(b"\n") + 1
+        seen["offset"] = start + skip + end
+        for raw in data[:end].splitlines():
+            with suppress(ValueError):
+                entry = json.loads(raw)
+                if not isinstance(entry, dict):
+                    continue
+                seen["ended"] = ENDS.get(str(entry.get("type")), seen["ended"])
+                stamp = entry.get("timestamp")
+                if isinstance(stamp, str):
+                    seen["started"] = seen["started"] or stamp
+                    seen["updated"] = stamp
+                message = entry.get("message")
+                content = message.get("content") if isinstance(message, dict) else None
+                items = content if isinstance(content, list) else []
+                calls = [
+                    i for i in items if isinstance(i, dict) and i.get("type") == kind
+                ]
+                for item in calls:
                     seen["tools"] += 1
                     seen["last"] = _detail(item)
-    return seen
+                if visit:
+                    visit(seen, entry, calls)
+        return seen
 
 
 def _summary(result: object) -> str:

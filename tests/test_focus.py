@@ -1894,6 +1894,7 @@ class TestView:
         assert data["repos"] == ["app", "core"]
         assert data["waves"] == 2
         nodes = {node["id"]: node for node in data["nodes"]}
+        assert nodes["core/port"].pop("plan")["missing"] == ["test", "subject"]
         assert nodes["core/port"] == {
             "id": "core/port",
             "repo": "core",

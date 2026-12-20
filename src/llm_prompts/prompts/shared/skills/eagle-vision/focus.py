@@ -23,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ev_cli
 from ev_run import UNOWNED_EXIT
 from land.prs import join_warnings, subject_type
-from live.activity import plan_activity
+from live.planning import activity, node_status, plan_layer
 from verify.scope import code_warnings, report_outside
 
 SECTION_ORDER = [
@@ -1351,6 +1351,8 @@ def view_data(base: Path) -> dict[str, Any]:
         repo, separator, label = node_id.partition("/")
         if not separator:
             repo, label = base.resolve().name, node_id
+        path = find_node_path(plans[0], node_id)
+        text = path.read_text()
         return {
             "id": node_id,
             "repo": repo,
@@ -1358,6 +1360,13 @@ def view_data(base: Path) -> dict[str, Any]:
             "wave": waves[node_id],
             "stage": nodes[node_id]["stage"],
             "depends": nodes[node_id]["depends"],
+            "plan": node_status(
+                parse_sections(parse_node_file(text)[1]),
+                (node_test_command(text), node_subject(text)),
+                nodes[node_id]["stage"],
+                path.stat().st_mtime,
+                nodes[node_id]["contract"],
+            ),
             "sections": {
                 name: node_section(plans[0], node_id, name) for name in VIEW_SECTIONS
             },
@@ -1365,6 +1374,15 @@ def view_data(base: Path) -> dict[str, Any]:
 
     return {
         "repos": [plan.resolve().name for plan in plans],
+        "layer": plan_layer(
+            parse_sections(plan_path(base).read_text())
+            if plan_path(base).is_file()
+            else {},
+            SECTION_ORDER,
+            [parse_sections(plan_path(p).read_text()) for p in plans]
+            if plans != [base]
+            else None,
+        ),
         "waves": max(waves.values(), default=0),
         "nodes": [entry(node_id) for node_id in nodes],
     }
@@ -1388,7 +1406,7 @@ class ViewHandler(BaseHTTPRequestHandler):
                 json.dumps(
                     data
                     if self.path == "/data.json"
-                    else plan_activity(self.base, {n["id"] for n in data["nodes"]})
+                    else activity(self.base, {n["id"] for n in data["nodes"]})
                 ).encode(),
                 "application/json",
             )

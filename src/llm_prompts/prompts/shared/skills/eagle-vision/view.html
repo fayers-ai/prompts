@@ -38,6 +38,7 @@ body::before {
     linear-gradient(var(--c), var(--c)) 100% 100% / 22px 2px no-repeat, linear-gradient(var(--c), var(--c)) 100% 100% / 2px 22px no-repeat;
 }
 #main { flex: 1; overflow: auto; padding: 18px 22px; min-width: 0; }
+#main > h1, #plan, #run, #legend { position: sticky; left: 0; }
 #panel {
   width: 380px; flex: none; overflow: auto; padding: 18px 16px; color: #0b1628; background: #e9eff5;
   border-left: 2px solid var(--cyan); box-shadow: -8px 0 28px rgba(95, 243, 255, 0.18);
@@ -102,7 +103,13 @@ h1::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg
 .box.act-stopped:not(.sel):not(.dep):not(.dnt) { --bw: 3px; --frame: #ff3b4e; }
 .box .act { display: block; margin-top: 2px; font-size: 10px; color: #9fd8e3; }
 .box .act:empty { display: none; }
+.box .need { display: block; margin-top: 2px; font-size: 10px; color: #ffc247; }
+.box .need:empty { display: none; }
+.box .dot { position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: #ffc247; box-shadow: 0 0 6px #ffc247; animation: pulse 1.2s ease-in-out infinite; }
 .dim { opacity: 0.5; filter: saturate(0.6); }
+#plan { margin: 0 0 12px; font-size: 11px; color: var(--muted); }
+#plan .planrow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-bottom: 4px; }
+#plan .planhead { margin-right: 6px; color: var(--ink); letter-spacing: 0.06em; }
 #run { margin: 0 0 12px; font-size: 11px; }
 #run:empty { display: none; }
 #run .runrow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-bottom: 4px; color: var(--muted); }
@@ -157,6 +164,7 @@ h1::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg
 <div id="hud"></div>
 <div id="main">
 <h1>Plan view<span id="status"></span></h1>
+<div id="plan"></div>
 <div id="run"></div>
 <div id="legend"></div>
 <div id="grid"></div>
@@ -170,7 +178,8 @@ const KINDS = [["fix", "fix-"], ["rec", "rec-"], ["sec", "sec-"], ["onc", "onc-"
 const STAGE_TEXT = { done: "done", testing: "test", building: "build", todo: "todo" };
 const HIGHLIGHTS = [["sel", "selected"], ["dep", "dependency"], ["dnt", "dependent"]];
 let data = null, nodes = {}, ids = [], dependents = {}, els = {};
-let act = { runs: [], nodes: {} }, actRaw = "";
+const NO_PLANNING = { sources: [], agents: [], nodes: {} }, FRESH_MS = 15 * 60 * 1000;
+let act = { runs: [], nodes: {}, planning: NO_PLANNING }, actRaw = "";
 let hovered = null, transitive = true, selected = decodeURIComponent(location.hash.slice(1)) || null, raw = "";
 
 const ACT_STATES = [["act-running", "agent running"], ["act-done", "agent done"], ["act-stopped", "agent stopped"]];
@@ -179,6 +188,11 @@ const detail = a => "last: " + a.last + (a.result ? "\nresult: " + a.result : ""
 const tip = (i, head) => { const a = newest(i); return a ? head + "\n" + detail(a) : head; };
 const clock = t => (Date.parse(t) ? new Date(t).toTimeString().slice(0, 8) : "--:--:--");
 const span = ms => { const s = Math.round(ms / 1000); return !isFinite(s) ? "-" : s >= 60 ? Math.floor(s / 60) + "m" + String(s % 60).padStart(2, "0") + "s" : Math.max(0, s) + "s"; };
+
+const planOf = i => nodes[i].plan || { missing: [], edited: "" };
+const planAgents = i => (act.planning.nodes[i] || []);
+const planBusy = i => planAgents(i).some(a => a.state === "running" && a.node === i);
+const planHot = i => nodes[i].stage === "todo" && (Date.now() - Date.parse(planOf(i).edited) < FRESH_MS || planBusy(i));
 
 const kindOf = label => { const k = label.split("-")[0]; return KINDS.some(x => x[0] === k) ? k : "other"; };
 
@@ -210,7 +224,7 @@ function makeBox(i) {
   const n = nodes[i];
   const box = el("div", "box " + kindOf(n.label));
   box.title = i;
-  box.append(el("span", "mark " + n.stage, STAGE_TEXT[n.stage]), document.createTextNode(n.label), el("span", "act"));
+  box.append(el("span", "mark " + n.stage, STAGE_TEXT[n.stage]), document.createTextNode(n.label), el("span", "act"), el("span", "need"), el("span", "dot"));
   box.onclick = () => { select(selected === i ? null : i); if (selected) els[i].scrollIntoView({ block: "nearest", inline: "nearest" }); };
   box.onmouseenter = () => { hovered = i; refresh(); };
   box.onmouseleave = () => { hovered = null; refresh(); };
@@ -290,6 +304,35 @@ function activity(id) {
   return frag;
 }
 
+function planning(id) {
+  const p = planOf(id), agents = planAgents(id), frag = document.createDocumentFragment();
+  frag.append(el("h3", "", "Planning (" + agents.length + ")"));
+  frag.append(el("pre", "", "missing: " + (p.missing.length ? p.missing.join(", ") : "nothing") + "\nedited: " + clock(p.edited) + " (" + span(Date.now() - Date.parse(p.edited)) + " ago)"));
+  agents.forEach(a => {
+    const block = el("div", "agent " + a.state);
+    block.append(el("div", "head", [a.name, a.type, a.state, a.touched.includes(id) ? "edited this node" : "read only"].join("  ")));
+    block.append(el("pre", "", "last: " + a.last));
+    frag.append(block);
+  });
+  return frag;
+}
+
+const short = (s, n) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
+
+function renderPlan() {
+  const bar = document.getElementById("plan"), pl = act.planning, row = el("div", "planrow");
+  const planned = ids.filter(i => !planOf(i).missing.length).length;
+  row.append(el("span", "planhead", "planning - layer " + (data && data.layer ? data.layer : "complete") + " - " + planned + "/" + ids.length + " nodes planned"));
+  if (!pl.sources.length) row.append(el("span", "", "no agent activity source"));
+  pl.agents.filter(a => a.state === "running" && (a.node || a.scope || a.touched.length)).forEach(a => {
+    const target = a.node || a.scope || a.touched[a.touched.length - 1];
+    const chip = el("span", "chip running", short(a.name, 22) + " -> " + short(target, 22));
+    chip.title = a.name + " (" + a.type + ")\nlast: " + a.last;
+    row.append(chip);
+  });
+  bar.replaceChildren(row);
+}
+
 function renderRun() {
   const bar = document.getElementById("run"), active = {};
   Object.values(act.nodes).flat().filter(a => a.state === "running").forEach(a => {
@@ -309,9 +352,13 @@ function refresh() {
   ids.forEach(i => {
     const a = newest(i);
     els[i].className = "box " + kindOf(nodes[i].label) + (a ? " act-" + a.state : "");
-    els[i].lastChild.textContent = a ? a.role + " - " + a.state : "";
+    els[i].children[1].textContent = a ? a.role + " - " + a.state : "";
     els[i].title = tip(i, i);
+    const miss = planOf(i).missing, todo = nodes[i].stage === "todo";
+    els[i].children[2].textContent = todo && miss.length ? "needs " + miss.join(", ") : "";
+    els[i].children[3].hidden = !planHot(i);
   });
+  renderPlan();
   panel.hidden = !selected || !nodes[selected];
   const focus = nodes[hovered] ? hovered : nodes[selected] ? selected : null;
   if (!focus) return;
@@ -329,7 +376,7 @@ function refresh() {
   const n = nodes[selected];
   const mode = transitive ? "transitive" : "direct", top = panel.scrollTop;
   panel.replaceChildren(el("h2", "", selected), el("div", "meta", "repo: " + n.repo + "   wave: " + n.wave + "   stage: " + n.stage));
-  panel.append(list("Depends - " + mode, [...deps]), list("Dependents - " + mode, [...dnts]), activity(selected));
+  panel.append(list("Depends - " + mode, [...deps]), list("Dependents - " + mode, [...dnts]), planning(selected), activity(selected));
   Object.entries(n.sections).forEach(([name, text]) => { panel.append(el("h3", "", name), el("pre", "", text || "(none)")); });
   panel.scrollTop = top;
 }
@@ -364,6 +411,7 @@ async function pollActivity() {
     const text = await res.text();
     if (text === actRaw) return;
     act = JSON.parse(text);
+    act.planning = act.planning || NO_PLANNING;
     actRaw = text;
     renderRun();
     if (data) refresh();
