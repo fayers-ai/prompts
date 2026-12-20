@@ -36,7 +36,7 @@ A confidence label MUST match how you established the fact:
 - MUST NOT file an issue, open a PR, open a code review or comment in a repo outside the user's own repos, unless the user says to for that item.
 {% if setting("work.own_repos") %}
   The user's own repos are only those matching
-  {{ setting("work.own_repos") | join(", ") }}.
+  {{ setting("work.own_repos") | join(", ") | wordwrap(120, break_on_hyphens=False, wrapstring="\n  ") }}.
 {% else %}
   The user has set no own repos, so every repo is outside them.
 {% endif %}
