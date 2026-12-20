@@ -301,10 +301,13 @@ class TestPullLocalSources:
         fake_subprocess.on("remote", stdout="origin\n")
 
         config = [{"name": "core", "source": str(clone)}]
-        with patch("llm_prompts.tools.setup.config_path") as mock_config:
-            mock_config.return_value.exists.return_value = True
-            with patch("llm_prompts.tools.setup._load_config", return_value=config):
-                _pull_local_sources()
+        config_file = tmp_path / "config.toml"
+        config_file.write_text("", encoding="utf-8")
+        with (
+            patch("llm_prompts.tools.setup.config_path", return_value=config_file),
+            patch("llm_prompts.tools.setup._load_config", return_value=config),
+        ):
+            _pull_local_sources()
 
         fake_subprocess.assert_sequence(
             "fetch",
@@ -407,10 +410,13 @@ class TestPullLocalSources:
         fake_subprocess.on("merge", "--ff-only", returncode=0)
 
         config = [{"name": "core", "source": str(clone)}]
-        with patch("llm_prompts.tools.setup.config_path") as mock_config:
-            mock_config.return_value.exists.return_value = True
-            with patch("llm_prompts.tools.setup._load_config", return_value=config):
-                _pull_local_sources()
+        config_file = tmp_path / "config.toml"
+        config_file.write_text("", encoding="utf-8")
+        with (
+            patch("llm_prompts.tools.setup.config_path", return_value=config_file),
+            patch("llm_prompts.tools.setup._load_config", return_value=config),
+        ):
+            _pull_local_sources()
 
         assert fake_subprocess.matching("rebase") == []
         assert "[core] pulled 1 new commit(s)" in capsys.readouterr().out
@@ -423,10 +429,13 @@ class TestPullLocalSources:
         fake_subprocess.on("rev-list", "--count", stdout="1\n")
 
         config = [{"name": "core", "source": str(clone)}]
-        with patch("llm_prompts.tools.setup.config_path") as mock_config:
-            mock_config.return_value.exists.return_value = True
-            with patch("llm_prompts.tools.setup._load_config", return_value=config):
-                assert _pull_local_sources(hold={"core"}) == set()
+        config_file = tmp_path / "config.toml"
+        config_file.write_text("", encoding="utf-8")
+        with (
+            patch("llm_prompts.tools.setup.config_path", return_value=config_file),
+            patch("llm_prompts.tools.setup._load_config", return_value=config),
+        ):
+            assert _pull_local_sources(hold={"core"}) == set()
 
         assert fake_subprocess.matching("fetch") == []
 
@@ -444,10 +453,13 @@ class TestPullLocalSources:
         failed: dict[str, Reason] = {}
 
         config = [{"name": "core", "source": str(clone)}]
-        with patch("llm_prompts.tools.setup.config_path") as mock_config:
-            mock_config.return_value.exists.return_value = True
-            with patch("llm_prompts.tools.setup._load_config", return_value=config):
-                _pull_local_sources(failed)
+        config_file = tmp_path / "config.toml"
+        config_file.write_text("", encoding="utf-8")
+        with (
+            patch("llm_prompts.tools.setup.config_path", return_value=config_file),
+            patch("llm_prompts.tools.setup._load_config", return_value=config),
+        ):
+            _pull_local_sources(failed)
 
         assert failed == {"core": "source_merge_failed"}
 
@@ -510,10 +522,13 @@ class TestPullLocalSources:
         fake_subprocess.on("merge-base", returncode=1)
 
         config = [{"name": "core", "source": str(clone)}]
-        with patch("llm_prompts.tools.setup.config_path") as mock_config:
-            mock_config.return_value.exists.return_value = True
-            with patch("llm_prompts.tools.setup._load_config", return_value=config):
-                _pull_local_sources()
+        config_file = tmp_path / "config.toml"
+        config_file.write_text("", encoding="utf-8")
+        with (
+            patch("llm_prompts.tools.setup.config_path", return_value=config_file),
+            patch("llm_prompts.tools.setup._load_config", return_value=config),
+        ):
+            _pull_local_sources()
 
         fake_subprocess.assert_sequence(
             "fetch",
@@ -560,10 +575,13 @@ class TestPullLocalSources:
         config = [
             {"name": name, "source": str(clone)} for name, clone in clones.items()
         ]
-        with patch("llm_prompts.tools.setup.config_path") as mock_config:
-            mock_config.return_value.exists.return_value = True
-            with patch("llm_prompts.tools.setup._load_config", return_value=config):
-                _pull_local_sources()
+        config_file = tmp_path / "config.toml"
+        config_file.write_text("", encoding="utf-8")
+        with (
+            patch("llm_prompts.tools.setup.config_path", return_value=config_file),
+            patch("llm_prompts.tools.setup._load_config", return_value=config),
+        ):
+            _pull_local_sources()
 
         assert capsys.readouterr().out.splitlines() == [
             "[first] pulled 1 new commit(s)",
@@ -586,10 +604,13 @@ class TestPullLocalSources:
             {"name": "changed", "source": str(changed)},
             {"name": "current", "source": str(current)},
         ]
-        with patch("llm_prompts.tools.setup.config_path") as mock_config:
-            mock_config.return_value.exists.return_value = True
-            with patch("llm_prompts.tools.setup._load_config", return_value=config):
-                assert _pull_local_sources() == {"changed"}
+        config_file = tmp_path / "config.toml"
+        config_file.write_text("", encoding="utf-8")
+        with (
+            patch("llm_prompts.tools.setup.config_path", return_value=config_file),
+            patch("llm_prompts.tools.setup._load_config", return_value=config),
+        ):
+            assert _pull_local_sources() == {"changed"}
 
     def test_rebase_failure_lines_stay_adjacent_and_ordered(
         self,
@@ -612,10 +633,13 @@ class TestPullLocalSources:
             {"name": "conflict", "source": str(conflict)},
             {"name": "ff", "source": str(ff)},
         ]
-        with patch("llm_prompts.tools.setup.config_path") as mock_config:
-            mock_config.return_value.exists.return_value = True
-            with patch("llm_prompts.tools.setup._load_config", return_value=config):
-                _pull_local_sources()
+        config_file = tmp_path / "config.toml"
+        config_file.write_text("", encoding="utf-8")
+        with (
+            patch("llm_prompts.tools.setup.config_path", return_value=config_file),
+            patch("llm_prompts.tools.setup._load_config", return_value=config),
+        ):
+            _pull_local_sources()
 
         lines = capsys.readouterr().out.splitlines()
         assert lines[0] == "[conflict] 1 new commit(s) available but sync failed"
@@ -660,12 +684,13 @@ class TestPullLocalSources:
         fake_subprocess.on("merge", "--ff-only", returncode=1)
 
         config = [{"name": "core", "source": str(clone)}]
+        config_file = tmp_path / "config.toml"
+        config_file.write_text("", encoding="utf-8")
         with (
-            patch("llm_prompts.tools.setup.config_path") as mock_config,
+            patch("llm_prompts.tools.setup.config_path", return_value=config_file),
             patch("llm_prompts.tools.setup._load_config", return_value=config),
             patch("llm_prompts.git.main_sync.sync_diverged", return_value=result),
         ):
-            mock_config.return_value.exists.return_value = True
             assert _pull_local_sources() == {"core"}
 
         assert capsys.readouterr().out.splitlines() == [expected]
@@ -763,15 +788,16 @@ class TestPullLocalSources:
         fake_subprocess.on("just", "test", returncode=1)
 
         config = [{"name": "core", "source": str(clone), "test": "just test"}]
+        config_file = tmp_path / "config.toml"
+        config_file.write_text("", encoding="utf-8")
         with (
-            patch("llm_prompts.tools.setup.config_path") as mock_config,
+            patch("llm_prompts.tools.setup.config_path", return_value=config_file),
             patch("llm_prompts.tools.setup._load_config", return_value=config),
             patch(
                 "llm_prompts.git.main_sync.sync_diverged",
                 return_value=SyncResult("squash-synced", replayed=1),
             ),
         ):
-            mock_config.return_value.exists.return_value = True
             assert _pull_local_sources() == {"core"}
 
         assert "[core] warning: `just test` failed" in capsys.readouterr().out
@@ -784,13 +810,14 @@ class TestPullLocalSources:
         fake_subprocess.on("rev-list", "--count", stdout="0\n")
 
         config = [{"name": "core", "source": str(clone)}]
+        config_file = tmp_path / "config.toml"
+        config_file.write_text("", encoding="utf-8")
         with (
-            patch("llm_prompts.tools.setup.config_path") as mock_config,
+            patch("llm_prompts.tools.setup.config_path", return_value=config_file),
             patch("llm_prompts.tools.setup.read_config", return_value={}),
             patch("llm_prompts.tools.setup._load_config", return_value=config),
             patch("llm_prompts.tools.plugins._load_plugins", return_value=[]),
         ):
-            mock_config.return_value.exists.return_value = True
             _print_update_status()
             _pull_local_sources()
 
@@ -808,15 +835,16 @@ class TestPullLocalSources:
         fake_subprocess.on("merge", "--ff-only", returncode=1)
 
         config = [{"name": "core", "source": str(clone)}]
+        config_file = tmp_path / "config.toml"
+        config_file.write_text("", encoding="utf-8")
         with (
-            patch("llm_prompts.tools.setup.config_path") as mock_config,
+            patch("llm_prompts.tools.setup.config_path", return_value=config_file),
             patch("llm_prompts.tools.setup._load_config", return_value=config),
             patch(
                 "llm_prompts.git.main_sync.sync_diverged",
                 return_value=SyncResult("failed", detail="conflict"),
             ),
         ):
-            mock_config.return_value.exists.return_value = True
             assert _pull_local_sources() == set()
 
         assert capsys.readouterr().out.splitlines() == [
