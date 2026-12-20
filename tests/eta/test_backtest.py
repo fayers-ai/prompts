@@ -41,12 +41,12 @@ def _history(minutes: float = 10) -> list[dict[str, Any]]:
 
 
 def test_metrics_on_known_pairs() -> None:
-    pairs: list[tuple[float | None, float]] = [
-        (10, 10),
-        (12, 10),
-        (25, 10),
-        (4, 10),
-        (None, 10),
+    pairs: list[backtest.Pair] = [
+        (10, 20, 10),
+        (12, 12, 10),
+        (25, 25, 10),
+        (4, 4, 10),
+        (None, None, 10),
     ]
     got = backtest.metrics(pairs)
     assert got["n"] == 5
@@ -127,3 +127,11 @@ def test_the_cli_prints_the_old_new_and_recorded_estimators(
     with patch("sys.argv", ["llm-prompts", "eta", "backtest", "--json"]):
         main()
     assert json.loads(capsys.readouterr().out)["start"]["new"]["all"]["n"] == 8
+
+
+def test_p80_coverage_scores_the_p80_not_the_p50() -> None:
+    history = [_row(0, i, m) for i, m in enumerate((10, 10, 10, 20, 20))]
+    batch = [*(_row(1, i, 15) for i in range(4)), _row(1, 4, 20)]
+    result = backtest.run([*history, *batch])
+    for point, estimator in (("start", "new"), ("start", "old"), ("live", "new")):
+        assert result[point][estimator]["all"]["p80Covered"] == 1.0, (point, estimator)

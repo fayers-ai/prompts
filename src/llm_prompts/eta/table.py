@@ -9,7 +9,7 @@ from operator import itemgetter
 import os
 from pathlib import Path
 import statistics
-from typing import Any
+from typing import Any, Literal
 
 CHECKPOINTS = (0, 5, 10, 20, 40, 80, 160, 320)
 WINDOW = 50
@@ -220,27 +220,30 @@ def build_table(rows: list[dict[str, Any]], *, legacy: bool = False) -> dict[str
     return result
 
 
-def _interpolate(points: dict[str, Any], x: float) -> float:
-    """Return the p50 minutes at ``x``, linear between the points around it."""
+def _interpolate(
+    points: dict[str, Any], x: float, quantile: Literal["p50", "p80"] = "p50"
+) -> float:
+    """Return the ``quantile`` minutes at ``x``, linear between the points around it."""
     grid = sorted(int(k) for k in points)
     below = [c for c in grid if c <= x]
     above = [c for c in grid if c > x]
-    start = points[str(below[-1] if below else grid[0])]["minutes"]["p50"]
+    start = points[str(below[-1] if below else grid[0])]["minutes"][quantile]
     if not below or not above:
         return float(start)
-    stop = points[str(above[0])]["minutes"]["p50"]
+    stop = points[str(above[0])]["minutes"][quantile]
     return float(start + (stop - start) * (x - below[-1]) / (above[0] - below[-1]))
 
 
-def estimate(
+def estimate(  # ruff: ignore[too-many-parameters]
     table: dict[str, Any],
     key: dict[str, Any],
     *,
     chars: float | None = None,
     turns: float = 0,
     elapsed: float | None = None,
+    quantile: Literal["p50", "p80"] = "p50",
 ) -> float | None:
-    """Return the minutes left (p50) for a run of ``key``, or None with no row.
+    """Return the minutes left (``quantile``) for a run of ``key``, or None with no row.
 
     ``turns`` and ``elapsed`` (minutes) say how far the run is. ``chars`` is the
     task text length and scales the result when the table knows task sizes.
@@ -249,23 +252,14 @@ def estimate(
     for i, row in enumerate(rows):
         if not row or not any(int(c) <= turns for c in row["at"]):
             continue
-        minutes = _interpolate(row["at"], turns)
+        minutes = _interpolate(row["at"], turns, quantile)
         if elapsed is not None and row.get("after"):
-            minutes = max(minutes, _interpolate(row["after"], elapsed))
+            minutes = max(minutes, _interpolate(row["after"], elapsed, quantile))
         base = next((r["chars"] for r in rows[i:] if r and "chars" in r), None)
         slope = table.get("sizeSlope", {}).get(key["role"])
         if chars and base and slope is not None:
             minutes *= (chars / base) ** slope
         return minutes
-    return None
-
-
-def ceiling(table: dict[str, Any], key: dict[str, Any]) -> float | None:
-    """Return the p80 minutes of a new run of ``key``, or None with no row."""
-    for id_ in _ids(key):
-        row = table["rows"].get(id_)
-        if row and "0" in row["at"]:
-            return float(row["at"]["0"]["minutes"]["p80"])
     return None
 
 

@@ -224,3 +224,12 @@ def test_estimate_matches_the_lookup_cases() -> None:
             elapsed=case.get("elapsedMinutes"),
         )
         assert got == pytest.approx(case["minutes"]), case
+        got80 = estimate(
+            fixture["table"],
+            case["key"],
+            chars=case.get("chars"),
+            turns=case["turns"],
+            elapsed=case.get("elapsedMinutes"),
+            quantile="p80",
+        )
+        assert got80 == pytest.approx(case["p80"]), case

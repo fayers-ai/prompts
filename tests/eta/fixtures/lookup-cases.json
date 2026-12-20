@@ -175,6 +175,98 @@
       }
      }
     }
+   },
+   "[\"role\",\"q\"]": {
+    "runs": 8,
+    "chars": 1000,
+    "at": {
+     "0": {
+      "minutes": {
+       "p50": 10,
+       "p80": 12
+      },
+      "turns": {
+       "p50": 10,
+       "p80": 12
+      },
+      "tokens": {
+       "p50": 10,
+       "p80": 12
+      }
+     },
+     "10": {
+      "minutes": {
+       "p50": 4,
+       "p80": 20
+      },
+      "turns": {
+       "p50": 4,
+       "p80": 20
+      },
+      "tokens": {
+       "p50": 4,
+       "p80": 20
+      }
+     },
+     "20": {
+      "minutes": {
+       "p50": 4,
+       "p80": 20
+      },
+      "turns": {
+       "p50": 4,
+       "p80": 20
+      },
+      "tokens": {
+       "p50": 4,
+       "p80": 20
+      }
+     }
+    },
+    "after": {
+     "1": {
+      "minutes": {
+       "p50": 6,
+       "p80": 30
+      },
+      "turns": {
+       "p50": 6,
+       "p80": 30
+      },
+      "tokens": {
+       "p50": 6,
+       "p80": 30
+      }
+     },
+     "4": {
+      "minutes": {
+       "p50": 6,
+       "p80": 30
+      },
+      "turns": {
+       "p50": 6,
+       "p80": 30
+      },
+      "tokens": {
+       "p50": 6,
+       "p80": 30
+      }
+     },
+     "16": {
+      "minutes": {
+       "p50": 6,
+       "p80": 30
+      },
+      "turns": {
+       "p50": 6,
+       "p80": 30
+      },
+      "tokens": {
+       "p50": 6,
+       "p80": 30
+      }
+     }
+    }
    }
   },
   "calls": {},
@@ -191,7 +283,8 @@
     "model": "m"
    },
    "turns": 0,
-   "minutes": 10
+   "minutes": 10,
+   "p80": 20.0
   },
   {
    "key": {
@@ -201,7 +294,8 @@
     "model": "m"
    },
    "turns": 5,
-   "minutes": 8
+   "minutes": 8,
+   "p80": 16.0
   },
   {
    "key": {
@@ -211,7 +305,8 @@
     "model": "m"
    },
    "turns": 25,
-   "minutes": 2
+   "minutes": 2,
+   "p80": 4.0
   },
   {
    "key": {
@@ -221,7 +316,8 @@
     "model": "m"
    },
    "turns": 0,
-   "minutes": 20
+   "minutes": 20,
+   "p80": 40.0
   },
   {
    "key": {
@@ -231,7 +327,8 @@
     "model": null
    },
    "turns": 0,
-   "minutes": 30
+   "minutes": 30,
+   "p80": 60.0
   },
   {
    "key": {
@@ -241,7 +338,8 @@
     "model": null
    },
    "turns": 0,
-   "minutes": null
+   "minutes": null,
+   "p80": null
   },
   {
    "key": {
@@ -252,7 +350,8 @@
    },
    "chars": 4000,
    "turns": 0,
-   "minutes": 20
+   "minutes": 20,
+   "p80": 40.0
   },
   {
    "key": {
@@ -263,7 +362,8 @@
    },
    "chars": 2000,
    "turns": 0,
-   "minutes": 40
+   "minutes": 40,
+   "p80": 80.0
   },
   {
    "key": {
@@ -274,7 +374,8 @@
    },
    "turns": 0,
    "elapsedMinutes": 4,
-   "minutes": 10
+   "minutes": 10,
+   "p80": 20.0
   },
   {
    "key": {
@@ -285,7 +386,8 @@
    },
    "turns": 20,
    "elapsedMinutes": 4,
-   "minutes": 7
+   "minutes": 7,
+   "p80": 14.0
   },
   {
    "key": {
@@ -296,7 +398,8 @@
    },
    "turns": 20,
    "elapsedMinutes": 10,
-   "minutes": 5
+   "minutes": 5,
+   "p80": 10.0
   },
   {
    "key": {
@@ -307,7 +410,8 @@
    },
    "turns": 20,
    "elapsedMinutes": 0.5,
-   "minutes": 9
+   "minutes": 9,
+   "p80": 18.0
   },
   {
    "key": {
@@ -318,7 +422,8 @@
    },
    "turns": 20,
    "elapsedMinutes": 100,
-   "minutes": 3
+   "minutes": 3,
+   "p80": 6.0
   },
   {
    "key": {
@@ -330,7 +435,31 @@
    "chars": 4000,
    "turns": 5,
    "elapsedMinutes": 30,
-   "minutes": 10
+   "minutes": 10,
+   "p80": 20.0
+  },
+  {
+   "key": {
+    "type": "t",
+    "role": "q",
+    "agent": null,
+    "model": null
+   },
+   "turns": 5,
+   "minutes": 7,
+   "p80": 16.0
+  },
+  {
+   "key": {
+    "type": "t",
+    "role": "q",
+    "agent": null,
+    "model": null
+   },
+   "turns": 5,
+   "elapsedMinutes": 2,
+   "minutes": 7,
+   "p80": 30.0
   }
  ]
 }

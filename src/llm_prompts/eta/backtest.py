@@ -13,7 +13,6 @@ from .table import (
     MIN_RUNS,
     MINUTE_CHECKPOINTS,
     build_table,
-    ceiling,
     estimate,
     read_actuals,
 )
@@ -30,7 +29,7 @@ NOTE = (
     " from the row's own final values."
 )
 
-Pair = tuple[float | None, float]
+Pair = tuple[float | None, float | None, float]
 
 
 def walk(
@@ -45,13 +44,14 @@ def walk(
 
 
 def metrics(pairs: list[Pair]) -> dict[str, float | int | None]:
-    """Return how the (estimate, truth) pairs compare, by share of those estimated."""
+    """Return how the (p50, p80, truth) pairs compare, by share of those estimated."""
     errors = [
         (est / truth, math.log(est / truth))
-        for est, truth in pairs
+        for est, _, truth in pairs
         if est is not None and est > 0
     ]
     count = len(errors)
+    bounded = [(limit, truth) for _, limit, truth in pairs if limit is not None]
     return {
         "n": len(pairs),
         "coverage": count / len(pairs) if pairs else 0,
@@ -66,6 +66,11 @@ def metrics(pairs: list[Pair]) -> dict[str, float | int | None]:
             else None
         ),
         "medianLogError": median(abs(e) for _, e in errors) if count else None,
+        "p80Covered": (
+            sum(truth <= limit for limit, truth in bounded) / len(bounded)
+            if bounded
+            else None
+        ),
     }
 
 
@@ -80,21 +85,36 @@ def _score(
         wall, turns, chars = row["wallMs"] / 60000, row["turns"], row.get("taskChars")
         if wall <= 0:
             continue
-        for estimator, value in (
-            ("old", estimate(legacy, key)),
-            ("new", estimate(new, key, chars=chars)),
-            ("recorded", row.get("estimate") or None),
+        for estimator, value, high in (
+            (
+                "old",
+                estimate(legacy, key),
+                estimate(legacy, key, quantile="p80"),
+            ),
+            (
+                "new",
+                estimate(new, key, chars=chars),
+                estimate(new, key, chars=chars, quantile="p80"),
+            ),
+            ("recorded", row.get("estimate") or None, None),
         ):
-            scored["start", estimator, role].append((value, wall))
-        limit = ceiling(legacy, key)
+            scored["start", estimator, role].append((value, high, wall))
+        limit = estimate(legacy, key, quantile="p80")
         for m in (m for m in MINUTE_CHECKPOINTS if m < wall):
             seen = turns * m / wall
             old = estimate(legacy, key, turns=seen)
+            old_high = estimate(legacy, key, turns=seen, quantile="p80")
             if limit is None or m > limit:
-                old = None
-            new_live = estimate(new, key, chars=chars, turns=seen, elapsed=m)
-            scored["live", "old", role].append((old, wall - m))
-            scored["live", "new", role].append((new_live, wall - m))
+                old = old_high = None
+            live = {"chars": chars, "turns": seen, "elapsed": m}
+            scored["live", "old", role].append((old, old_high, wall - m))
+            scored["live", "new", role].append(
+                (
+                    estimate(new, key, **live),
+                    estimate(new, key, **live, quantile="p80"),
+                    wall - m,
+                )
+            )
     return scored
 
 
@@ -137,6 +157,7 @@ def report(*, as_json: bool = False, rows: list[dict[str, Any]] | None = None) -
             _cell(m["within"]),
             _cell(m["off"]),
             _cell(m["medianLogError"], share=False),
+            _cell(m["p80Covered"]),
         ]
         for point, by_estimator in result.items()
         for estimator, by_role in by_estimator.items()
@@ -151,5 +172,6 @@ def report(*, as_json: bool = False, rows: list[dict[str, Any]] | None = None) -
         "0.8-1.25x",
         ">2x off",
         "|ln|",
+        "p80 covered",
     ]
     return "\n".join([*render_table(header, lines), "", NOTE])
