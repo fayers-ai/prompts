@@ -79,9 +79,9 @@ function fieldsOf(answer, org, rules) {
   return { fields, flags, effort, lines };
 }
 
-// What to set on the issues that lack a type or score inputs. Asks the model once, about at most `max` issues, and leaves the rest to the next run.
+// What to set on the issues that lack a type or score inputs. The issues in `epics` get the Epic type and are asked first. Asks the model once, about at most `max` issues, and leaves the rest to the next run.
 // The window starts at a different issue each day, so issues the model cannot label do not hold the slots for ever.
-function plannedTidy(issues, skip, ask, describe, run, { rules, max = MAX_ISSUES, start = Math.floor(Date.now() / DAY_MS) * max } = {}) {
+function plannedTidy(issues, skip, ask, describe, run, { rules, epics = new Set(), max = MAX_ISSUES, start = Math.floor(Date.now() / DAY_MS) * max } = {}) {
   const states = new Map();
   const org = new Map();
   const wanted = [];
@@ -91,19 +91,23 @@ function plannedTidy(issues, skip, ask, describe, run, { rules, max = MAX_ISSUES
     const state = byNumber.get(issue.number);
     if (state && (!state.type || !state.scored)) wanted.push({ issue, state, types });
   }
-  const from = wanted.length > max ? start % wanted.length : 0;
-  const asked = [...wanted.slice(from), ...wanted.slice(0, from)].slice(0, max);
+  const isEpic = (w) => epics.has(`${w.issue.repo}#${w.issue.number}`);
+  const rest = wanted.filter((w) => !isEpic(w));
+  const from = rest.length > max ? start % rest.length : 0;
+  const asked = [...wanted.filter(isEpic), ...rest.slice(from), ...rest.slice(0, from)].slice(0, max);
   if (!asked.length) return [];
   const found = answers(ask(`Label these issues.\n\n${asked.map((w) => describe(w.issue)).join('\n\n')}`));
   const plans = [];
   for (const { issue, state, types } of asked) {
     const answer = found.get(`${issue.repo}#${issue.number}`);
-    if (!answer) continue;
+    const epic = epics.has(`${issue.repo}#${issue.number}`);
+    if (!answer && !epic) continue;
     const owner = issue.repo.split('/')[0];
     if (!org.has(owner)) org.set(owner, orgFields(owner, run));
-    const typeId = !state.type && types.get(answer.type);
-    const picked = state.scored ? { fields: [], flags: [], effort: [], lines: null } : fieldsOf(answer, org.get(owner), rules);
-    if (typeId || picked.fields.length) plans.push({ issue, id: state.id, typeId: typeId || null, typeName: typeId ? answer.type : null, ...picked });
+    const typeName = epic ? 'Epic' : answer.type;
+    const typeId = !state.type && types.get(typeName);
+    const picked = state.scored || !answer ? { fields: [], flags: [], effort: [], lines: null } : fieldsOf(answer, org.get(owner), rules);
+    if (typeId || picked.fields.length) plans.push({ issue, id: state.id, typeId: typeId || null, typeName: typeId ? typeName : null, ...picked });
   }
   return plans;
 }

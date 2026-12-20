@@ -364,6 +364,23 @@ test('a dry run lists the topic parents it would dissolve and writes nothing', (
   assert.match(out.join('\n'), /## Planned topic parent cleanups\n- org\/a#10: .*org\/a#11, org\/a#12/);
 });
 
+test('a new topic parent gets the Epic type in the same tidy pass, after the topics are written, and issues that have a type keep it', (t) => {
+  const state = (n, type) => ({ number: n, id: `I${n}`, issueType: type && { name: type }, issueFieldValues: { nodes: [{ __typename: 'IssueFieldMultiSelectValue', field: { name: 'Priority flags' }, options: [{ name: 'x' }] }] } });
+  const listed = [1, 2].map((n) => ({ number: n, title: `t${n}`, body: '', labels: [] }));
+  const log = fakeTools(t, `  *--search*) echo '[]' ;;
+  *mutation*) ;;
+  *issueFields*) echo '[]' ;;
+  *issueTypes*) echo '{"types":[{"name":"Epic","id":"TE"}],"issues":${JSON.stringify([state(1, 'Bug'), state(2, 'Bug'), state(9, null)])}}' ;;
+  "issue create"*) echo ${url(9)} ;;
+  api*) echo org/a ;;
+  *--limit*) echo '${JSON.stringify(listed)}' ;;`, '## Duplicates\n## Hooks\nHooks.\n- org/a#1 t1: a\n- org/a#2 t2: b');
+  main({ ...repoEnv(), TRIAGE_MERGE: 'true' });
+  const calls = fs.readFileSync(log, 'utf8').split('\n');
+  const typed = calls.findIndex((c) => /updateIssue\(input: \{id: "I9", issueTypeId: "TE"\}\)/.test(c));
+  assert.ok(typed > calls.findIndex((c) => c.startsWith('issue edit') && c.includes('--add-sub-issue')));
+  assert.equal(calls.filter((c) => /updateIssue/.test(c)).length, 1);
+});
+
 test('an issue that merged PRs may cover gets one maybe-done comment and a summary line, and stays open', (t) => {
   const pr = `'{"url":"https://github.com/org/a/pull/5","title":"fix","body":""}'`;
   const listed = [{ number: 1, title: 'a', body: '', labels: [] }, { number: 2, title: 'b', body: '', labels: [], comments: [{ body: '<!-- triage-maybe-done -->' }] }];

@@ -73,6 +73,7 @@ function applyTopics(topics, org, run) {
   const linked = new Set();
   for (const t of topics) {
     if (!t.parent) {
+      t.created = true;
       t.parent = run(['issue', 'create', '-R', t.repo, '--title', t.title, '--body', `[LLM] ${t.description}\n\n${TOPIC_MARKER}`]).trim();
       try {
         run(['project', 'item-add', PROJECT_NUMBER, '--owner', org, '--url', t.parent]);
@@ -90,4 +91,10 @@ function applyTopics(topics, org, run) {
   }
 }
 
-module.exports = { TOPIC_MARKER, plannedTopics, applyTopics, plannedDissolves, applyDissolves };
+// The parents applyTopics created, as issues the tidy pass can read.
+function createdParents(topics) {
+  const found = topics.filter((t) => t.created).map((t) => [t, t.parent.match(/github\.com\/([^/]+\/[^/]+)\/issues\/(\d+)/)]);
+  return found.filter(([, m]) => m).map(([t, m]) => ({ repo: m[1], number: Number(m[2]), title: t.title, body: `[LLM] ${t.description}\n\n${TOPIC_MARKER}`, labels: [] }));
+}
+
+module.exports = { TOPIC_MARKER, plannedTopics, applyTopics, createdParents, plannedDissolves, applyDissolves };

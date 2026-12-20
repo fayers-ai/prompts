@@ -16,7 +16,7 @@ const { tidyPrompt, plannedTidy, applyTidy, tidyNote } = require('./triage/tidy.
 const { splitPrompt, plannedSplit, applySplit, splitNote } = require('./triage/split.js');
 const { checkLines } = require('./triage/lines.js');
 const { refOf, urlOf, hasComment } = require('./triage/topic/refs.js');
-const { TOPIC_MARKER, plannedTopics, applyTopics, plannedDissolves, applyDissolves } = require('./triage/topic/topics.js');
+const { TOPIC_MARKER, plannedTopics, applyTopics, plannedDissolves, applyDissolves, createdParents } = require('./triage/topic/topics.js');
 const fs = require('node:fs');
 
 const SUMMARY_TITLE = 'Daily issue triage summary';
@@ -268,13 +268,28 @@ function main(env = process.env) {
     body = `No open issues in ${repos.length} repos of \`${org}\`. The daily triage job rewrites this issue.\n`;
   } else {
     const { summary, model, requests } = triage(issues, triageModels(env), (m, prompt) => askModel(m, prompt, env));
-    if (env.TRIAGE_MERGE !== 'false') {
+    const merge = env.TRIAGE_MERGE !== 'false';
+    let closed = new Set();
+    // Plans the type and flags of the open issues and of the topic parents made this run, with one model request. Topic parents are Epics.
+    const planTidy = (extra) => {
+      if (requests + 2 > MAX_REQUESTS || !env.TRIAGE_SCORE_RULES) return [];
+      try {
+        const rules = JSON.parse(env.TRIAGE_SCORE_RULES);
+        const all = [...issues, ...extra];
+        const epics = new Set(all.filter((i) => (i.body || '').includes(TOPIC_MARKER)).map(refOf));
+        return plannedTidy(all, closed, (prompt) => askModel(model, prompt, env, { system: tidyPrompt(rules) }), describe, gh, { rules, epics });
+      } catch (error) {
+        console.log(`::warning::The type and flags check failed: ${error.message}`);
+        return [];
+      }
+    };
+    if (merge) {
       const parsed = parseSummary(summary);
       const crossRepo = [];
       duplicates = plannedDuplicates(parsed.duplicates, issues, crossRepo);
       groupCrossRepo(parsed.groups, crossRepo);
       dissolves = plannedDissolves(issues);
-      const closed = new Set([...duplicates.map((d) => d.close), ...dissolves.map((d) => d.issue)]);
+      closed = new Set([...duplicates.map((d) => d.close), ...dissolves.map((d) => d.issue)]);
       topics = plannedTopics(parsed.groups, issues, closed, gh, dissolves);
       if (requests < MAX_REQUESTS) {
         try {
@@ -284,19 +299,13 @@ function main(env = process.env) {
         }
       }
       if (requests + 3 <= MAX_REQUESTS) split = plannedSplit(issues, closed, (prompt) => askModel(model, prompt, env, { system: splitPrompt() }));
-      if (requests + 2 <= MAX_REQUESTS && env.TRIAGE_SCORE_RULES) {
-        try {
-          const rules = JSON.parse(env.TRIAGE_SCORE_RULES);
-          tidy = plannedTidy(issues, closed, (prompt) => askModel(model, prompt, env, { system: tidyPrompt(rules) }), describe, gh, { rules });
-        } catch (error) {
-          console.log(`::warning::The type and flags check failed: ${error.message}`);
-        }
-      }
+      if (dry) tidy = planTidy([]);
     }
     if (!dry) {
       closeDuplicates(duplicates, issues);
       applyDissolves(dissolves, gh);
       applyTopics(topics, org, gh);
+      if (merge) tidy = planTidy(createdParents(topics));
       commentDone(done);
       applyTidy(tidy, gh);
       if (split) applySplit(split, gh);
