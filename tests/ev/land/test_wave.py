@@ -118,6 +118,16 @@ def test_lead_runs_its_check_in_the_repo_of_its_plan_dir(tmp_path: Path) -> None
     assert "LEAD_DONE alpha" in lead.stdout
 
 
+def test_scout_skips_the_preflight_of_a_done_lead_node(tmp_path: Path) -> None:
+    """A done lead node of an earlier wave has no commit to check for."""
+    plan = _plan(tmp_path, "true")
+    _focus("add", str(plan), "beta", "--depends", "alpha")
+    _focus("lead", str(plan), "alpha")
+    scout = _focus("scout", str(plan), "--wave", "2", "--stamp", "t")
+    assert "PRE_" not in scout.stdout
+    assert "NODE beta notready todo" in scout.stdout
+
+
 def test_lead_prints_lead_due_when_its_check_fails(tmp_path: Path) -> None:
     """A lead node whose check fails stays to do."""
     plan = _plan(tmp_path, "false")

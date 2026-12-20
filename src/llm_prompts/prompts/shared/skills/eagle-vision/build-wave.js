@@ -82,6 +82,8 @@ const probeOf = dir => ({ dir, name: dir === '.' ? 'ev-probe' : `ev-probe-${dir}
 
 const scoutPrompt = () => focusPrompt(`list the nodes of wave ${WAVE} and preflight the earlier waves (run ${STAMP})`, `${LOGS}/scout`, [`${FOCUS} scout "${PLAN}" --wave ${WAVE} --stamp ${STAMP}`], ['NODE ', 'PRE_', 'SCOUT_'])
 
+const leadPrompt = n => focusPrompt(`check lead plan node ${n.id}, which no agent builds`, `${LOGS}/lead-${n.name}`, [`${FOCUS} lead "${PLAN}" ${n.id} --wave ${WAVE} --stamp ${STAMP}`], ['LEAD_'])
+
 const SETUP_MARKS = ['ROW ', 'ROW_MISSING ', 'SETUP_FAIL ', 'NO_WORKTREE ', 'SYNC_FAIL ']
 
 const setupPrompt = n => focusPrompt(`create the isolated git worktree for plan node ${n.id}`, `${LOGS}/setup-${n.name}`, [`${FOCUS} setup "${PLAN}" ${n.id} --wave ${WAVE} --stamp ${STAMP}`], SETUP_MARKS)
@@ -268,16 +270,26 @@ if (missing.length) return stop('preflight', `done nodes of earlier waves withou
 const last = scout.lines.includes('SCOUT_LAST')
 const probeDirs = (marks(scout, 'SCOUT_DIRS')[0] || '').split(' ').filter(Boolean)
 const nodeLines = marks(scout, 'NODE')
-const parsed = nodeLines.map(l => l.match(/^(\S+) (ready|notready) (done|todo)$/))
-const scoutNodes = parsed.filter(Boolean).map(m => ({ id: m[1], ready: m[2] === 'ready', done: m[3] === 'done' }))
+const parsed = nodeLines.map(l => l.match(/^(\S+) (ready|notready) (done|todo)( lead)?$/))
+const scoutNodes = parsed.filter(Boolean).map(m => ({ id: m[1], ready: m[2] === 'ready', done: m[3] === 'done', lead: Boolean(m[4]) }))
 const badIds = [...nodeLines.filter((_, i) => !parsed[i]), ...scoutNodes.filter(x => !NODE_RE.test(x.id)).map(x => x.id)]
 if (!scoutNodes.length || badIds.length) return stop('scout', badIds.length ? `unrecognised NODE lines: ${badIds.join(', ')}` : `no wave ${WAVE}`)
 const keep = x => RESUME ? x.done || x.ready : !x.done && x.ready
 const skipped = scoutNodes.filter(x => !keep(x))
 if (skipped.length) log(`skipping: ${skipped.map(x => `${x.id} (${x.done ? 'done' : 'not ready'})`).join(', ')}`)
 const notReady = skipped.filter(x => !x.done).map(x => x.id)
-const nodes = scoutNodes.filter(keep).map(x => ({ ...makeNode(x.id), done: x.done }))
-if (!nodes.length) return result({ notReady, last, probeDirs, escalations: notReady.length ? [{ what: 'wave', reason: `no ready nodes; not ready: ${notReady.join(', ')}` }] : [] })
+const nodes = scoutNodes.filter(x => keep(x) && !x.lead).map(x => ({ ...makeNode(x.id), done: x.done }))
+const leads = scoutNodes.filter(x => x.lead && !x.done && x.ready).map(x => makeNode(x.id))
+const leadResults = await Promise.all(leads.map(n => call(leadPrompt(n), { label: `lead:${n.id}`, phase: 'Scout', agentType: RUNNER, schema: MARKERS })))
+const leadEscalations = []
+const leadDue = []
+leads.forEach((n, i) => {
+  const r = leadResults[i]
+  if (!r || r.denied) leadEscalations.push({ what: n.id, reason: r ? `denied: ${r.denied}` : 'lead check returned nothing' })
+  else if (marks(r, 'LEAD_DUE').length) leadDue.push(n.id)
+  else if (!marks(r, 'LEAD_DONE').length) leadEscalations.push({ what: n.id, reason: `lead check printed no LEAD_DONE or LEAD_DUE: ${r.lines.join(' | ') || 'no markers'}` })
+})
+if (!nodes.length) return result({ notReady, last, probeDirs, leadDue, escalations: [...leadEscalations, ...(notReady.length && !leads.length ? [{ what: 'wave', reason: `no ready nodes; not ready: ${notReady.join(', ')}` }] : [])] })
 log(`wave ${WAVE}: ${nodes.length} node(s)`)
 
 const cpus = Number(marks(scout, 'SCOUT_CPUS')[0])
@@ -311,7 +323,7 @@ const results = (await pipeline(nodes,
 )).map((r, i) => r || fail(nodes[i], 'escalate', 'a stage threw'))
 
 const byId = Object.fromEntries(nodes.map(n => [n.id, n]))
-const escalations = results.filter(r => r.status !== 'passed' && r.status !== 'gone').map(r => ({ what: r.id, reason: r.reason, log: r.log }))
+const escalations = [...leadEscalations, ...results.filter(r => r.status !== 'passed' && r.status !== 'gone').map(r => ({ what: r.id, reason: r.reason, log: r.log }))]
 const passed = results.filter(r => r.status === 'passed').map(r => ({ id: r.id, branch: r.branch, commit: r.commit, pkgDir: byId[r.id].pkgDir }))
 log(`${passed.length}/${nodes.length} node(s) passed their gate`)
-return result({ passed, escalations, notReady, last, probeDirs, touched: [...new Set(passed.map(p => byId[p.id].dir))].sort() })
+return result({ passed, escalations, notReady, last, probeDirs, leadDue, touched: [...new Set(passed.map(p => byId[p.id].dir))].sort() })

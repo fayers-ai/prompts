@@ -54,16 +54,20 @@ def wave_ids(text: str) -> list[tuple[int, str]]:
 
 def scout_nodes(run: Run, ids: list[tuple[int, str]]) -> None:
     """Print the preflight of earlier nodes and the readiness of the wave's nodes."""
+    import focus
+
     for node_wave, node_id in ids:
         slug = node_id.rpartition("/")[2]
         dir_ = plan_dir(node_id)
         done = (run.plan / dir_ / "nodes" / "done" / f"{slug}.md").is_file()
-        if node_wave < run.wave and done:
+        text = focus.find_node_path(run.plan / dir_, slug).read_text()
+        lead = " lead" if focus.front_value(text, "lead") is not None else ""
+        if node_wave < run.wave and done and not lead:
             emit(run, PRE_CHECK, dir_, node_id)
         elif node_wave == run.wave:
             ready = run.focus("ready", str(run.plan), node_id, cwd=run.plan) == 0
             state = "done" if done else "todo"
-            print(f"NODE {node_id} {'ready' if ready else 'notready'} {state}")
+            print(f"NODE {node_id} {'ready' if ready else 'notready'} {state}{lead}")
 
 
 def scout(plan: Path, wave: int, stamp: str) -> int:

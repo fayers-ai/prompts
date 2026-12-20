@@ -64,14 +64,17 @@ def _built(*ids: str, last: bool = False, **extra: Any) -> dict[str, Any]:
 
 def _run(
     tmp_path: Path,
-    builds: dict[str, Any],
+    builds: dict[str, Any] | str,
     lands: dict[str, Any],
     scenario: dict[str, Any] | None = None,
     **args: Any,
 ) -> dict[str, Any]:
-    """Run build-plan.js beside its stub children in the harness."""
+    """Run build-plan.js beside its stub children, or the real build-wave.js."""
     shutil.copy(_BUILD_PLAN, tmp_path / "build-plan.js")
-    (tmp_path / "build-wave.js").write_text(_BUILD_STUB % json.dumps(builds))
+    if builds == "real":
+        shutil.copy(_BUILD_WAVE, tmp_path / "build-wave.js")
+    else:
+        (tmp_path / "build-wave.js").write_text(_BUILD_STUB % json.dumps(builds))
     (tmp_path / "land-wave.js").write_text(_LAND_STUB % json.dumps(lands))
     config = tmp_path / "config.json"
     config.write_text(
@@ -159,6 +162,29 @@ def test_a_not_ready_or_lead_node_stops_the_loop(
     output = _run(tmp_path, {"1": _built("a", **build), "2": _built("b")}, {})
     assert output["result"]["stop"] == stop
     assert "build-wave.js:2" not in _calls(output)
+
+
+_LEAD_SCOUT = ["NODE a/lead ready todo lead", "SCOUT_LAST", "SCOUT_END"]
+
+
+def _lead_wave(tmp_path: Path, outcome: str) -> dict[str, Any]:
+    """Run build-plan.js with the real build-wave.js over one lead node."""
+    scenario = {"shell": {"scout": _LEAD_SCOUT, "lead": [f"{outcome} a/lead"]}}
+    return _run(tmp_path, "real", {}, scenario, to=1)
+
+
+def test_a_passing_lead_node_is_done_with_no_agent(tmp_path: Path) -> None:
+    """A lead node whose check passes is done and gets no setup or agent."""
+    output = _lead_wave(tmp_path, "LEAD_DONE")
+    assert output["result"]["stop"] == "done"
+    assert [c["label"] for c in output["calls"]] == ["scout:wave-1", "lead:a/lead"]
+
+
+def test_a_failing_lead_node_stops_the_loop(tmp_path: Path) -> None:
+    """A lead node whose check is due stops build-plan with leadDue."""
+    result = _lead_wave(tmp_path, "LEAD_DUE")["result"]
+    assert result["stop"] == "leadDue"
+    assert result["leadDue"] == ["a/lead"]
 
 
 def test_a_due_pr_stops_the_loop(tmp_path: Path) -> None:
