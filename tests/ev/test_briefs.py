@@ -28,7 +28,8 @@ GOOD = """\
 
 @pytest.fixture
 def mod() -> ModuleType:
-    """Load the briefs script as a module."""
+    """Load the briefs script as a module, with focus.py on the import path."""
+    load_skill_script("eagle-vision", "focus.py")
     return load_skill_script("eagle-vision", "verify/briefs.py")
 
 
@@ -100,11 +101,14 @@ class TestLintBriefs:
         assert "criterion not in 'If ... then' form: The parser is fast." in out
 
     @pytest.mark.parametrize(
-        ("word", "label"),
+        ("criterion", "label"),
         [
-            ("it", "bare 'it' or 'this'"),
-            ("this", "bare 'it' or 'this'"),
-            ("now", "the word 'now'"),
+            ("If it runs, then the parser returns no rows.", "bare 'it' or 'this'"),
+            ("If this runs, then the parser returns no rows.", "bare 'it' or 'this'"),
+            (
+                "If the parser runs now, then the parser returns no rows.",
+                "the word 'now'",
+            ),
         ],
     )
     def test_flags_a_vague_word(
@@ -112,10 +116,10 @@ class TestLintBriefs:
         mod: ModuleType,
         repo: Path,
         capsys: pytest.CaptureFixture[str],
-        word: str,
+        criterion: str,
         label: str,
     ) -> None:
-        write_node(repo, "widget", GOOD.replace("exists.", f"has {word} done."))
+        write_node(repo, "widget", GOOD + f"- {criterion}\n")
         code, out = lint(mod, repo, capsys)
         assert code == 1
         assert f"plan/widget: {label}: " in out
@@ -123,7 +127,8 @@ class TestLintBriefs:
     def test_ignores_a_vague_word_inside_code(
         self, mod: ModuleType, repo: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        write_node(repo, "widget", GOOD.replace("exists.", "has `now` set."))
+        body = GOOD + "- If `now` is set, then the parser returns no rows.\n"
+        write_node(repo, "widget", body)
         assert lint(mod, repo, capsys)[0] == 0
 
     def test_flags_a_contract_node_whose_out_section_is_empty(
@@ -138,6 +143,44 @@ class TestLintBriefs:
         body = "## In\n\n## Out\n\n`thing` is a dict.\n\n## Accept\n"
         write_node(repo, "api", body, "outputs: thing\n")
         assert lint(mod, repo, capsys) == (0, "lint-briefs ok\n")
+
+    def test_accepts_it_naming_the_if_clause_subject(
+        self, mod: ModuleType, repo: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        body = GOOD + "- If the parser gets one row, then it returns one row.\n"
+        write_node(repo, "widget", body)
+        assert lint(mod, repo, capsys)[0] == 0
+
+    def test_accepts_this_used_as_a_determiner(
+        self, mod: ModuleType, repo: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        body = GOOD + "- If this flag is set, then the parser returns no rows.\n"
+        write_node(repo, "widget", body)
+        assert lint(mod, repo, capsys)[0] == 0
+
+    def test_ignores_vague_words_outside_accept(
+        self, mod: ModuleType, repo: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        write_node(repo, "widget", GOOD.replace("exists.", "has it done now."))
+        assert lint(mod, repo, capsys)[0] == 0
+
+    def test_ignores_now_inside_a_path(
+        self, mod: ModuleType, repo: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        body = (
+            GOOD + "- If compact-now.json is read, then the parser returns no rows.\n"
+        )
+        write_node(repo, "widget", body)
+        assert lint(mod, repo, capsys)[0] == 0
+
+    def test_reports_the_line_with_its_code(
+        self, mod: ModuleType, repo: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        body = GOOD + "- If it gets `x`, then the parser returns no rows.\n"
+        write_node(repo, "widget", body)
+        code, out = lint(mod, repo, capsys)
+        assert code == 1
+        assert "bare 'it' or 'this': - If it gets `x`, then" in out
 
     def test_flags_an_input_no_dependency_outputs(
         self, mod: ModuleType, repo: Path, capsys: pytest.CaptureFixture[str]
@@ -172,4 +215,26 @@ class TestLintBriefs:
     ) -> None:
         write_node(repo, "base", front="scope: new/\n")
         write_node(repo, "widget", front="depends: base\nscope: new/b.py\n")
+        assert lint(mod, repo, capsys)[0] == 0
+
+    def test_accepts_a_label_under_a_real_file(
+        self, mod: ModuleType, repo: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        write_node(repo, "widget", front="scope: src/a.py/Thing/+method\n")
+        assert lint(mod, repo, capsys)[0] == 0
+
+    def test_accepts_a_new_file_in_new_folders_under_a_real_folder(
+        self, mod: ModuleType, repo: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        write_node(repo, "widget", front="scope: src/new/deep/b.py/thing\n")
+        assert lint(mod, repo, capsys)[0] == 0
+
+    def test_accepts_an_input_an_indirect_dependency_outputs(
+        self, mod: ModuleType, repo: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        write_node(repo, "base", front="scope: src/c.py\noutputs: thing\n")
+        write_node(repo, "mid", front="depends: base\nscope: src/d.py\n")
+        write_node(
+            repo, "widget", front="depends: mid\ninputs: thing\nscope: src/b.py\n"
+        )
         assert lint(mod, repo, capsys)[0] == 0

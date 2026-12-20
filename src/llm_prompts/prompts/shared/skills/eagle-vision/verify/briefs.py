@@ -14,11 +14,23 @@ if TYPE_CHECKING:
 SECTIONS = ("In", "Out", "Accept")
 MAX_CRITERIA = 8
 CODE_RE = re.compile(r"```.*?```|`[^`\n]*`", re.DOTALL)
+FENCE_RE = re.compile(r"```.*?```", re.DOTALL)
 CRITERION_RE = re.compile(r"^\s*(?:[-*]|\d+[.)])\s+(.*)")
 IF_THEN_RE = re.compile(r"^(?:[*_]{2})?if\b.*\bthen\b", re.IGNORECASE)
+AUX = (
+    "is|are|was|were|has|have|had|does|do|did|"
+    "can|could|will|would|should|must|may|might"
+)
+BARE_THIS = rf"this(?=\s*(?:[,;:!?)]|\.(?:\s|$)|$)|\s+(?:(?:{AUX})\b|\w*[^\Wsui]s\b))"
 WORD_FLAGS = (
-    (re.compile(r"\b(?:it|this)\b", re.IGNORECASE), "bare 'it' or 'this'"),
-    (re.compile(r"\bnow\b", re.IGNORECASE), "the word 'now'"),
+    (
+        re.compile(
+            rf"(?:^[\s*\d.)-]*|[.!?:]\s+|\bif\s+)(?:it(?![\w./-])|{BARE_THIS})",
+            re.IGNORECASE,
+        ),
+        "bare 'it' or 'this'",
+    ),
+    (re.compile(r"(?<![\w./-])now(?![\w./-])", re.IGNORECASE), "the word 'now'"),
 )
 
 
@@ -51,8 +63,8 @@ def load_briefs(
 
 
 def prose(sections: dict[str, str]) -> str:
-    """The In, Out and Accept text without code."""
-    return CODE_RE.sub("", "\n".join(sections.get(s, "") for s in SECTIONS))
+    """The Accept text without fenced code."""
+    return FENCE_RE.sub("", sections.get("Accept", ""))
 
 
 def section_problems(sections: dict[str, str]) -> list[str]:
@@ -72,7 +84,12 @@ def section_problems(sections: dict[str, str]) -> list[str]:
     ]
     for pattern, label in WORD_FLAGS:
         line = next(
-            (x.strip() for x in prose(sections).splitlines() if pattern.search(x)), ""
+            (
+                x.strip()
+                for x in prose(sections).splitlines()
+                if pattern.search(CODE_RE.sub("", x))
+            ),
+            "",
         )
         if line:
             problems.append(f"{label}: {line}")
@@ -94,13 +111,15 @@ def link_problems(
     ]
     created = [s for a in above for s in nodes[a]["scope"]]
     for path in nodes[key]["scope"]:
-        parent = Path(path.rstrip("/")).parent.as_posix()
+        target = focus.scope_file(path)
+        parent = Path(target).parent.as_posix()
+        top = target.split("/")[0]
         if not (
-            (root / path).exists()
+            (root / target).exists()
             or (root / parent).exists()
+            or ("/" in target and (root / top).is_dir())
             or any(
-                c.rstrip("/") == path.rstrip("/") or c.startswith(parent + "/")
-                for c in created
+                c.rstrip("/") == target or c.startswith(parent + "/") for c in created
             )
         ):
             problems.append(
