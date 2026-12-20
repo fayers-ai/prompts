@@ -1,5 +1,7 @@
 - Between stages of a chained plan, stay idle so you can be resumed rather than asking to be stopped.
-- A member cannot spawn anything, named or unnamed - `{{TOOL_AGENT}}` is fully withheld.
+{% if frontend.tool_name(ToolRole.SPAWN_AGENT) %}
+- A member cannot spawn anything, named or unnamed - `{{ tool_name(ToolRole.SPAWN_AGENT) }}` is fully withheld.
+{% endif %}
 {% if has(FrontendCapability.ROLE_BUNDLES) %}
   Needing more hands, MUST report the unstaffed work in your final reply and leave it there.
 {% else %}

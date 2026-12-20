@@ -46,7 +46,7 @@ Pass this to the reviewer with the content to review.
   It MUST start one judgment delegate to propose a simpler design, in place of round 3.
   The design goes to whoever gets the remaining findings: the fixer, or the user where a 2-round cap applies.
 - The caller MUST stop the review loop after 5 fix rounds, or once only edge cases remain.
-{% if AGENT == "pi" %}
+{% if has(FrontendCapability.ROLE_BUNDLES) %}
 - A re-review MUST `fork_resume` the PR's last reviewer, even when its cache has expired. Where `fork_resume` refuses it, or the last reviewer is not a fork, start a fresh fork.
 - Where a suitable warm fork exists and costs less than starting fresh, a fix round MUST resume the PR's writer with `fork_resume`,
   and new parallel reviews MUST branch with `from` a finished brief, per `delegation.md`'s warm-fork rule. Otherwise start a fresh fork.

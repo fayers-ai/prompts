@@ -15,7 +15,7 @@ targets: claude-code
   Main MUST route chained follow-ups on one problem (e.g. root cause, fix, verify, tidy) to a `coordinator`, not a chain of single leaves.
 - Agent definitions hold teammate-side duties (claiming, reporting, handoff, rotation).
 - Flow: `coordinator` scopes the raw task via unnamed `Explore` subagents (never its own reads) and requests a `reasoner` where design is needed. `reasoner` designs (MAY unnamed-fan-out).
-  `coordinator` turns it into tasks + AGENT REQUESTs. Only main spawns or kills. `worker`/`surveyor` execute (no `{{TOOL_AGENT}}`). One job per tier, never another's.
+  `coordinator` turns it into tasks + AGENT REQUESTs. Only main spawns or kills. `worker`/`surveyor` execute (no `{{ tool_name(ToolRole.SPAWN_AGENT) }}`). One job per tier, never another's.
 
 ## Team patterns
 

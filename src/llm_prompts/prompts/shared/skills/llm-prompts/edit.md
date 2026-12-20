@@ -24,7 +24,7 @@ Decision order for touching this repo's own rule/skill/workflow/agent sources.
 
 ## 4. Dedup
 
-- Find the real source file first with `fai-prompts source {{AGENT}}` - never guess a path.
+- Find the real source file first with `fai-prompts source {{ frontend.name }}` - never guess a path.
 - MUST scope prompt-rule audits and edits to the files listed in `${XDG_CONFIG_HOME:-~/.config}/llm-prompts/installed.json` (`$LLM_PROMPTS_HOME/llm-prompts/config/` when set),
   not every agent subdirectory under prompts/.
 - MUST grep the rule AND skill sources for existing coverage - sharpen the most specific match in place, not a second overlapping instruction.

@@ -17,7 +17,7 @@ Read the TARGET repo's AGENTS.md (else CONTRIBUTING.md) and `.github/PULL_REQUES
   Copilot approving an owner PR's `local-review`-passed head sets `review:agent` unless human tier.
   MUST NOT wait for Copilot on a draft or agent-tier PR.
 - Outside the tools (e.g. {{ ci_repo }}), MUST pass `--repo OWNER/NAME`, not `--tool`, and open drafts with `contribute open --closes N` per closed issue.
-{% if AGENT != "pi" %}
+{% if not has(FrontendCapability.ROLE_BUNDLES) %}
 - `watch gh-pr` MUST add `--until comments`, and on ready PRs `--until blocked`.
 {% endif %}
 
@@ -54,7 +54,7 @@ Use `fai-prompts contribute`, never a manual branch. Each worktree branch is a P
 - MUST set the issue's status per `{{SKILL_DIR}}/issue-rules.md`: `In progress` at writer start.
 - Changed prompts MUST fit the size budget.
 - Before each push, MUST pass the repo check (`just` if present). A manual PR branch MUST hold one commit past `origin/main`.
-{% if AGENT == "pi" %}
+{% if has(FrontendCapability.ROLE_BUNDLES) %}
   MUST push with a timeout, `--force-with-lease` only after a rewrite.
   MUST NOT wait on CI (no `--wait` or ongoing watch). One-shot `watch gh-pr` is fine.
 {% else %}

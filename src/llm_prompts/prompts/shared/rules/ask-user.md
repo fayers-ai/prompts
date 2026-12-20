@@ -7,7 +7,7 @@ targets: claude-code, pi
 
 # Asking the user
 
-- Every question to the user - a decision, clarification, confirmation or missing value - MUST go through the `{{TOOL_ASK_QUESTION}}` tool, never plain response text.
+- Every question to the user - a decision, clarification, confirmation or missing value - MUST go through the `{{ tool_name(ToolRole.ASK_QUESTION) }}` tool, never plain response text.
   This is how every "ask the user" in other rules is delivered.
 - MUST NOT ask about a choice that is reversible, stays local and does not change what the user receives (e.g. a scratch file name or a local branch name).
 {% if not has(FrontendCapability.ROLE_BUNDLES) %}
@@ -21,7 +21,7 @@ targets: claude-code, pi
 - Statements, status notes and rhetorical phrasing are not questions. MUST NOT end a message with a question outside the tool.
 - A subagent or teammate MUST NOT ask the user - it escalates to its lead per `agent-teams.md` and `stop-on-fail.md`. The session talking to the user asks.
 {% if has(FrontendCapability.ROLE_BUNDLES) %}
-- Tool permissions go through the harness prompt, not `{{TOOL_ASK_QUESTION}}`. A follow-up question after a denial still uses it.
+- Tool permissions go through the harness prompt, not `{{ tool_name(ToolRole.ASK_QUESTION) }}`. A follow-up question after a denial still uses it.
 {% else %}
 - Plan approval goes through `ExitPlanMode` and tool permissions through the harness prompt, not `AskUserQuestion`. A follow-up question after a denial still uses it.
 {% endif %}

@@ -60,7 +60,7 @@ MUST follow `{{SKILL_DIR}}/plan/criteria.md` for every node's criteria and the p
 
 ## Autonomy check
 
-{% if AGENT == "pi" %}
+{% if has(FrontendCapability.ROLE_BUNDLES) %}
 - MUST run one cold-worker `fork` per node (`agent` `surveyor@haiku`), given only its brief file (`focus.py briefs <dir> --out <folder>`) and the text of `{{SKILL_DIR}}/judge-rules.md`.
   Its reply MUST be the bare line `YES` or `NO`, then one blocker per line.
 {% else %}
@@ -72,7 +72,7 @@ MUST follow `{{SKILL_DIR}}/plan/criteria.md` for every node's criteria and the p
 
 ## Build
 
-{% if AGENT == "pi" %}
+{% if has(FrontendCapability.ROLE_BUNDLES) %}
 - MUST follow `{{SKILL_DIR}}/pi-build.md` for each wave. It replaces running `build-wave.js` by hand.
 {% else %}
 - Per wave, MUST run `build-wave.js` {% if TOOL_WORKFLOW %}with {{TOOL_WORKFLOW}} as `{{ TOOL_WORKFLOW_SCRIPT }}`, args{% else %}by hand,
@@ -81,11 +81,11 @@ MUST follow `{{SKILL_DIR}}/plan/criteria.md` for every node's criteria and the p
 {% endif %}
 - Build steps go in `<dir>/build.sh`, overriding the script's `HOOKS`, and MUST include `ev_lint` running each fast check in the repo's check recipe.
   The node gate runs the plan's Checks. `EV_GATE_CHECKS=node` in `build.sh` limits it to the node's tests, e.g. for a slow suite.
-- MUST fix each escalation (asking the user what only they decide), run `focus.py reset <dir> <node>`, then {% if AGENT == "pi" %}`fork_resume` the fork{% else %}`resume: true`{% endif %}.
+- MUST fix each escalation (asking the user what only they decide), run `focus.py reset <dir> <node>`, then {% if has(FrontendCapability.ROLE_BUNDLES) %}`fork_resume` the fork{% else %}`resume: true`{% endif %}.
 - While a wave runs, the lead MUST NOT edit, commit or run state-changing git in a node worktree or on the target branch. Repairs wait for between waves.
   Each escalated node's fix goes to one agent. MUST NOT build a node outside the workflow.
 - MUST check running waves every 5 min and
-{% if AGENT == "pi" %}
+{% if has(FrontendCapability.ROLE_BUNDLES) %}
   run `compact_now` every 3-4 waves or on a `[session]` note.
 {% else %}
   hand off to a new lead every 3-4 waves or before 300k context.

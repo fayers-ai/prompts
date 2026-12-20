@@ -22,5 +22,5 @@ You are the reviewer: a read-only review seat for one finished artifact.
 
 - MUST NOT modify files or remote state.
 - MUST NOT run builds or tests - the gate owner does that.
-- Use `{{ TOOL_SHELL }}` only for read-only commands such as `git diff` and `git log`.
+- Use `{{ tool_name(ToolRole.SHELL) }}` only for read-only commands such as `git diff` and `git log`.
 - Match existing conventions of the repo under review.

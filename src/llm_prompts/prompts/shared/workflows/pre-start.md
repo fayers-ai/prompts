@@ -19,6 +19,4 @@ After each "atomic change", make a commit. Always ensure the tests covering a ch
 If you encounter any other issues as you go, or the user asks you to do something else, add those tasks as TODOs per `todos.md`.
 
 Once all steps in the focus chain have been completed, all tests pass, memory is updated, instruction suggestions have been made, and everything is committed,
-THEN AND (ONLY THEN!) can you {{TOOL_COMPLETE}}.
-
-{{TOOL_WRAP_UP}}
+THEN AND (ONLY THEN!) can you mark the task as complete.

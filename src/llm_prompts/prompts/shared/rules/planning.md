@@ -28,7 +28,7 @@ targets: claude-code, pi
 - SHOULD run review agents alongside implementation, push bulk read-only work (audits, summaries) to subagents, and make about one {{TOOL_AGENT}} call per 50 turns.
 {% endif %}
 
-{% if AGENT == "claude-code" %}
+{% if has(FrontendCapability.PLAN_MODE) %}
 ## Scope discipline during execution
 
 - MUST NOT assume a broad mandate from a narrow request.

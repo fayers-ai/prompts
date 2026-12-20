@@ -11,7 +11,7 @@
   A terminal state (merged, closed, gone) with no match also ends a watch with exit 1.
 - A session MUST pass all the PRs it waits on to one `watch gh-pr` (any match ends it, `--all` waits for every one) instead of one process per PR.
 - A `watch gh-pr` that covers the user's PRs MUST include `--until comments` and `--until update`, even where it waits on CI or merge. Without them, a review comment from the user raises no event.
-{% if AGENT == "pi" %}
+{% if has(FrontendCapability.ROLE_BUNDLES) %}
 - A PR linked to a work ask needs no watch: the `work` tool wakes the session on its CI, blocker, comment and merge events.
 {% endif %}
 - GitHub's GraphQL budget (5000 points/hour per user) is shared by every agent.

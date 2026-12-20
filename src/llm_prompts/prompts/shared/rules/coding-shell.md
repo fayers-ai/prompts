@@ -16,7 +16,7 @@ roles: lead, reasoner, worker, surveyor, reviewer
   A hook runs such a call and names the log. MUST then read the whole log where the filtered lines miss the cause.
   MUST run the runner bare and read its summary. If the output is too large, MAY redirect it
   to a `mktemp` path{% if has(FrontendCapability.ROLE_BUNDLES) %} or under `$TMPDIR`{% endif %}, never a fixed `/tmp` path, in one call
-  and read the file with the Read tool in the next.{% if not guards_active() +%}
+  and read the file with the Read tool in the next.{% if not has(FrontendCapability.BACKGROUND_PROCESSES) +%}
 - MUST NOT prepend command batches with `set -e`.
 - MUST extract or filter JSON in ad hoc shell commands with `jq` (e.g. `jq -r '.version' package.json`), not inline `python -c` or `node -e`. Project tools that take JSON input are exempt.
 - MUST NOT pass `-f` to `rm` - use `rm -r`.
@@ -25,11 +25,11 @@ roles: lead, reasoner, worker, surveyor, reviewer
   MUST delete only the test records, or first confirm the volume is disposable.
 {% endif +%}
 - MUST NOT run a fixed `sleep` or poll in a loop{% if has(FrontendCapability.ROLE_BUNDLES) %}, except a short-backoff retry loop of an MCP call inside one codemode
-  script{% else %}, except the one background delegate timer `delegation.md` requires{% endif %}.{% if AGENT == "claude-code" and
-  env_set("CLAUDE_CODE_EXPERIMENTAL_CODE_MODE") %} MAY run a short-backoff retry loop of an MCP call inside one `REPL` script.{% endif +%}
+  script{% else %}, except the one background delegate timer `delegation.md` requires{% endif %}.{% if not has(FrontendCapability.ROLE_BUNDLES) and
+  code_mode() %} MAY run a short-backoff retry loop of an MCP call inside one `REPL` script.{% endif +%}
 {% if has(FrontendCapability.PROCESS_TOOL) %}
   Run a long command through `process` per the rule below, else in the foreground with an explicit `timeout`.
-{% elif AGENT == "claude-code" %}
+{% elif has(FrontendCapability.BACKGROUND_PROCESSES) %}
   Run a long command with Bash `run_in_background` where other work remains, else in the foreground with an explicit `timeout`.
 {% else %}
   Run long commands in the foreground with an explicit `timeout`.

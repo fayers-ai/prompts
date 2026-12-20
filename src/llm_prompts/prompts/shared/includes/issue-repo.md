@@ -1,4 +1,4 @@
-- MUST get the repo's GitHub `owner/name` from its checkout, never guess it: `fai-prompts source {{AGENT}}` gives the path, then `git -C <path> remote get-url origin`.
+- MUST get the repo's GitHub `owner/name` from its checkout, never guess it: `fai-prompts source {{ frontend.name }}` gives the path, then `git -C <path> remote get-url origin`.
 - This setup ships only
   {{ shipped() | join(", ") | wordwrap(120, wrapstring="\n  ") }}.
   A problem in any other tool is out of scope. Its fix goes to the user's own config or an overlay.
