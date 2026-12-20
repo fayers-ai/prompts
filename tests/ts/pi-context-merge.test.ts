@@ -59,7 +59,7 @@ describe("landing", () => {
 		const landings = await Promise.all([first, second, clash].map((tree) => land({ tree, first: done, rebase: true })));
 		assert.deepEqual(landings.map((landing) => landing.state), ["landed", "landed", "escalated"]);
 		assert.deepEqual(subjects(repo, "HEAD~2..HEAD"), ["second work", "first work"]);
-		assert.match(landings[2].reason ?? "", /do not sit on the current main/);
+		assert.match(landings[2].reason ?? "", /rebasing onto main conflicts in a\.txt/);
 		assert.equal(git(clash.path, "status", "--porcelain"), "");
 		assert.deepEqual(subjects(clash.path, "HEAD~1..HEAD"), ["clash work"]);
 		const loose = await writer(repo, "loose");
@@ -354,7 +354,7 @@ describe("landing", () => {
 		commit(tree.path, "copy.txt", "2", "feat: copy");
 		const landed = await land({ tree, first: done });
 		assert.equal(landed.state, "escalated");
-		assert.match(landed.reason ?? "", /left out the contribute copies on main/);
+		assert.match(landed.reason ?? "", /rebasing onto main conflicts in copy\.txt/);
 		assert.deepEqual(subjects(repo, "origin/main..main"), ["feat: copy", "local only"]);
 	});
 
