@@ -10,7 +10,7 @@ from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 
 from .condition import Condition, expand, parse
-from .source import Fields, Source, Stateful, WatchError
+from .source import AuthError, Fields, Source, Stateful, WatchError
 from .store import Persisted
 
 EXIT_TIMEOUT = 124
@@ -60,13 +60,17 @@ def _attempt[T](
     """Return the call's result, or None after a failure.
 
     The error goes to failures, except in follow mode while the call's consecutive
-    failures stay under the limit: then it is logged and retried on the next poll.
+    failures stay under the limit, and never for a rejected token: then it is logged and retried on the next poll.
     """
     try:
         result = call()
     except Exception as error:
         streaks[key] = streaks.get(key, 0) + 1
-        if follow and streaks[key] < MAX_CONSECUTIVE_FAILURES:
+        if (
+            follow
+            and not isinstance(error, AuthError)
+            and streaks[key] < MAX_CONSECUTIVE_FAILURES
+        ):
             print(f"watch: {error} Retrying.", file=sys.stderr)
         else:
             failures.append(error)
@@ -142,6 +146,13 @@ def _report_all(
         )
 
 
+def _raise_auth(failures: Sequence[Exception]) -> None:
+    """Raise the first rejected-token failure, before anything is reported."""
+    for failure in failures:
+        if isinstance(failure, AuthError):
+            raise failure
+
+
 def _poll_all(
     sources: Sequence[Source],
     waiting: list[int],
@@ -159,6 +170,7 @@ def _poll_all(
         done = dict(zip(waiting, pool.map(one, waiting), strict=True))
     for _, errors in done.values():
         failures.extend(errors)
+    _raise_auth(failures)
     return {index: current for index, (current, _) in done.items()}
 
 
