@@ -34,14 +34,19 @@ describe("watcher readers", () => {
 		assert.doesNotMatch(text, /theme|old/);
 	});
 
-	test("forks lists the live forks with the ask they staff", async () => {
+	test("forks lists only live forks with no ask", async () => {
 		const { cwd, known } = await load();
-		writeFile(fileOf(cwd, "s1"), [{ key: "cache-bug", text: "fix the cache crash", status: "doing", at: 1 }]);
-		registryOf().start({ id: "r1", name: "scout", role: "reader", state: "running", task: "read the cache code", work: "cache-bug", startedAt: 1 });
+		const asks = (status: "doing" | "done") => writeFile(fileOf(cwd, "s1"), [{ key: "cache-bug", text: "fix the cache crash", status, at: 1 }]);
+		asks("doing");
+		registryOf().start({ id: "r1", name: "scout", role: "reader", state: "running", task: "read the cache code", startedAt: 1 });
 		registryOf().start({ id: "r2", name: "painter", role: "reader", state: "done", task: "cache colours", startedAt: 1 });
-		const text = await known("forks", "cache");
-		assert.match(text, /scout: cache-bug: read the cache code/);
-		assert.doesNotMatch(text, /painter/);
+		const listed = await known("forks", "cache");
+		assert.match(listed, /scout: read the cache code/);
+		assert.doesNotMatch(listed, /painter/);
+		registryOf().update("r1", { work: "cache-bug" });
+		assert.doesNotMatch(await known("forks", "cache"), /scout/);
+		asks("done");
+		assert.match(await known("forks", "cache"), /scout: read the cache code/);
 	});
 
 	test("turn-waste reports repeated calls, calls that differ only in numbers, consecutive result_fetch offsets and re-read paths", async () => {

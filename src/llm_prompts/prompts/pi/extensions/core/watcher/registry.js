@@ -100,7 +100,7 @@ const BUILT_IN = [
 			new_ask: "the turn starts work that has no work ask yet.",
 			overlap_ask: "the turn's work overlaps an existing work ask.",
 			overlap_issue: "the turn's work overlaps an open issue.",
-			overlap_fork: "the turn's work overlaps a live fork.",
+			overlap_fork: "the turn's work overlaps a live fork that staffs no ask.",
 			overlap_task: "the turn's work overlaps an open memory task.",
 			untracked_task: "the turn works on an open memory task of a tracked project that names no issue or ticket.",
 		},
