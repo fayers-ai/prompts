@@ -45,7 +45,7 @@ describe("failure-watch", () => {
 		await ext.fire("tool_result", failed("fork", "unknown model tier haiku: use provider/id or one of "));
 		const first = await note();
 		assert.match(first!, /NEW fork: unknown model tier haiku: use provider\/id or one of \(x2\)/);
-		assert.match(first!, /MUST start an investigation fork/);
+		assert.match(first!, /MUST start an agent to investigate/);
 		await ext.fire("tool_result", ok("fork", { task: "t" }));
 		assert.equal(await note(), undefined);
 		await ext.fire("tool_result", failed("fork", "unknown model tier sonnet: use provider/id or one of "));
