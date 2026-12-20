@@ -4118,3 +4118,113 @@ class TestInstallSymlinkFromLinkedWorktree:
         _install_symlink(source, dest, "skill", set())
 
         assert _install_symlink(source, dest, "skill", set()) is None
+
+
+class TestSymlinkedHomePaths:
+    """Paths recorded under another spelling of the same directory still count as installed."""
+
+    @staticmethod
+    def _dirs(tmp_path: Path) -> tuple[Path, Path]:
+        real = tmp_path / "local" / "agent"
+        real.mkdir(parents=True)
+        alias = tmp_path / "agent"
+        alias.symlink_to(real)
+        return real, alias
+
+    def test_cleanup_keeps_a_file_recorded_through_a_symlink(
+        self, tmp_path: Path
+    ) -> None:
+        real, alias = self._dirs(tmp_path)
+        (real / "a.md").write_text("rule", encoding="utf-8")
+
+        from llm_prompts.install import _PI_FRONTEND
+
+        _cleanup_stale(
+            _PI_FRONTEND,
+            [str(real / "a.md")],
+            {_PI_FRONTEND: {"files": [str(alias / "a.md")]}},
+        )
+
+        assert (real / "a.md").exists()
+
+    def test_pi_extension_recorded_through_a_symlink_is_reinstalled(
+        self, tmp_path: Path
+    ) -> None:
+        from llm_prompts.install import _install_pi_extensions
+
+        real, alias = self._dirs(tmp_path)
+        source = tmp_path / "src"
+        source.mkdir()
+        (source / "work.ts").write_text("new", encoding="utf-8")
+        (real / "work.ts").write_text("old", encoding="utf-8")
+
+        installed = _install_pi_extensions([source], real, [str(alias / "work.ts")])
+
+        assert installed == [str(real / "work.ts")]
+        assert (real / "work.ts").read_text(encoding="utf-8") == "new"
+
+    def test_pi_extension_symlinked_to_a_managed_file_is_not_overwritten(
+        self, tmp_path: Path
+    ) -> None:
+        from llm_prompts.install import _install_pi_extensions
+
+        real, _ = self._dirs(tmp_path)
+        source = tmp_path / "src"
+        source.mkdir()
+        (source / "a.ts").write_text("managed", encoding="utf-8")
+        (source / "b.ts").write_text("new", encoding="utf-8")
+        (real / "a.ts").write_text("managed", encoding="utf-8")
+        (real / "b.ts").symlink_to(real / "a.ts")
+
+        installed = _install_pi_extensions([source], real, [str(real / "a.ts")])
+
+        assert installed == [str(real / "a.ts")]
+        assert (real / "a.ts").read_text(encoding="utf-8") == "managed"
+
+    def test_cleanup_removes_a_stale_file_a_current_symlink_points_at(
+        self, tmp_path: Path
+    ) -> None:
+        from llm_prompts.install import _PI_FRONTEND
+
+        real, _ = self._dirs(tmp_path)
+        (real / "a.md").write_text("rule", encoding="utf-8")
+        (real / "b.md").symlink_to(real / "a.md")
+
+        _cleanup_stale(
+            _PI_FRONTEND,
+            [str(real / "b.md")],
+            {_PI_FRONTEND: {"files": [str(real / "a.md")]}},
+        )
+
+        assert not (real / "a.md").exists()
+
+    def test_pi_bundle_files_are_found_through_a_symlinked_dir(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        from llm_prompts import install
+        from llm_prompts.install import _PI_FRONTEND, _previous_pi_bundle_files
+
+        real, alias = self._dirs(tmp_path)
+        monkeypatch.setattr(install, "_pi_rules_dir", lambda: real / "rules")
+        files = [str(alias / "agents" / "x.md"), str(alias / "rules" / "r.md")]
+
+        found = _previous_pi_bundle_files(
+            {_PI_FRONTEND: {"files": files}}, real / "agents", real / "AGENTS.md"
+        )
+
+        assert found == files
+
+    def test_carry_forward_matches_a_file_recorded_through_a_symlink(
+        self, tmp_path: Path
+    ) -> None:
+        from llm_prompts.install import _PI_FRONTEND, _carry_forward
+
+        real, alias = self._dirs(tmp_path)
+        (real / "x.md").write_text("old", encoding="utf-8")
+
+        assert _carry_forward(
+            _PI_FRONTEND,
+            real / "x.md",
+            "agent x.md",
+            {_PI_FRONTEND: {"files": [str(alias / "x.md")]}},
+        )

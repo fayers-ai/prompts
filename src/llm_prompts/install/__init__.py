@@ -115,7 +115,7 @@ from llm_prompts.render.template import (
 )
 from llm_prompts.size.prompt_lint import CHECKS, REPLY_CHECKS
 from . import overlay_memo
-from .dirs import _env_for, build_dirs
+from .dirs import _env_for, build_dirs, in_files, path_key, same_dir
 from .agent.variants import (
     _PI_SWITCHED_ROLES,
     _append_frontmatter_tokens,
@@ -3199,7 +3199,7 @@ def _install_agents(
                 for filepath in previous_files:
                     prev_path = Path(filepath)
                     if (
-                        prev_path.parent == agents_dir
+                        same_dir(prev_path.parent, agents_dir)
                         and prev_path.name.startswith(prefix)
                         and prev_path.name.endswith(".md")
                         and _carry_forward(
@@ -3230,7 +3230,7 @@ def _install_agents(
                 if gen_name in managed
                 or _agent_runtime_name(gen_name, gen_content) in runtime_names
                 or (
-                    str(agents_dir / gen_name) not in previous_files
+                    not in_files(agents_dir / gen_name, previous_files)
                     and os.path.lexists(agents_dir / gen_name)
                 )
             ]
@@ -3384,8 +3384,9 @@ def _previous_pi_bundle_files(
     return [
         f
         for f in previous_manifest.get(_PI_FRONTEND, {}).get("files", [])
-        if Path(f).parent in (agents_dir, _pi_rules_dir())
-        or Path(f) in (*agents_mds, agents_md.with_name(_CONDITIONAL_RULES_FILE))
+        if same_dir(Path(f).parent, agents_dir)
+        or same_dir(Path(f).parent, _pi_rules_dir())
+        or in_files(f, (*agents_mds, agents_md.with_name(_CONDITIONAL_RULES_FILE)))
     ]
 
 
@@ -3576,9 +3577,10 @@ def _install_pi_extensions(
     if sources:
         dest_dir.mkdir(parents=True, exist_ok=True)
     installed: list[str] = []
+    previous_keys = {path_key(f) for f in previous_files}
     for name, path in sources.items():
         dest = dest_dir / name
-        if dest.exists() and str(dest) not in previous_files:
+        if dest.exists() and path_key(dest) not in previous_keys:
             log(
                 "warn",
                 f"[pi] Skipped extension {name}: {dest} is not managed by llm-prompts.",
@@ -3591,9 +3593,12 @@ def _install_pi_extensions(
         else:
             _write_text(dest, _read_text(path))
         installed.append(str(dest))
-    for stale in set(previous_files) - set(installed):
+    installed_keys = {path_key(f) for f in installed}
+    for stale in set(previous_files):
+        if path_key(stale) in installed_keys:
+            continue
         stale_path = Path(stale)
-        if stale_path.parent == dest_dir:
+        if same_dir(stale_path.parent, dest_dir):
             if stale_path.is_dir():
                 shutil.rmtree(stale_path)
             else:
@@ -4343,8 +4348,8 @@ def _carry_forward(
     """
     previous_files = set(previous_manifest.get(agent_name, {}).get("files", []))
     if isinstance(skip_set, _AllExcept) and dest.resolve() not in skip_set.over_limit:
-        return str(dest) in previous_files
-    kept = str(dest) in previous_files and not dest.is_symlink()
+        return in_files(dest, previous_files)
+    kept = in_files(dest, previous_files) and not dest.is_symlink()
     if dest.is_symlink():
         dest.unlink()
     log(
@@ -4375,8 +4380,8 @@ def _cleanup_stale(
     rules_dir = _get_dirs().get(agent_name, {}).get("rules")
     previous_entry = previous_manifest.get(agent_name, {})
     previous_files = set(previous_entry.get("files", []))
-    current_set = set(current_files)
-    stale = previous_files - current_set
+    current_keys = {path_key(f) for f in current_files}
+    stale = {f for f in previous_files if path_key(f) not in current_keys}
 
     for filepath in sorted(stale):
         path = Path(filepath)
@@ -4384,7 +4389,8 @@ def _cleanup_stale(
             path.unlink()
             log("debug", f"[{agent_name}] Removed stale file: {path.name}")
             if (
-                path.parent != rules_dir
+                rules_dir is None
+                or not same_dir(path.parent, rules_dir)
                 or read_rendered_rule(agent_name, path.name) is None
             ):
                 _record_change("Removed", "stale files", path.name)
@@ -4627,7 +4633,7 @@ def uninstall(agent_names: list[str] | None = None, *, verbose: bool = False) ->
     manifest = read_manifest()
     targets = agent_names or list(manifest)
     kept = {
-        path
+        path_key(path)
         for name, entry in manifest.items()
         if name not in targets
         for path in entry.get("files", [])
@@ -4638,7 +4644,8 @@ def uninstall(agent_names: list[str] | None = None, *, verbose: bool = False) ->
             log("warn", f"[{name}] not installed; nothing to remove.")
             continue
         _remove_manifest_files(
-            name, [path for path in entry.get("files", []) if path not in kept]
+            name,
+            [path for path in entry.get("files", []) if path_key(path) not in kept],
         )
         delete_rendered_rules(name)
         if name == "cline":
@@ -4766,9 +4773,9 @@ def _install_extension_only(
     if _PI_FRONTEND not in targets:
         return refuse("pi is not an installed agent.")
     dest = _pi_agent_dir() / "extensions" / name
-    if dest.is_dir() != only.is_dir() or str(dest) not in previous_manifest.get(
-        _PI_FRONTEND, {}
-    ).get("files", []):
+    if dest.is_dir() != only.is_dir() or not in_files(
+        dest, previous_manifest.get(_PI_FRONTEND, {}).get("files", [])
+    ):
         return refuse(f"{dest} is not an extension installed by llm-prompts.")
     if not _running_overlays_resolve():
         return refuse("an overlay of the running llm-prompts could not be resolved.")
@@ -5014,7 +5021,7 @@ def main(
     )
     if pi_bundle_held:
         installed_files[_PI_FRONTEND].extend(
-            f for f in previous_pi_bundle if Path(f).parent == _pi_rules_dir()
+            f for f in previous_pi_bundle if same_dir(Path(f).parent, _pi_rules_dir())
         )
 
     pi_packages: list[str] | None = previous_manifest.get(_PI_FRONTEND, {}).get(
@@ -5144,7 +5151,7 @@ def main(
                 managed_agents = {
                     Path(f).name
                     for f in previous_pi_bundle
-                    if Path(f).parent == agents_dest
+                    if same_dir(Path(f).parent, agents_dest)
                 }
             else:
                 pi_dialect = (

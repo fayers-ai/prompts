@@ -60,3 +60,17 @@ def test_override_equal_to_account_default_is_ignored() -> None:
         Path("/h"), loaded, {"BASED_DIR": "/a/.based"}, account=Path("/a")
     )
     assert dirs["based"]["rules"] == Path("/h/.based/rules")
+
+
+def test_override_through_a_symlink_to_the_account_default_is_ignored(
+    tmp_path: Path,
+) -> None:
+    account = tmp_path / "local" / "home"
+    account.mkdir(parents=True)
+    alias = tmp_path / "home"
+    alias.symlink_to(account)
+    loaded = frontends.load(discover=lambda: (_Based,))
+    dirs = build_dirs(
+        alias, loaded, {"BASED_DIR": str(account / ".based")}, account=alias
+    )
+    assert dirs["based"]["rules"] == alias / ".based" / "rules"
