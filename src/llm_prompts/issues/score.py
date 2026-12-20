@@ -57,8 +57,15 @@ DEADLINE_BONUS, DEADLINE_DAYS = 30, 30
 EFFORT_FACTORS = {"Low": 1.0, "Medium": 0.9, "High": 0.6}
 UNSCORED_FACTOR = 0.9
 EFFORT_FLAGS = (
-    Flag("Several areas", 1, "The change spans several parts of the code."),
-    Flag("Design first", 1, "It needs a design decision before the code."),
+    Flag(
+        "Several areas", 1, "The body names 2+ repos to change and Open design is NO."
+    ),
+    Flag(
+        "Design first",
+        1,
+        "Open design is NO and the body has an Open questions section"
+        ' or a line starting "Open:".',
+    ),
     Flag("Open design", 3, "The design is still open, so the size is unknown."),
     Flag(
         "Agent only",
