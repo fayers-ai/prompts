@@ -39,7 +39,9 @@ roles: lead, reasoner, worker, surveyor, reviewer
 - A delegate MUST NOT wait on an external event (PR, CI, review, merge). It replies at once, handing the wait back to the lead with the PR and what it waits on.
 {% if has(FrontendCapability.PROCESS_TOOL) %}
 - To run a long command (server, watcher, long build) in the background while you keep working, SHOULD use the `process` tool, not a blocking `bash`.
-  A test or build run over a minute, except the full-suite gate, MUST go through `process` where other work remains.
+  A delegate may start only a server this way.
+  A test or build run over a minute, except the full-suite gate, MUST go through `process` where other work remains, except in a delegate.
+  A delegate MUST run each test or build run, the full-suite gate included, in the foreground with `bash` and an explicit `timeout`, as its processes stop when it ends.
 - A `process` regex pattern is a JavaScript RegExp with no flags, so MUST NOT start with `(?i)`. Use classes such as `[Ee]rror`.
 - A `process` watcher MUST set `on: "context"` on each `notify.logMatches` entry whose match needs no action (a server's ready line, a progress line),
   and `notify.onSuccess: "context"` where its exit needs none.
