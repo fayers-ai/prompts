@@ -13,7 +13,7 @@ import { bytesToTokens, usageTokens, utf8Bytes } from "./pi-context/tokens.ts";
 import { membersOf } from "./pi-context/live-view.ts";
 import { cacheRates, type CacheRates } from "./pi-context/usage/cache-rate.ts";
 import { PACE_EVENT, trackGrowth, type PaceSample } from "./pi-context/pace/note.ts";
-import { RUN_TYPE, RunSaves, savedRuns } from "./pi-context/run-saves.ts";
+import { RUN_TYPE, RunSaves, cachedRunEntries, savedRuns } from "./pi-context/run-saves.ts";
 import { formatDollars, formatTokens, trackRate } from "./core/status.js";
 
 export { trackRate };
@@ -248,7 +248,7 @@ function forkSessionFiles({ files = "", model, name, id }: Run): string[] {
 
 /** A team's members: from its run dir, else from the runs its retained sessions saved once the run dir is swept. */
 const membersOfTeam = (team: Run): Run[] =>
-	fs.existsSync(team.files ?? "") ? membersOf(team.files ?? "") : [...savedRuns(forkSessionFiles(team).flatMap((file) => readParsed(file, (text) => text.split("\n").filter((entry) => entry.includes(RUN_TYPE)).map((entry) => JSON.parse(entry)), [])), RUN_TYPE, new RunSaves(), (run) => run.owner === team.id).values()];
+	fs.existsSync(team.files ?? "") ? membersOf(team.files ?? "") : [...savedRuns(forkSessionFiles(team).flatMap((file) => cachedRunEntries(file)), RUN_TYPE, new RunSaves(), (run) => run.owner === team.id).values()];
 
 /** Records each fork run and team member that is not queued as a child of the root, a finished one with its last sampled context. A member of a team that is no longer live counts as finished, and an ended team's members are read only on the first sample that finds it ended. */
 export function addForkChildren(root: Scan, scans: Map<string, Scan>, runs: Run[]): void {

@@ -205,6 +205,42 @@ test("after a reload, a swept team's members are found in its retained session a
 	assert.equal((await ext.module.sampleChildren(scan, scans)).tree.cost, 0.5);
 });
 
+test("a live team's retained session is read again only after it changed", () => {
+	const file = join(dir, "agent", "sessions", "pi-context", "cachedteam-c1.jsonl");
+	const saved = (id: string) => line({ type: "custom", customType: "pi-context-run", data: { id, name: "member", role: "writer", state: "running", owner: "c1", files: join(dir, id), startedAt: 0 } });
+	const members = () => {
+		const root = ext.module.createScan("owner");
+		ext.module.addForkChildren(root, new Map(), [{ id: "c1", name: "cachedteam", role: "team", state: "running", files: join(dir, "team"), startedAt: 0 }]);
+		return [...root.children.keys()].filter((id) => id !== "c1");
+	};
+	writeFileSync(file, saved("m1"));
+	memory.touch(file, 1);
+	assert.deepEqual(members(), ["m1"]);
+	const reads = vi.spyOn(fs, "readFileSync");
+	reads.mockClear();
+	assert.deepEqual(members(), ["m1"]);
+	assert.equal(reads.mock.calls.filter(([path]) => path === file).length, 0);
+	writeFileSync(file, saved("m2"));
+	memory.touch(file, 1);
+	assert.deepEqual(members(), ["m2"]);
+});
+
+test("a retained team session that failed to stat or read is read again on the next sample", () => {
+	const file = join(dir, "agent", "sessions", "pi-context", "failteam-c1.jsonl");
+	const members = () => {
+		const root = ext.module.createScan("owner");
+		ext.module.addForkChildren(root, new Map(), [{ id: "c1", name: "failteam", role: "team", state: "running", files: join(dir, "team"), startedAt: 0 }]);
+		return [...root.children.keys()].filter((id) => id !== "c1");
+	};
+	writeFileSync(file, line({ type: "custom", customType: "pi-context-run", data: { id: "m1", name: "member", role: "writer", state: "running", owner: "c1", files: join(dir, "m1"), startedAt: 0 } }));
+	const denied = () => Object.assign(new Error("EACCES"), { code: "EACCES" });
+	vi.spyOn(fs, "statSync").mockImplementationOnce(() => { throw denied(); });
+	assert.deepEqual(members(), []);
+	vi.spyOn(fs, "readFileSync").mockImplementationOnce(() => { throw denied(); });
+	assert.deepEqual(members(), []);
+	assert.deepEqual(members(), ["m1"]);
+});
+
 test("an unreadable retained team session is skipped and the team's other sessions are still read", async () => {
 	const retained = join(dir, "agent", "sessions", "pi-context");
 	memory.mkdir(join(retained, "team-t1.jsonl"));

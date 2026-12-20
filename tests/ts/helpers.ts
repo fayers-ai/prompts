@@ -289,13 +289,14 @@ export interface MemoryFs {
 	remove(path: string): void;
 }
 
-type Entry = { text?: string; mtimeMs: number };
+type Entry = { text?: string; mtimeMs: number; ctimeMs?: number };
 
 const MEMORY_ROOT = "/mem";
 
 /** Serves the paths under MemoryFs.root from memory for the tests in this file, starting each test empty. */
 export function useMemoryFs(): MemoryFs {
 	const entries = new Map<string, Entry>();
+	let writes = 0;
 	const mocks: { mockRestore(): void }[] = [];
 	const missing = (file: string) => Object.assign(new Error(`ENOENT: no such file or directory, '${file}'`), { code: "ENOENT" });
 	const file = (path: string) => {
@@ -308,7 +309,7 @@ export function useMemoryFs(): MemoryFs {
 	};
 	const write = (path: string, text: string) => {
 		mkdir(dirname(path));
-		entries.set(path, { text, mtimeMs: Date.now() });
+		entries.set(path, { text, mtimeMs: Date.now(), ctimeMs: ++writes });
 	};
 	const remove = (path: string) => {
 		for (const key of [...entries.keys()]) if (key === path || key.startsWith(`${path}/`)) entries.delete(key);
@@ -323,7 +324,7 @@ export function useMemoryFs(): MemoryFs {
 			if (options?.throwIfNoEntry === false) return undefined;
 			throw missing(path);
 		}
-		return { size: Buffer.byteLength(entry.text ?? ""), mtimeMs: entry.mtimeMs, isDirectory: () => entry.text === undefined };
+		return { size: Buffer.byteLength(entry.text ?? ""), mtimeMs: entry.mtimeMs, ctimeMs: entry.ctimeMs, isDirectory: () => entry.text === undefined };
 	};
 	const fakes: Record<string, (...args: any[]) => unknown> = {
 		readFileSync: file,
