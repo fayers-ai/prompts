@@ -5,7 +5,7 @@ const GUARD_REFUSAL = /\b(?:again|force: true)\b[^\n]*\banyway\b|\bcosts more th
 const NO_MATCH_LAST_STAGE = /(?:^|\|)\s*(?:(?:grep|egrep|fgrep|rg|pgrep|diff|cmp|test|\[)\s|git(?:\s+(?:-C\s+\S+|-P|--no-pager))*\s+(?:grep\s|diff\s[^|]*(?:--quiet|--exit-code)(?:\s|$)|merge-base\s+--is-ancestor\s|rev-parse\s+--verify\s|cat-file\s+-e\s|ls-files\s+--error-unmatch\s))[^|]*$/
 const SCORE_GATE = /\bscore\.py\b/
 const QUOTED_OR_REDIRECT = /"(?:[^"\\]|\\.)*"|'[^']*'|\d*[<>]&\d+|\d*>&?-/g
-const FORK_TOOLS = new Set(['fork', 'fork_resume', 'fork_steer'])
+const FORK_TOOLS = new Set(['fork', 'fork_resume', 'fork_steer', 'Agent', 'Task', 'SendMessage'])
 const MEMORY_WRITE = /mcp__memory__(?:add_observations|create_entities|edit_observation|vote)/
 const OWNING_WORK_ACTIONS = new Set(['add', 'link', 'start'])
 const EXIT_LINE = /^Command exited with code (\d+)[ \t]*$/gm
@@ -58,7 +58,7 @@ const nestedCalls = (details, status) =>
 /** The call a successful retry must repeat: a bash call's first stage after any `cd <dir> &&`, else the tool and its target path. @param {string} toolName @param {Input} input */
 const callOf = (toolName, input) => (toolName === 'bash' ? afterCd(String(input?.command ?? '')).replace(FIRST_STAGE, '') : `${toolName} ${input?.path ?? input?.file_path ?? ''}`)
 
-/** Whether a successful call is a fork or a work add, link or start. @param {string} toolName @param {Input} input */
+/** Whether a successful call starts, resumes or steers an agent (the fai fork tools or the native Agent, Task and SendMessage tools) or is a work add, link or start. @param {string} toolName @param {Input} input */
 const owns = (toolName, input) => FORK_TOOLS.has(toolName) || (toolName === 'work' && OWNING_WORK_ACTIONS.has(String(input?.action)))
 
 /**
@@ -108,9 +108,9 @@ const noteText = (entries) =>
     'Maintenance mode: failed tool calls since the last turn:',
     ...entries.map(({ shown, count, isNew, open, covered }) => `- ${isNew ? 'NEW ' : ''}${shown} (x${count})${open ? ', not acted on' : covered ? ', covered' : ''}`),
     ...(entries.some(({ isNew }) => isNew)
-      ? ['MUST start an investigation fork for each NEW class, `work add` it, and track it to a fix. Do not only record it. Where a fork or ask already owns the class, `fork_steer` that fork or `work link` that ask instead, which marks the class covered.']
+      ? ['MUST start an agent to investigate each NEW class, `work add` it, and track it to a fix. Do not only record it. Where an agent or ask already owns the class, steer that agent or `work link` that ask instead, which marks the class covered.']
       : []),
-    ...(entries.some(({ open }) => open) ? ['MUST act on each failure marked not acted on in your next call: fix its cause and record the mistake and fix in memory, or hand it to a fork or work ask.'] : []),
+    ...(entries.some(({ open }) => open) ? ['MUST act on each failure marked not acted on in your next call: fix its cause and record the mistake and fix in memory, or hand it to an agent or work ask.'] : []),
   ].join('\n')
 
 /** Drops each unnoted failure of these exact calls, and a class left with none, as the calls now work. @param {Pending} pending @param {Set<string>} known @param {string[]} exacts */
