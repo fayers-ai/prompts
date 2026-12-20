@@ -381,6 +381,14 @@ describe("fork tool", () => {
 			assert.match(String(tool), new RegExp(`target ${path.join(parent, "ci")} does not exist\\. Did you mean ${path.join(parent, "prompts-ci")}\\?$`));
 		});
 
+		test("a target that was a landed writer's worktree names the fork and its source checkout", async () => {
+			const { appended } = await fork({ task: "STUB_WRITE", role: "writer", name: "landed" }, repo);
+			const worktree = JSON.parse((appended[0][1] as { text: string }).text.split("\n")[1]).worktree as string;
+			assert.equal(fs.existsSync(worktree), false);
+			const { tool } = await fork({ task: "STUB_INSPECT", name: "after", target: worktree }, repo);
+			assert.match(String(tool), new RegExp(`target ${worktree} does not exist\\. It was the worktree of fork landed, removed once its work landed\\. Use its source checkout ${repo}`));
+		});
+
 		test("a writer that switches branch keeps its worktree, with a short digest phrase and the full reason in the stored result", async () => {
 			const { tool, appended } = await fork({ task: "STUB_SWITCH", role: "writer", name: "switcher" }, repo);
 			assert.match(tool.details.digest, /\[merge: kept worktree: fork switched branch\]/);
