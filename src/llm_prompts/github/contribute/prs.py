@@ -116,6 +116,7 @@ def _open_pr(
     why: str = "",
     draft: bool = True,
     body: str = "",
+    closes: Sequence[int] = (),
 ) -> tuple[int, bool]:
     """Open a PR for ``branch`` titled ``title`` with ``body``, else the built body, a draft unless ``draft`` is false, and return its number, or that of the existing one and True."""
     try:
@@ -124,7 +125,7 @@ def _open_pr(
             base,
             f"{head_owner}{branch}",
             title,
-            body or pr_body(pr_template(repo, base), commits, depends_on, why),
+            body or pr_body(pr_template(repo, base), commits, depends_on, why, closes),
             draft,
         )
     except subprocess.CalledProcessError as error:

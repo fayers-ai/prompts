@@ -30,6 +30,10 @@ from llm_prompts.git.replay import rebuild
 from llm_prompts.git.worktrees import Link, WorktreeEntry, load_entries
 from llm_prompts.github import api as github_api
 from llm_prompts.github import contribute
+from llm_prompts.github.contribute.issue.branch import (
+    BranchPatternError,
+    branch_issues,
+)
 from llm_prompts.github.contribute import sync_cleanup
 from llm_prompts.github.contribute import (
     Commit,
@@ -5981,3 +5985,89 @@ def test_unrecorded_warning_names_the_prune_command(project: Project) -> None:
     assert "fai-prompts contribute prune-unrecorded" in (
         contribute.unrecorded_warning(project.repo, []) or ""
     )
+
+
+def test_a_pr_from_an_issue_branch_closes_that_issue(project: Project) -> None:
+    project.ready_worktree("fix/issue-42", "fix: a")
+    project.ready_worktree("feat/a", "feat: a")
+
+    assert project.run(apply=True) == 0
+
+    bodies = {
+        call[call.index("--title") + 1]: call[call.index("--body") + 1]
+        for call in project.gh_calls("pr", "create")
+    }
+    assert "Closes #42" in bodies["fix: a"]
+    assert "Closes" not in bodies["feat: a"]
+
+
+def _branch_pattern(value: str) -> None:
+    setup.config_path().write_text(
+        f"[contribute]\nissue_branch_pattern = {json.dumps(value)}\n",
+        encoding="utf-8",
+    )
+
+
+def test_a_custom_branch_pattern_closes_the_issue_it_finds(project: Project) -> None:
+    _branch_pattern(r"fix/(\d+)-")
+    project.ready_worktree("fix/77-thing", "fix: a")
+    project.ready_worktree("fix/issue-42", "fix: b")
+
+    assert project.run(apply=True) == 0
+
+    bodies = {
+        call[call.index("--title") + 1]: call[call.index("--body") + 1]
+        for call in project.gh_calls("pr", "create")
+    }
+    assert "Closes #77" in bodies["fix: a"]
+    assert "Closes" not in bodies["fix: b"]
+
+
+def test_an_empty_branch_pattern_adds_no_closes_line(project: Project) -> None:
+    _branch_pattern("")
+    project.ready_worktree("fix/issue-42", "fix: a")
+
+    assert project.run(apply=True) == 0
+
+    [create] = project.gh_calls("pr", "create")
+    assert "Closes" not in create[create.index("--body") + 1]
+
+
+@pytest.mark.parametrize("value", ["(", "issue-\\d+", "(a)(\\d+)"])
+def test_an_invalid_branch_pattern_is_refused(value: str, project: Project) -> None:
+    _branch_pattern(value)
+
+    with pytest.raises(BranchPatternError, match="issue_branch_pattern"):
+        branch_issues("fix/issue-42")
+
+
+@pytest.mark.parametrize("value", ["(", "issue-\\d+"])
+def test_sync_reports_an_invalid_branch_pattern_without_a_traceback(
+    value: str, project: Project, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _branch_pattern(value)
+    project.ready_worktree("fix/issue-42", "fix: a")
+
+    assert project.run(apply=True) == 1
+
+    output = capsys.readouterr().out
+    assert "fix/issue-42: contribute.issue_branch_pattern" in output
+    assert "Traceback" not in output
+    assert project.gh_calls("pr", "create") == []
+
+
+def test_an_issue_branch_is_not_refused_for_an_issues_section_the_template_requires(
+    project: Project,
+) -> None:
+    limits = project.repo / ".github/pr-body.json"
+    config = json.loads(limits.read_text(encoding="utf-8"))
+    config["optionalSections"] = ["Dependencies"]
+    limits.write_text(json.dumps(config), encoding="utf-8")
+    git(project.repo, "commit", "-q", "-am", "chore: require issues")
+    git(project.repo, "push", "-q", "origin", "main")
+    project.ready_worktree("fix/issue-42", "fix: a")
+
+    assert project.run(apply=True) == 0
+
+    [create] = project.gh_calls("pr", "create")
+    assert "Closes #42" in create[create.index("--body") + 1]
