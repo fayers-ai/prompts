@@ -121,6 +121,7 @@ def conditional_get(path: str, etag: str | None) -> Response:
             **({"If-None-Match": etag} if etag else {}),
         },
     )
+    last = "unknown error"
     for attempt in range(1, ATTEMPTS + 1):
         try:
             with urlopen(request, timeout=TIMEOUT_SECONDS) as reply:  # ruff: ignore[suspicious-url-open-usage]
@@ -128,11 +129,14 @@ def conditional_get(path: str, etag: str | None) -> Response:
         except HTTPError as error:
             if error.code not in TRANSIENT_CODES:
                 return _response(error, error.code)
-        except (URLError, TimeoutError):
-            pass
+            last = f"HTTP {error.code}"
+        except URLError as error:
+            last = str(error.reason)
+        except TimeoutError:
+            last = "timed out"
         if attempt < ATTEMPTS:
             time.sleep(RETRY_DELAY_SECONDS * attempt)
-    raise WatchError("GitHub is unreachable.")
+    raise WatchError(f"GitHub is unreachable ({last}).")
 
 
 def _message(body: str) -> str:
