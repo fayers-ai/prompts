@@ -249,6 +249,23 @@ def add_parsers(add_cmd: Callable[[str, str], argparse.ArgumentParser]) -> None:
     parser.add_argument("--due", action="store_true")
     parser.add_argument("--mark", nargs=2, metavar=("KEY", "STATE"))
     parser.add_argument("--check-title", nargs=2, metavar=("KEY", "TITLE"))
+    lead = add_cmd(
+        "set-lead", "Set a node's lead: release (merge upstream first) or step"
+    )
+    lead.add_argument("id")
+    lead.add_argument("value", choices=LEADS)
 
 
-COMMANDS: dict[str, Callable[[argparse.Namespace], None]] = {"prs": run}
+def set_lead(args: argparse.Namespace) -> None:
+    """Record a node's lead value, refusing a done node."""
+    import focus
+
+    if focus.require_known_node(args.dir, args.id)[args.id]["stage"] == "done":
+        raise SystemExit(f"'{args.id}' is done: its lead is fixed")
+    focus.set_front_line(args.dir, args.id, "lead", args.value, "lead")
+
+
+COMMANDS: dict[str, Callable[[argparse.Namespace], None]] = {
+    "prs": run,
+    "set-lead": set_lead,
+}

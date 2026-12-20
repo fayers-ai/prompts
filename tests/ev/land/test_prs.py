@@ -46,19 +46,30 @@ def node(mod: ModuleType, base: Path, name: str, *depends: str, **front: str) ->
         mod.cmd_pass(base, name)
 
 
-def prs(
-    mod: ModuleType, capsys: pytest.CaptureFixture[str], base: Path, *args: str
+def focus_cmd(
+    mod: ModuleType,
+    capsys: pytest.CaptureFixture[str],
+    command: str,
+    base: Path,
+    *args: str,
 ) -> tuple[int, list[str]]:
-    """Run focus.py prs on a plan dir, returning the exit code and the output lines."""
+    """Run a focus.py command on a plan dir, returning the exit code and output."""
     capsys.readouterr()
     code = 0
     try:
-        mod.run_command(mod.build_parser().parse_args(["prs", str(base), *args]))
+        mod.run_command(mod.build_parser().parse_args([command, str(base), *args]))
     except SystemExit as exc:
         if isinstance(exc.code, str):
             raise
         code = exc.code or 0
     return code, capsys.readouterr().out.splitlines()
+
+
+def prs(
+    mod: ModuleType, capsys: pytest.CaptureFixture[str], base: Path, *args: str
+) -> tuple[int, list[str]]:
+    """Run focus.py prs on a plan dir, returning the exit code and the output lines."""
+    return focus_cmd(mod, capsys, "prs", base, *args)
 
 
 def pr_nodes(lines: list[str], key: str) -> list[str]:
@@ -355,3 +366,26 @@ class TestCli:
         assert result.returncode == 1
         assert "missing front matter" in result.stderr
         assert "Traceback" not in result.stderr
+
+
+class TestSetLead:
+    """Tests for the set-lead command."""
+
+    def test_release_is_written_to_the_node(
+        self, mod: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        base = plan_dir(mod, tmp_path)
+        node(mod, base, "x")
+        assert focus_cmd(mod, capsys, "set-lead", base, "x", "release") == (
+            0,
+            ["x lead: release"],
+        )
+        assert "lead: release" in (base / "nodes" / "x.md").read_text()
+
+    def test_a_done_node_is_refused(
+        self, mod: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        base = plan_dir(mod, tmp_path)
+        node(mod, base, "x", done="1")
+        with pytest.raises(SystemExit, match="'x' is done: its lead is fixed"):
+            focus_cmd(mod, capsys, "set-lead", base, "x", "step")
