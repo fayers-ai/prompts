@@ -10,8 +10,8 @@ from typing import Any
 
 from .table import read_actuals
 
-_ESTIMATE_ERRORS = ((0.5, "<0.5"), (0.8, "0.5-0.8"), (1.25, "0.8-1.25"), (2, "1.25-2"))
-_BUCKETS = (*(name for _, name in _ESTIMATE_ERRORS), ">2")
+ESTIMATE_ERRORS = ((0.5, "<0.5"), (0.8, "0.5-0.8"), (1.25, "0.8-1.25"), (2, "1.25-2"))
+_BUCKETS = (*(name for _, name in ESTIMATE_ERRORS), ">2")
 
 
 def _estimate_error(minutes: float, estimate: float | None) -> str:
@@ -19,7 +19,7 @@ def _estimate_error(minutes: float, estimate: float | None) -> str:
     if not estimate:
         return "none"
     share = minutes / estimate
-    return next((name for limit, name in _ESTIMATE_ERRORS if share < limit), ">2")
+    return next((name for limit, name in ESTIMATE_ERRORS if share < limit), ">2")
 
 
 def _week(ts: int) -> str:
@@ -27,7 +27,8 @@ def _week(ts: int) -> str:
     return f"{year}-W{week:02}"
 
 
-def _table(header: list[str], rows: list[list[str]]) -> list[str]:
+def render_table(header: list[str], rows: list[list[str]]) -> list[str]:
+    """Return the lines of a table with a left-aligned first column."""
     columns = zip(header, *rows, strict=True)
     widths = [max(len(cell) for cell in column) for column in columns]
     return [
@@ -53,14 +54,14 @@ def build_report(rows: list[dict[str, Any]] | None = None) -> str:
             weeks[_week(row["ts"])].append(
                 _estimate_error(row["wallMs"] / 60_000, row["estimate"])
             )
-    error_table = _table(
+    error_table = render_table(
         ["week", "runs", *_BUCKETS],
         [
             [week, str(len(errors)), *(str(errors.count(b)) for b in _BUCKETS)]
             for week, errors in weeks.items()
         ],
     )
-    size_table = _table(
+    size_table = render_table(
         ["type", "runs", "tokens", "minutes"],
         [
             [

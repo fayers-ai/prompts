@@ -291,6 +291,10 @@ def _run_eta(args: argparse.Namespace) -> None:
         from .eta.table import write_table
 
         print(write_table())
+    elif args.eta_command == "backtest":
+        from .eta.backtest import report
+
+        print(report(as_json=args.json))
     else:
         from .eta.report import build_report
 

@@ -260,6 +260,15 @@ def estimate(
     return None
 
 
+def ceiling(table: dict[str, Any], key: dict[str, Any]) -> float | None:
+    """Return the p80 minutes of a new run of ``key``, or None with no row."""
+    for id_ in _ids(key):
+        row = table["rows"].get(id_)
+        if row and "0" in row["at"]:
+            return float(row["at"]["0"]["minutes"]["p80"])
+    return None
+
+
 _MIN_START_MS = 1_577_836_800_000  # 2020-01-01
 
 
