@@ -6,6 +6,7 @@ import path from "node:path";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { switchState } from "../pi-context/cd/prefix.ts";
 import { sendContinue } from "../pi-context/continue.ts";
 import { forkRegistry } from "../pi-context/registry.ts";
 
@@ -76,12 +77,16 @@ export default function (pi: ExtensionAPI) {
 				return;
 			}
 			const sessionFile = sessionFileIn(target, ctx.sessionManager as SessionManager);
+			switchState().switching = true;
 			const { cancelled } = await ctx.switchSession(sessionFile, {
 				withSession: async (replaced) => {
 					if (continueTask) await sendContinue(replaced, CONTINUE_MESSAGE);
 				},
 			});
-			if (cancelled) fs.rmSync(sessionFile, { force: true });
+			if (cancelled) {
+				switchState().switching = false;
+				fs.rmSync(sessionFile, { force: true });
+			}
 		},
 	});
 }

@@ -2,6 +2,7 @@
 import { getCurrentSystemMessage } from "@earendil-works/pi-ai";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { branchOf } from "./pi-context/branch.ts";
+import { switchState, takeSwitchedPrefix } from "./pi-context/cd/prefix.ts";
 
 const CWD_SECTION = "cwd";
 const MOVED_SECTIONS = [CWD_SECTION];
@@ -196,22 +197,34 @@ export function changedPrefixParts(previous: Record<string, string>, payload: Pr
 	return { current, changed: names.filter((name) => previous[name] !== current[name]) };
 }
 
+// A system patch entry explains a changed prefix, except right after a directory switch.
+function reportDrift(notify: (message: string, level: "warning") => void, changed: string[], afterSwitch: boolean, knownPatch: boolean): void {
+	if (changed.length === 0) return;
+	if (afterSwitch) notify(`prefix changed by the directory switch: ${changed.join("|")}`, "warning");
+	else if (!knownPatch) notify(`prefix changed: ${changed.join("|")}`, "warning");
+}
+
+// A /cd switch loads a new copy of this extension, so it reads the old prefix back from a global store (afterSwitch).
+const lastUserAt = (sessionManager: Parameters<typeof branchOf>[0]): number =>
+	branchOf(sessionManager)
+		.flatMap((entry) => (entry.type === "message" && entry.message.role === "user" ? [entry.message.timestamp] : []))
+		.pop() ?? 0;
+
 export default function (pi: ExtensionAPI) {
 	let previousPrefix: Record<string, string> = {};
 	let systemEntries = 0;
 	let pendingPrompted = false;
 	let triggered = false;
 	let lastPromptedAt = 0;
-
+	let afterSwitch = false;
 	pi.on("session_start", (_event, ctx) => {
 		pendingPrompted = false;
 		triggered = false;
-		previousPrefix = {};
+		const carried = takeSwitchedPrefix();
+		afterSwitch = carried !== undefined;
+		previousPrefix = carried ?? {};
 		systemEntries = 0;
-		const lastUser = branchOf(ctx.sessionManager)
-			.flatMap((entry) => (entry.type === "message" && entry.message.role === "user" ? [entry.message.timestamp] : []))
-			.pop();
-		lastPromptedAt = lastUser ?? 0;
+		lastPromptedAt = lastUserAt(ctx.sessionManager);
 	});
 	pi.on("before_agent_start", () => {
 		pendingPrompted = true;
@@ -225,8 +238,10 @@ export default function (pi: ExtensionAPI) {
 		const { current, changed } = changedPrefixParts(previousPrefix, event.payload as Prefix);
 		if (Object.keys(current).length === 0) return;
 		const entries = branchOf(ctx.sessionManager).filter((entry) => entry.type === "message" && entry.message.role === "system").length;
-		if (changed.length > 0 && entries === systemEntries) ctx.ui.notify(`prefix changed: ${changed.join("|")}`, "warning");
+		reportDrift((message, level) => ctx.ui.notify(message, level), changed, afterSwitch, entries !== systemEntries);
+		afterSwitch = false;
 		previousPrefix = current;
+		switchState().prefix = current;
 		systemEntries = entries;
 	});
 	pi.on("context_with_system", (event, ctx) => {
