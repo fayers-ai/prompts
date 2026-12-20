@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 from typing import Any
@@ -427,6 +428,37 @@ def test_a_wave_with_nothing_merged_still_lists_due_prs_and_cleans_probes(
     ]
     assert f'prs "{_PLAN}" --due' in output["calls"][0]["prompt"]
     assert output["result"]["due"] == ["PR_OPEN pkg feat"]
+
+
+def test_the_land_runner_line_makes_the_logs_dir_before_entering_a_missing_state_dir(
+    tmp_path: Path,
+) -> None:
+    """The runner line of a land step runs in bash with no state dir yet."""
+    plan = tmp_path / "plan"
+    output = _land(
+        tmp_path,
+        {"shell": {"triage": []}},
+        plan=str(plan),
+        finish=True,
+        merged=[],
+        last=True,
+    )
+    prompt = output["calls"][0]["prompt"]
+    line = re.search(r"^ {3}(.* 2>&1)$", prompt, re.MULTILINE)
+    assert line
+    state = Path(f"/tmp/eagle-vision{plan}")  # ruff: ignore[hardcoded-temp-file]
+    prefix = line[1].split(" && ")[:-1]
+    try:
+        done = subprocess.run(
+            [str(shutil.which("bash")), "-c", " && ".join([*prefix, "pwd"])],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert done.returncode == 0, done.stderr
+        assert (state / "wave-1" / "t1").is_dir()
+    finally:
+        shutil.rmtree(state, ignore_errors=True)
 
 
 def test_due_prs_come_back_verbatim(tmp_path: Path) -> None:

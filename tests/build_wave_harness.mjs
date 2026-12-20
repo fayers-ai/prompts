@@ -42,7 +42,7 @@ const runner = async (prompt, label) => {
   const prefixes = [...prompt.match(/starts with (.*), verbatim/)[1].matchAll(/"([^"]*)"/g)].map(m => m[1])
   const replies = scenario.shell ?? (scriptedKey(label, scenario.stub ?? {}) === undefined ? null : scenario.stub)
   if (replies) return { lines: scripted(label, replies).filter(l => prefixes.some(p => l.startsWith(p))) }
-  const commands = [...prompt.matchAll(/^ {3}(cd \S+ && .*)$/gm)].map(m => m[1])
+  const commands = [...prompt.matchAll(/^ {3}(mkdir -p \S+ && cd \S+ && .*)$/gm)].map(m => m[1])
   const file = prompt.match(/to (\S+\.sh) with the Write tool/)?.[1]
   const log = file ? file.replace(/\.sh$/, '.log') : commands[0].match(/ (\S+\.log) 2>&1$/)[1]
   mkdirSync(dirname(log), { recursive: true })

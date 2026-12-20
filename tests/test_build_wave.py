@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 from contextlib import redirect_stdout
@@ -639,6 +640,28 @@ class TestBuildWave:
         (escalation,) = out["result"]["escalations"]
         assert "outside the node's Scope" in escalation["reason"]
         assert not [c for c in out["calls"] if c["label"].startswith("impl")]
+
+    def test_the_runner_line_makes_the_logs_dir_before_entering_a_missing_state_dir(
+        self, bare: Project
+    ) -> None:
+        plan = bare.root / "plan"
+        out = bare.run(scripted_shell(bare, "alpha"), plan=str(plan))
+        scout = next(c["prompt"] for c in out["calls"] if c["label"] == "scout:wave-1")
+        line = re.search(r"^ {3}(.* 2>&1)$", scout, re.MULTILINE)
+        assert line
+        state = Path(f"/tmp/eagle-vision{plan}")
+        prefix = line[1].split(" && ")[:-1]
+        try:
+            done = subprocess.run(
+                ["bash", "-c", " && ".join([*prefix, "pwd"])],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            assert done.returncode == 0, done.stderr
+            assert (state / "wave-1" / "t1").is_dir()
+        finally:
+            shutil.rmtree(state, ignore_errors=True)
 
     def test_probe_tests_gate_and_checks_run_the_focus_subcommands(
         self, bare: Project

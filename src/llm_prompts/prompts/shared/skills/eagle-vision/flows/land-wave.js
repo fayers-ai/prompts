@@ -48,7 +48,7 @@ const focusPrompt = (task, file, cmds, prefixes) => `${COMMON}
 
 Your task: ${task}. Edit no file.
 Run these commands in order, one per shell call (timeout 600000 ms). Stop running commands after the first one that exits non-zero or times out; never re-run one.
-${cmds.map((c, i) => `   cd ${ROOT} && mkdir -p ${LOGS} && ${c} ${i ? '>>' : '>'} ${file}.log 2>&1`).join('\n')}
+${cmds.map((c, i) => `   mkdir -p ${LOGS} && cd ${ROOT} && ${c} ${i ? '>>' : '>'} ${file}.log 2>&1`).join('\n')}
 ${readStep(file, prefixes)}`
 
 const fail = (n, status, reason, log = '') => ({ ok: false, id: n.id, status, reason, log })
