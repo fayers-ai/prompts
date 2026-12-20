@@ -42,7 +42,7 @@ test("refuses a writer whose target is a linked worktree with uncommitted work, 
 	assert.equal(await checkoutOf(tree, true, true), tree);
 	fs.writeFileSync(path.join(tree, "work.txt"), "x");
 	assert.equal(await checkoutOf(tree, true), tree);
-	await assert.rejects(checkoutOf(tree, true, true), /holds uncommitted changes.*commit them there first/);
+	await assert.rejects(checkoutOf(tree, true, true), /holds uncommitted changes.*commit them there first.*git add -N \.` and .*git diff --binary HEAD > <file>.*outside the checkout.*git apply <file>/);
 	assert.equal(await checkoutOf(tree, false), tree);
 	assert.equal(await checkoutOf(tree, false, true), tree);
 });
