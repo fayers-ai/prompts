@@ -58,6 +58,7 @@ metadata:
 
 - MUST notify, through a notification tool where one is available, only when work is blocked on the user now:
   a parked ask, an approval, a login or secret, or a permission denial.
+  Where an `asks` pin reaches the user's phone, the pin is the notification, so MUST NOT send a second one for it.
 - MUST NOT notify for progress, a finished fork, a CI pass, a merge, a READY change or a milestone.
   MUST batch these, choices decided alone and findings into the handover summary.
 - Where no notification tool is available, MUST put each block in the final reply.
