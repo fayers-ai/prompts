@@ -22,6 +22,8 @@ The seeded `pi-permission-system` config asks before `git push`, `gh pr` and `gh
 
 Each extension file starts with a header that says what it does and lists its commands, its `llmPrompts` keys in pi's `settings.json`, and its env vars with their defaults.
 
+`live-session` writes `live-sessions/<pid>.json` under the pi agent directory while an interactive session runs, with the pid, process start, session id and file, working directory, name, and a busy or idle status. It removes the file when the session ends. Only terminal UI sessions write one, not print or RPC sessions.
+
 `context-total` samples token rates every few seconds in the terminal UI, with the footer on or off. `checkpoint` uses them to add a `[pace]` note to a tool result in the main session. The note appears when the context nears its limit, which is the lower of `ceiling_tokens` under `[context]` in `config.toml` (default 160000) and the window minus pi's compaction reserve, at the minutes in the `pace_minutes` list (default `[15, 5]`). The note also appears when the session's token rate changes by 50% or more, at most once per 10 minutes. `nudge_tokens` and `fold_shape` under `[context]` set the checkpoint reminder and where a rewind puts its fold. Install moves pi's old `llmPrompts.checkpoint` values from `settings.json` into `[context]`. After a hand edit of `config.toml`, run `fai-prompts update`.
 
 ## Headless runs
