@@ -22,7 +22,7 @@ description: File an issue in a repo's tracker, with or without the user's appro
 
   Use `--type` if the owner has issue types (`gh api orgs/<owner>/issue-types`), else label `bug` or `enhancement` for a Bug or Feature if the repo has it.
 - On GitHub, MUST follow the `llm-prompts` skill's `issue-rules.md` part before filing.
-- For a `work.own_repos` repo, MUST file with `fai-prompts issue create -R <repo> --title T --body-file FILE`. It:
+- For a fai repo, MUST use `fai-prompts issue create -R <repo> --title T --body-file F`. It refuses other repos and:
   - Refuses likely duplicates until you check them and pass `--checked-duplicates`.
   - Refuses without tagger flags. Run both taggers yourself on a cheap model with only its prompt, title and body.
     Pass `--flag` or `--no-flags`, `--effort-flag` or `--no-effort-flags`, and `--lines`.

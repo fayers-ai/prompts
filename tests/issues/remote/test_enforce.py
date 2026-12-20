@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 pytestmark = pytest.mark.usefixtures("setup")
-ARGS = ("create", "-R", "acme/app", "--title", "Stop the crash on start")
+ARGS = ("create", "-R", "fayers-ai/prompts", "--title", "Stop the crash on start")
 
 
 @pytest.fixture
@@ -28,7 +28,7 @@ def setup(
     monkeypatch: pytest.MonkeyPatch, isolated_config_dir: Path
 ) -> list[fields.NewIssue]:
     (isolated_config_dir / "config.toml").write_text(
-        '[work]\nown_repos = ["github.com/acme/*"]\n', encoding="utf-8"
+        '[work]\nown_repos = ["github.com/fayers-ai/*"]\n', encoding="utf-8"
     )
     monkeypatch.setattr(fields, "has_priority_fields", lambda owner: True)
     monkeypatch.setattr(sys, "stdin", io.StringIO("Body"))
@@ -36,7 +36,7 @@ def setup(
 
     def create_issue(repo: str, issue: fields.NewIssue) -> str:
         made.append(issue)
-        return "https://github.com/acme/app/issues/7"
+        return "https://github.com/fayers-ai/prompts/issues/7"
 
     monkeypatch.setattr(fields, "create_issue", create_issue)
     monkeypatch.setattr(enforce, "duplicates", lambda *_a: [])
@@ -226,7 +226,7 @@ def test_create_sets_a_status_only_where_none_is_set(
     assert ({"i": "I", "s": "B"} in calls) == (not set_status)
     assert ("Status: Backlog" in capsys.readouterr().out) == bool(printed)
     assert posted == [
-        ("POST", "/repos/acme/app/issues/3/sub_issues", {"sub_issue_id": 99})
+        ("POST", "/repos/fayers-ai/prompts/issues/3/sub_issues", {"sub_issue_id": 99})
     ]
 
 

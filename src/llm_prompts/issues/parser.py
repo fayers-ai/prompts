@@ -6,9 +6,15 @@ from typing import TYPE_CHECKING
 
 from llm_prompts.github.any_repo import repo_slug
 from llm_prompts.issues.score import EFFORT_FLAG_NAMES, FLAG_NAMES
+from llm_prompts.tools.repos import normalize_repo
 
 if TYPE_CHECKING:
     import argparse
+
+
+def _fai_slug(value: str) -> str:
+    """Return ``value`` as OWNER/NAME, accepting a URL or host form."""
+    return repo_slug(normalize_repo(value))
 
 
 def _add_flag_arguments(parser: argparse.ArgumentParser, required: bool) -> None:
@@ -60,7 +66,7 @@ def _add_issue_parser(
     create = issue_sub.add_parser(
         "create", help="Create an issue with its priority and effort inputs."
     )
-    create.add_argument("-R", "--repo", type=repo_slug, required=True)
+    create.add_argument("-R", "--repo", type=_fai_slug, required=True)
     create.add_argument("--title", required=True)
     create.add_argument(
         "--body-file", required=True, help="The issue body file, or - for stdin."

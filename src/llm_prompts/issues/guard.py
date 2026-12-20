@@ -1,4 +1,4 @@
-"""Block raw `gh` issue creation for repos in `work.own_repos`."""
+"""Block raw `gh` issue creation for the fai repos in `work.own_repos`."""
 
 from __future__ import annotations
 
@@ -11,13 +11,14 @@ from cline_hooks.handlers.search_scope import effective_cwd
 from llm_prompts.config.settings import configured_list
 from llm_prompts.config.values.repos import is_own
 from llm_prompts.guards.shell import gh_calls
+from llm_prompts.tools.repos import is_fai_repo, normalize_repo
 
 _ISSUES_PATH = re.compile(
     r"(?:https?://[^/]+/(?:api/v3/)?|/)?repos/[\w.-]+/[\w.-]+/issues/?$"
 )
 _MESSAGE = (
     "MUST NOT create an issue in {repo} with raw `gh`: "
-    "it matches `work.own_repos`. "
+    "it is a fai repo in `work.own_repos`. "
     "MUST use `fai-prompts issue create -R {repo} --title T --body-file FILE`. "
     "It searches for duplicates and runs the taggers itself."
 )
@@ -40,7 +41,9 @@ def _creates(words: list[str]) -> bool:
 
 
 def raw_issue_block(command: str, root: str = "") -> str | None:
-    """Return a block for raw issue creation in an own repo, else None.
+    """Return a block for raw issue creation in a fai repo, else None.
+
+    Blocks only the fai repos that `work.own_repos` matches.
 
     Returns:
         The block message.
@@ -60,6 +63,7 @@ def raw_issue_block(command: str, root: str = "") -> str | None:
             continue
         cwd = effective_cwd(commands, index, root or str(Path.cwd()))
         for repo in gh_calls.write_repos(cmd.words, cwd):
-            if is_own(repo, patterns):
+            slug = normalize_repo(repo)
+            if is_fai_repo(slug) and is_own(slug, patterns):
                 return _MESSAGE.format(repo=repo)
     return None
