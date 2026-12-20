@@ -23,7 +23,7 @@ from llm_prompts import cli
 
 from .constants import _MEMORY_TOOL, _PARTIAL_INSTALL_FAILURES, _UPDATE_RESUME_ENV
 from .helpers import _print_components, _print_held
-from .installed import _reexec_update
+from .installed import _reexec_update, _server_code_hash
 
 
 def run_update(args: argparse.Namespace, run: telemetry.Run) -> None:
@@ -105,6 +105,7 @@ def run_update(args: argparse.Namespace, run: telemetry.Run) -> None:
         dists_before_setup = {
             name: cli._get_installed_dist(name) for name in cli._RUN_SETUP_TRACKED_TOOLS
         }
+        memory_code_before = _server_code_hash(_MEMORY_TOOL)
         standalone_before_setup = cli._standalone_tool_envs()
         stale = detect_stale_local_tools()
         changed_sources |= detect_changed_configured_tools()
@@ -119,14 +120,28 @@ def run_update(args: argparse.Namespace, run: telemetry.Run) -> None:
         for name in cli._RUN_SETUP_TRACKED_TOOLS:
             if cli._get_installed_dist(name) != dists_before_setup[name]:
                 changed_sources.add(name)
-        changed_sources |= standalone_before_setup - cli._standalone_tool_envs()
+        memory_code_after = _server_code_hash(_MEMORY_TOOL)
+        if memory_code_before and memory_code_after:
+            restart_memory = memory_code_before != memory_code_after
+        else:
+            restart_memory = _MEMORY_TOOL in changed_sources
+        removed_envs = standalone_before_setup - cli._standalone_tool_envs()
+        changed_sources |= removed_envs
+        restart_memory |= _MEMORY_TOOL in removed_envs
         if upgraded:
-            _reexec_update(changed_sources, size_baseline, run, move_failures | held)
+            _reexec_update(
+                changed_sources,
+                size_baseline,
+                run,
+                move_failures | held,
+                restart_memory,
+            )
     else:
         state = json.loads(resumed)
         run.restore(state.get("telemetry"))
         held = state.get("held", {})
         changed_sources = set(state["changed_sources"])
+        restart_memory = state.get("restart_memory", _MEMORY_TOOL in changed_sources)
         size_baseline = {Path(path): h for path, h in state["size_baseline"].items()}
 
     install_failure = install_main(
@@ -137,7 +152,7 @@ def run_update(args: argparse.Namespace, run: telemetry.Run) -> None:
     if changed_sources:
         cli._reconfigure_agents(manifest, memory_changed=memory_changed)
     if (
-        (source := old_memory_source()) or memory_changed
+        (source := old_memory_source()) or restart_memory
     ) and not serves_another_home():
         cli._flush_memory_telemetry()
         held.update(cli._auto_migrate_memory_db(source))
