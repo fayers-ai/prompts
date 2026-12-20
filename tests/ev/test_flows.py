@@ -1,0 +1,233 @@
+"""Tests for the eagle-vision build-plan loop against stub child scripts."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import shutil
+import subprocess
+from typing import Any
+
+from conftest import skill_script_path
+import pytest
+
+_BUILD_PLAN = skill_script_path("eagle-vision", "flows/build-plan.js")
+_HARNESS = Path(__file__).parent.parent / "build_wave_harness.mjs"
+_PLAN = "/plans/p"
+_SKILL = "/skills/eagle-vision"
+_NOT_READABLE = (
+    "cannot read {path}: the plan dir must be under the session's working directory"
+    " or an added dir (/add-dir)"
+)
+
+pytestmark = [
+    pytest.mark.skipif(shutil.which("node") is None, reason="node missing"),
+    pytest.mark.real_io,
+]
+
+_BUILD_STUB = """export const meta = { name: 'stub-build', description: 'stub' }
+const REPLIES = %s
+return REPLIES[args.replay ? 'replay:' + args.replay.id : String(args.wave)]
+"""
+_LAND_STUB = """export const meta = { name: 'stub-land', description: 'stub' }
+const REPLIES = %s
+const kind = args.finish ? 'finish' : args.resolve ? 'resolve' : 'first'
+return REPLIES[args.wave + ':' + kind] ?? { conflicts: [], escalations: [], due: [] }
+"""
+
+
+def _node(node_id: str) -> dict[str, str]:
+    """A passed build node."""
+    return {
+        "id": node_id,
+        "branch": f"ev-{node_id}",
+        "commit": "abc",
+        "pkgDir": f"/pkgs/{node_id}",
+    }
+
+
+def _built(*ids: str, last: bool = False, **extra: Any) -> dict[str, Any]:
+    """A build-wave reply that passed the given nodes."""
+    return {
+        "passed": [_node(i) for i in ids],
+        "escalations": [],
+        "notReady": [],
+        "last": last,
+        "probeDirs": [],
+        "leadDue": [],
+        "touched": [],
+        **extra,
+    }
+
+
+def _run(
+    tmp_path: Path,
+    builds: dict[str, Any],
+    lands: dict[str, Any],
+    scenario: dict[str, Any] | None = None,
+    **args: Any,
+) -> dict[str, Any]:
+    """Run build-plan.js beside its stub children in the harness."""
+    shutil.copy(_BUILD_PLAN, tmp_path / "build-plan.js")
+    (tmp_path / "build-wave.js").write_text(_BUILD_STUB % json.dumps(builds))
+    (tmp_path / "land-wave.js").write_text(_LAND_STUB % json.dumps(lands))
+    config = tmp_path / "config.json"
+    config.write_text(
+        json.dumps(
+            {
+                "script": str(tmp_path / "build-plan.js"),
+                "args": {
+                    "plan": _PLAN,
+                    "skill": _SKILL,
+                    "scripts": str(tmp_path),
+                    "from": 1,
+                    "to": 2,
+                    "stamp": "t1",
+                    **args,
+                },
+                "scenario": scenario or {},
+            }
+        )
+    )
+    done = subprocess.run(
+        [str(shutil.which("node")), str(_HARNESS), str(config)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    output: dict[str, Any] = json.loads(done.stdout)
+    assert output["errors"] == []
+    return output
+
+
+def _calls(output: dict[str, Any]) -> list[str]:
+    """The child scripts called, each with the wave and its kind."""
+    return [
+        f"{w['script']}:{w['args']['wave']}"
+        + (":replay" if w["args"].get("replay") else "")
+        + (":resolve" if w["args"].get("resolve") else "")
+        + (":finish" if w["args"].get("finish") else "")
+        for w in output["workflows"]
+    ]
+
+
+def test_two_waves_run_and_stop_clean(tmp_path: Path) -> None:
+    """A two-wave plan builds, lands and finishes each wave, then stops done."""
+    output = _run(tmp_path, {"1": _built("a"), "2": _built("b", last=True)}, {})
+    assert output["result"]["stop"] == "done"
+    assert output["result"]["resume"] is None
+    assert _calls(output) == [
+        "build-wave.js:1",
+        "land-wave.js:1",
+        "land-wave.js:1:finish",
+        "build-wave.js:2",
+        "land-wave.js:2",
+        "land-wave.js:2:finish",
+    ]
+    finish = output["workflows"][2]["args"]
+    assert finish["merged"] == ["a"]
+    assert finish["unmerged"] == []
+
+
+def test_a_wave_escalation_stops_before_the_next_wave(tmp_path: Path) -> None:
+    """A build escalation still lands and finishes its wave, then stops the loop."""
+    output = _run(
+        tmp_path, {"1": _built("a", escalations=["gate red"]), "2": _built("b")}, {}
+    )
+    result = output["result"]
+    assert result["stop"] == "escalation"
+    assert result["wave"] == 1
+    assert result["escalations"] == ["gate red"]
+    assert result["resume"]["from"] == 1
+    assert "build-wave.js:2" not in _calls(output)
+    assert _calls(output)[-1] == "land-wave.js:1:finish"
+
+
+@pytest.mark.parametrize(
+    ("build", "stop"),
+    [
+        ({"notReady": ["n"]}, "notReady"),
+        ({"leadDue": ["n"]}, "leadDue"),
+    ],
+)
+def test_a_not_ready_or_lead_node_stops_the_loop(
+    tmp_path: Path, build: dict[str, Any], stop: str
+) -> None:
+    """A node not ready, or one for the lead, stops the loop after its wave."""
+    output = _run(tmp_path, {"1": _built("a", **build), "2": _built("b")}, {})
+    assert output["result"]["stop"] == stop
+    assert "build-wave.js:2" not in _calls(output)
+
+
+def test_a_due_pr_stops_the_loop(tmp_path: Path) -> None:
+    """A PR that land-wave names as due stops the loop."""
+    lands = {"1:finish": {"conflicts": [], "escalations": [], "due": ["#12"]}}
+    output = _run(tmp_path, {"1": _built("a"), "2": _built("b")}, lands)
+    assert output["result"]["stop"] == "due"
+    assert output["result"]["due"] == ["#12"]
+
+
+def test_a_resolved_replay_merges_the_node(tmp_path: Path) -> None:
+    """A conflict is replayed, landed with the resolver, then counts as merged."""
+    conflict = {"conflicts": [_node("a")], "escalations": [], "due": []}
+    output = _run(
+        tmp_path,
+        {"1": _built("a", "b", last=True), "replay:a": _built("a")},
+        {"1:first": conflict},
+        to=1,
+    )
+    assert output["result"]["stop"] == "done"
+    assert _calls(output) == [
+        "build-wave.js:1",
+        "land-wave.js:1",
+        "build-wave.js:1:replay",
+        "land-wave.js:1:resolve",
+        "land-wave.js:1:finish",
+    ]
+    replay, resolve, finish = (output["workflows"][i]["args"] for i in (2, 3, 4))
+    assert replay["stamp"] == "t1-a"
+    assert resolve["passed"][0]["id"] == "a"
+    assert resolve["unmerged"] == ["a"]
+    assert finish["merged"] == ["b", "a"]
+    assert finish["unmerged"] == []
+
+
+def test_a_replay_that_conflicts_again_escalates(tmp_path: Path) -> None:
+    """A node still in conflict after the resolver escalates, its wave finishes."""
+    conflict = {"conflicts": [_node("a")], "escalations": [], "due": []}
+    output = _run(
+        tmp_path,
+        {"1": _built("a"), "2": _built("b"), "replay:a": _built("a")},
+        {"1:first": conflict, "1:resolve": conflict},
+    )
+    result = output["result"]
+    assert result["stop"] == "escalation"
+    assert result["wave"] == 1
+    assert result["escalations"] == ["a still conflicts after the resolver"]
+    assert _calls(output)[-1] == "land-wave.js:1:finish"
+    assert output["workflows"][-1]["args"]["unmerged"] == ["a"]
+
+
+def test_a_child_throw_stops_with_its_message(tmp_path: Path) -> None:
+    """A child throw stops the loop with the path text and the child's message."""
+    output = _run(
+        tmp_path,
+        {"1": _built("a"), "2": _built("b")},
+        {},
+        scenario={"workflow_error": {"land-wave.js": "boom"}},
+    )
+    result = output["result"]
+    assert result["stop"] == "error"
+    assert result["wave"] == 1
+    assert result["error"] == "land-wave.js: boom"
+    assert result["escalations"] == [
+        _NOT_READABLE.format(path=f"{tmp_path}/land-wave.js")
+    ]
+
+
+def test_probe_only_builds_one_probe_and_stops(tmp_path: Path) -> None:
+    """ProbeOnly passes through to build-wave and lands nothing."""
+    output = _run(tmp_path, {"1": _built("a")}, {}, probeOnly=True)
+    assert output["result"]["stop"] == "probe"
+    assert _calls(output) == ["build-wave.js:1"]
+    assert output["workflows"][0]["args"]["probeOnly"] is True

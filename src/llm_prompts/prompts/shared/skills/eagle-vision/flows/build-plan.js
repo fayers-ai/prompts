@@ -1,0 +1,66 @@
+export const meta = {
+  name: 'eagle-vision-build-plan',
+  description: 'Build an eagle-vision plan wave by wave with build-wave and land-wave, replaying each merge conflict through the resolver, until the last wave or the first stop',
+  whenToUse: 'The one script the lead runs to build a plan; args = {plan, skill, scripts, from, to, stamp}, optionally probeOnly, resume or rebuild (they apply to wave from); plan, skill and scripts are absolute paths, scripts holds build-wave.js and land-wave.js, stamp a new unique string per run',
+}
+
+const ARGS = args !== null && typeof args === 'object' ? args : {}
+const { plan: PLAN, skill: SKILL, scripts: SCRIPTS, stamp: STAMP } = ARGS
+const FROM = Number(ARGS.from)
+const TO = Number(ARGS.to)
+const PROBE_ONLY = ARGS.probeOnly === true
+const PATH_RE = /^(\/[A-Za-z0-9._-]+)+$/
+if (![FROM, TO].every(Number.isInteger) || FROM < 1 || TO < FROM || ![PLAN, SKILL, SCRIPTS].every(p => typeof p === 'string' && PATH_RE.test(p)) || typeof STAMP !== 'string' || !/^[A-Za-z0-9._-]+$/.test(STAMP)) throw new Error(`args must be {plan, skill, scripts, from, to, stamp}, plan, skill and scripts absolute paths, stamp a unique [A-Za-z0-9._-] string; got ${JSON.stringify(args)}`)
+
+const BASE = { plan: PLAN, skill: SKILL }
+const UNREADABLE = path => `cannot read ${path}: the plan dir must be under the session's working directory or an added dir (/add-dir)`
+const list = value => Array.isArray(value) ? value : []
+
+const call = async (name, childArgs) => {
+  const path = `${SCRIPTS}/${name}.js`
+  try { return await workflow({ scriptPath: path }, childArgs) } catch (e) { throw { thrown: true, escalation: UNREADABLE(path), error: `${name}.js: ${e.message}` } }
+}
+
+let wave = FROM
+const resumeArgs = () => ({ ...BASE, scripts: SCRIPTS, from: wave, to: TO, stamp: STAMP, resume: true })
+const stopped = (stop, extra) => ({ stop, wave, escalations: [], notReady: [], leadDue: [], due: [], ...extra, resume: ['done', 'probe'].includes(stop) ? null : resumeArgs() })
+const build = (extra, stamp = STAMP) => call('build-wave', { ...BASE, stamp, wave, resume: false, rebuild: [], probeOnly: false, ...extra })
+
+const run = async () => {
+  for (wave = FROM; ; wave++) {
+    log(`wave ${wave}`)
+    const first = wave === FROM
+    const built = await build({ resume: first && ARGS.resume === true, rebuild: first ? list(ARGS.rebuild) : [], probeOnly: PROBE_ONLY })
+    if (PROBE_ONLY) return stopped('probe', { built })
+    const state = { escalated: list(built.escalations), notReady: list(built.notReady), last: built.last, probeDirs: built.probeDirs, merged: [], unmerged: [] }
+    const landed = { escalations: [], due: [] }
+    const land = async (passed, resolve, finish) => {
+      const out = await call('land-wave', { ...BASE, stamp: STAMP, wave, ...state, passed, resolve, finish })
+      landed.escalations.push(...list(out.escalations))
+      landed.due.push(...list(out.due))
+      return list(out.conflicts)
+    }
+    const conflicts = await land(list(built.passed), false, false)
+    state.merged = list(built.passed).map(n => n.id).filter(id => !conflicts.some(c => c.id === id))
+    state.unmerged = conflicts.map(c => c.id)
+    for (const c of conflicts) {
+      const replay = await build({ replay: c }, `${STAMP}-${c.id.replace('/', '-')}`)
+      state.escalated.push(...list(replay.escalations))
+      const [g] = list(replay.passed)
+      if (!g) { state.escalated.push(`replay of ${c.id} built no commit`); continue }
+      if ((await land([g], true, false)).some(x => x.id === c.id)) { state.escalated.push(`${c.id} still conflicts after the resolver`); continue }
+      state.merged.push(c.id)
+      state.unmerged = state.unmerged.filter(id => id !== c.id)
+    }
+    await land([], false, true)
+    const found = { escalations: [...state.escalated, ...landed.escalations], notReady: state.notReady, leadDue: list(built.leadDue), due: landed.due }
+    const reason = Object.keys(found).find(key => found[key].length)
+    if (reason) return stopped(reason === 'escalations' ? 'escalation' : reason, found)
+    if (built.last || wave >= TO) return stopped('done')
+  }
+}
+
+try { return await run() } catch (e) {
+  if (!e?.thrown) throw e
+  return stopped('error', { escalations: [e.escalation], error: e.error })
+}
