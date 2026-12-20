@@ -1,14 +1,19 @@
-"""Score one issue and plan the dates without reading every open issue."""
+"""Score one issue and plan the dates without reading every open issue.
+
+It also holds the shared closed-issue reader.
+"""
 
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from llm_prompts.github import api
 from llm_prompts.issues import fields, score
 from llm_prompts.issues.remote import writes
 from llm_prompts.issues.remote.batch import (
+    CLOSED_WITHIN_DAYS,
     EFFORT_SCORE_FIELD,
     PRIORITY_SCORE_FIELD,
     Item,
@@ -28,6 +33,7 @@ from llm_prompts.issues.remote.values import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from datetime import date
 
 MAX_READERS = 8
@@ -87,6 +93,30 @@ query($o: String!, $r: String!, $after: String) {
     + fields.VALUE_FRAGMENT
 )
 
+CLOSED_ISSUES = (
+    """
+query($o: String!, $r: String!, $since: DateTime!, $after: String) {
+  repository(owner: $o, name: $r) {
+    issues(
+      first: 100, states: [CLOSED], after: $after,
+      filterBy: {since: $since}
+    ) {
+      pageInfo { hasNextPage endCursor }
+      nodes {
+        id
+        number
+        closedAt
+        createdAt
+        author { __typename login }
+        issueFieldValues(first: 20) { nodes { ...V } }
+      }
+    }
+  }
+}
+"""
+    + fields.VALUE_FRAGMENT
+)
+
 
 def read_one(repo: str, number: int) -> tuple[Item | None, set[str]]:
     """Return one issue of ``repo`` (open or closed) and the repo's label names.
@@ -137,10 +167,48 @@ def read_stored(repo: str) -> list[Item]:
         after = page["pageInfo"]["endCursor"]
 
 
+def _read_in_parallel(
+    read: Callable[[str], list[Item]], repos: list[str]
+) -> list[Item]:
+    """Return the items ``read`` finds in each of ``repos``, reading in parallel."""
+    with ThreadPoolExecutor(max_workers=min(MAX_READERS, len(repos) or 1)) as pool:
+        return [item for items in pool.map(read, repos) for item in items]
+
+
 def read_stored_many(repos: list[str]) -> list[Item]:
     """Return the stored-score issues of ``repos``, reading them in parallel."""
-    with ThreadPoolExecutor(max_workers=min(MAX_READERS, len(repos) or 1)) as pool:
-        return [item for items in pool.map(read_stored, repos) for item in items]
+    return _read_in_parallel(read_stored, repos)
+
+
+def read_closed(repo: str, cutoff: date) -> list[Item]:
+    """Return the issues of ``repo`` closed on or after ``cutoff``.
+
+    Reads only the fields the date plan uses.
+    """
+    owner, _, name = repo.partition("/")
+    since = f"{cutoff.isoformat()}T00:00:00Z"
+    items: list[Item] = []
+    after = None
+    while True:
+        page = api.graphql(
+            CLOSED_ISSUES, {"o": owner, "r": name, "since": since, "after": after}
+        )["repository"]["issues"]
+        items += [
+            _stored_item(repo, node)
+            for node in page["nodes"]
+            if scored_author(node["author"])
+            and node["closedAt"]
+            and datetime.fromisoformat(node["closedAt"]).date() >= cutoff
+        ]
+        if not page["pageInfo"]["hasNextPage"]:
+            return items
+        after = page["pageInfo"]["endCursor"]
+
+
+def recently_closed(repos: list[str], today: date) -> list[Item]:
+    """Return the issues of ``repos`` closed lately, reading the repos in parallel."""
+    cutoff = today - timedelta(days=CLOSED_WITHIN_DAYS)
+    return _read_in_parallel(lambda repo: read_closed(repo, cutoff), repos)
 
 
 def _line(item: Item) -> str:
