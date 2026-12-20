@@ -290,14 +290,22 @@ def pr_body(
     commits: Sequence[Commit],
     depends_on: Sequence[str] = (),
     why: str = "",
+    closes: Sequence[int | str] = (),
 ) -> str:
-    """Return ``template`` without placeholder comments, with the What lines under its What heading, ``why`` under Why and Depends on lines at the end."""
+    """Return ``template`` without placeholder comments, with the What lines under its What heading, ``why`` under Why, Closes lines for ``closes`` under Issues and Depends on lines at the end."""
     lines = "\n".join(_what_lines(commits))
     template = _BLANK_LINES.sub("\n\n", _HTML_COMMENT.sub("", template))
     body, found = _WHAT_HEADING.subn(lambda m: f"{m[0]}\n{lines}\n", template, 1)
     return _with_depends(
         _fill_section(
-            body if found else f"## What\n\n{lines}\n\n{template}", "Why", why
+            _fill_section(
+                body if found else f"## What\n\n{lines}\n\n{template}", "Why", why
+            ),
+            "Issues",
+            "\n".join(
+                f"Closes #{ref}" if isinstance(ref, int) else f"Closes {ref}"
+                for ref in closes
+            ),
         ),
         depends_on,
     )

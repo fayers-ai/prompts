@@ -117,10 +117,6 @@ def _issue_ref(text: str) -> str:
     return text if "/" in text else f"#{text.lstrip('#')}"
 
 
-def _closes_line(ref: int | str) -> str:
-    return f"Closes #{ref}" if isinstance(ref, int) else f"Closes {ref}"
-
-
 def run_open(
     slug: str, why: str, title: str | None, closes: Sequence[int | str] = ()
 ) -> int:
@@ -181,11 +177,7 @@ def _open_branch(item: QueuedOpen, *, queue: bool = True) -> tuple[int, bool]:
         return 1, False
     try:
         template = pr_template_or_empty(checkout, base)
-        body = contribute._fill_section(
-            contribute.pr_body(template, commits, why=why),
-            "Issues",
-            "\n".join(_closes_line(ref) for ref in closes),
-        )
+        body = contribute.pr_body(template, commits, why=why, closes=closes)
         report = body_report(checkout, base, template, body)
     except contribute.PrBodyCheckError as error:
         print(f"open: {error}", file=sys.stderr)

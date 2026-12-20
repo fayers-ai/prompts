@@ -29,6 +29,7 @@ from .body import (
     refreshed_pr,
 )
 from .commands import _contains, _git, _refs_moved
+from .issue.branch import branch_issues
 from .models import _LEFTOVER_COMMENT, Commit
 from .prs import (
     _open_pr_number,
@@ -260,7 +261,10 @@ class _SyncPublish(_SyncPush):
     def unfilled(self, entry: WorktreeEntry, commits: Sequence[Commit]) -> bool:
         """Say which required PR sections ``entry``'s PR would leave empty, and return whether any."""
         template = pr_template(self.repo, self.base)
-        report = self.check_body(template, pr_body(template, commits, (), entry.why))
+        report = self.check_body(
+            template,
+            pr_body(template, commits, (), entry.why, branch_issues(entry.branch)),
+        )
         if report.unfilled:
             self.fail(
                 entry, f"not opened, {self.empty_message(entry, report.unfilled)}"

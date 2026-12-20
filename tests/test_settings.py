@@ -58,6 +58,7 @@ def test_check_prints_values_with_defaults(
         "reviews.repos.example/a = 2\n"
         "reviews.require_local_review = true (default)\n"
         "contribute.keep_up_to_date = false (default)\n"
+        "contribute.issue_branch_pattern = (?:^|/)issue-(\\d+)(?:$|[-/]) (default)\n"
         "reviews.max_in_flight_total = 0 (default)\n"
         "reviews.total_repos = [] (default)\n"
         "reviews.max_queued = 0 (default)\n"

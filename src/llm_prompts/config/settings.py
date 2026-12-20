@@ -17,6 +17,7 @@ from ..pi.afk_settings import AFK_COUNTS, AFK_SETTINGS
 from ..pi.context_settings import PI_COUNTS, PI_SETTINGS
 from ..tools.setup import config_path, read_config, redact_credentials
 from .projects import PROJECTS, project_entries, project_value
+from .tables.contribute import CONTRIBUTE_SETTINGS
 from .values.lists import as_list, parse_list, toml_value
 
 if TYPE_CHECKING:
@@ -81,6 +82,7 @@ SETTINGS = (
         "Make contribute sync rebase each open PR onto its base, even where the PR only lags the base. Off by default: sync rebases a PR only when it conflicts with its base.",
         per_project=True,
     ),
+    *starmap(Setting, CONTRIBUTE_SETTINGS),
     *starmap(Setting, TOTAL_SETTINGS),
     Setting("benchmark", "jobs", DEFAULT_JOBS, "Benchmark cells to run in parallel."),
     Setting(

@@ -9,10 +9,9 @@ from ...git.worktrees import WorktreeEntry
 from ..state.pull_requests import (
     PrState as PrState,
 )
-from .body import (
-    _wanted_title,
-)
+from .body import _wanted_title
 from .commands import _git_network, first_stderr_line
+from .issue.branch import branch_issues
 from .label.labelled import mark_ready_labelled, pr_review_tier
 from .listing import _overlap_block
 from .prs import (
@@ -109,6 +108,7 @@ class _SyncPush(_SyncCopy):
             commits,
             [link.ref for link in entry.depends_on],
             entry.why,
+            closes=branch_issues(entry.branch),
         )
         entry = self.update(
             entry, pr=number, pr_state="OPEN", synced_title="" if adopted else title
