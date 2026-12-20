@@ -8,6 +8,8 @@ import re
 import sys
 from typing import TYPE_CHECKING, Any, NamedTuple
 
+from land.wave import earliest_waves
+
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Callable, Mapping
@@ -269,6 +271,73 @@ def join_warnings(base: Path, prefix: str) -> list[str]:
             plan.meta[a]["lead"] == "release" and plan.waves[a] >= max(releases)
             for a in plan.anc[node]
         )
+    ]
+
+
+def unordered_consumers(
+    nodes: Mapping[str, Mapping[str, Any]],
+    all_nodes: Mapping[str, Mapping[str, Any]],
+    prefix: str = "",
+) -> list[str]:
+    """Warn of a consumer of a contract node's output with no depends path to its producer."""
+    import focus
+
+    return [
+        f"warning: {prefix}{consumer_id} inputs '{name}' but does not depend on its producer {prefix if producer in nodes else ''}{producer}, and {prefix}{contract_id} is a contract node with no scope or test: make {prefix}{consumer_id} depend on {prefix if producer in nodes else ''}{producer}, or give {prefix}{contract_id} a scope and a test"
+        for contract_id, contract in nodes.items()
+        if contract["contract"]
+        for name in contract["outputs"]
+        for consumer_id, consumer in nodes.items()
+        if name in consumer["inputs"]
+        for producer, other in all_nodes.items()
+        if name in other["outputs"]
+        and producer not in {contract_id, consumer_id}
+        and producer not in focus.ancestors(all_nodes, consumer_id)
+    ]
+
+
+def shared_file_edges(
+    nodes: Mapping[str, Mapping[str, Any]],
+    all_nodes: Mapping[str, Mapping[str, Any]],
+    prefix: str = "",
+) -> list[str]:
+    """Warn of dependencies held only by a shared file that delay a node's wave."""
+    import focus
+
+    earliest = earliest_waves(nodes, all_nodes)
+    return [
+        f"warning: {prefix}{node_id} depends on {prefix}{dep} only through shared file {file}, which holds it to wave {earliest[node_id]} instead of {without}: drop the edge unless {prefix}{node_id} needs {prefix}{dep}'s change"
+        for node_id, node in nodes.items()
+        for dep in node["depends"]
+        if (other := nodes.get(dep))
+        and dep.rpartition("/")[0] == node_id.rpartition("/")[0]
+        and not any(
+            i.rpartition("/")[2].startswith("interface-") for i in (dep, node_id)
+        )
+        and (
+            file := next(
+                (
+                    focus.scope_file(x)
+                    for x in node["scope"]
+                    for y in other["scope"]
+                    if focus.scope_overlaps(focus.scope_file(x), focus.scope_file(y))
+                ),
+                "",
+            )
+        )
+        and not (
+            set(node["inputs"]) & set(other["outputs"])
+            or set(node["deletes"]) & set(other["inputs"])
+            or set(other["deletes"]) & set(node["inputs"])
+        )
+        and (
+            without := 1
+            + max(
+                (earliest[d] for d in node["depends"] if d != dep and d in all_nodes),
+                default=0,
+            )
+        )
+        < earliest[node_id]
     ]
 
 

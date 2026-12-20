@@ -8,13 +8,13 @@ from pathlib import Path
 import re
 import shutil
 import sys
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from ev_run import SKILL_DIR, Run, plan_dir, run_logged
 
 if TYPE_CHECKING:
     import argparse
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
 WAVE_RE = re.compile(r"### Wave (\d+)")
 NODE_RE = re.compile(r"- \[.\] (\S+)")
@@ -177,6 +177,44 @@ def lead(run: Run, *, run_steps: bool) -> int:
             return 0
     print(f"LEAD_DONE {node_id}")
     return 0
+
+
+def earliest_waves(
+    nodes: Mapping[str, Mapping[str, Any]], all_nodes: Mapping[str, Mapping[str, Any]]
+) -> dict[str, int]:
+    """Each node's earliest wave, by longest dependency path."""
+    earliest: dict[str, int] = {}
+
+    def earliest_wave(node_id: str) -> int:
+        if node_id not in earliest:
+            earliest[node_id] = (
+                0
+                if all_nodes[node_id]["contract"]
+                else 1
+                + max(
+                    (
+                        earliest_wave(dep)
+                        for dep in all_nodes[node_id]["depends"]
+                        if dep in all_nodes
+                    ),
+                    default=0,
+                )
+            )
+        return earliest[node_id]
+
+    for node_id in nodes:
+        earliest_wave(node_id)
+    return earliest
+
+
+def is_contract(links: Mapping[str, list[str]], test: str | None) -> bool:
+    """Whether a node has outputs but no scope, no depends and no test command."""
+    return (
+        bool(links.get("outputs"))
+        and not links.get("scope")
+        and not links.get("depends")
+        and test is None
+    )
 
 
 def add_parsers(add_cmd: Callable[[str, str], argparse.ArgumentParser]) -> None:

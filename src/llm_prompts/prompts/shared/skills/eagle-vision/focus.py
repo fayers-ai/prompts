@@ -11,7 +11,7 @@ import os
 import re
 import subprocess
 import sys
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager, redirect_stdout, suppress
 from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -22,7 +22,8 @@ from typing import Any, NoReturn, TypedDict
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ev_cli
 from ev_run import UNOWNED_EXIT
-from land.prs import join_warnings, subject_type
+from land.prs import join_warnings, shared_file_edges, subject_type, unordered_consumers
+from land.wave import earliest_waves, is_contract
 from live.planning import activity, node_status, plan_layer
 from verify.scope import code_warnings, report_outside
 
@@ -289,32 +290,6 @@ def validate_or_raise(nodes: Nodes, all_nodes: Nodes) -> None:
         raise FocusError(problems=problems)
 
 
-def earliest_waves(nodes: Nodes, all_nodes: Nodes) -> dict[str, int]:
-    """Each node's earliest wave, by longest dependency path."""
-    earliest: dict[str, int] = {}
-
-    def earliest_wave(node_id: str) -> int:
-        if node_id not in earliest:
-            earliest[node_id] = (
-                0
-                if all_nodes[node_id]["contract"]
-                else 1
-                + max(
-                    (
-                        earliest_wave(dep)
-                        for dep in all_nodes[node_id]["depends"]
-                        if dep in all_nodes
-                    ),
-                    default=0,
-                )
-            )
-        return earliest[node_id]
-
-    for node_id in nodes:
-        earliest_wave(node_id)
-    return earliest
-
-
 def compute_waves(nodes: Nodes, all_nodes: Nodes) -> dict[str, int]:
     """Compute each node's wave number, spreading same-file nodes over spare waves."""
     earliest = earliest_waves(nodes, all_nodes)
@@ -526,16 +501,6 @@ def regenerate_plan(base: Path, nodes: Nodes) -> None:
     write_atomic(path, render_plan(base.name, sections))
 
 
-def is_contract(links: Links, test: str | None) -> bool:
-    """Whether a node has outputs but no scope, no depends and no test command."""
-    return (
-        bool(links.get("outputs"))
-        and not links.get("scope")
-        and not links.get("depends")
-        and test is None
-    )
-
-
 def make_node(links: Links, stage: str, contract: bool = False) -> Node:
     """Build a node, treating missing link keys as empty."""
     return Node(
@@ -619,7 +584,7 @@ def join_edges(nodes: Nodes, prefix: str = "") -> list[str]:
     return lines
 
 
-def ancestors(all_nodes: Nodes, node_id: str) -> set[str]:
+def ancestors(all_nodes: Mapping[str, Mapping[str, Any]], node_id: str) -> set[str]:
     """Every node a node transitively depends on."""
     found: set[str] = set()
     pending = [node_id]
@@ -658,61 +623,6 @@ def unlinked_mentions(
                 and node_id not in ancestors(all_nodes, producer)
             )
     return lines
-
-
-def unordered_consumers(nodes: Nodes, all_nodes: Nodes, prefix: str = "") -> list[str]:
-    """Warn of a consumer of a contract node's output with no depends path to its producer."""
-    return [
-        f"warning: {prefix}{consumer_id} inputs '{name}' but does not depend on its producer {prefix if producer in nodes else ''}{producer}, and {prefix}{contract_id} is a contract node with no scope or test: make {prefix}{consumer_id} depend on {prefix if producer in nodes else ''}{producer}, or give {prefix}{contract_id} a scope and a test"
-        for contract_id, contract in nodes.items()
-        if contract["contract"]
-        for name in contract["outputs"]
-        for consumer_id, consumer in nodes.items()
-        if name in consumer["inputs"]
-        for producer, other in all_nodes.items()
-        if name in other["outputs"]
-        and producer not in (contract_id, consumer_id)
-        and producer not in ancestors(all_nodes, consumer_id)
-    ]
-
-
-def shared_file_edges(nodes: Nodes, all_nodes: Nodes, prefix: str = "") -> list[str]:
-    """Warn of dependencies held only by a shared file that delay a node's wave."""
-    earliest = earliest_waves(nodes, all_nodes)
-    return [
-        f"warning: {prefix}{node_id} depends on {prefix}{dep} only through shared file {file}, which holds it to wave {earliest[node_id]} instead of {without}: drop the edge unless {prefix}{node_id} needs {prefix}{dep}'s change"
-        for node_id, node in nodes.items()
-        for dep in node["depends"]
-        if (other := nodes.get(dep))
-        and dep.rpartition("/")[0] == node_id.rpartition("/")[0]
-        and not any(
-            i.rpartition("/")[2].startswith("interface-") for i in (dep, node_id)
-        )
-        and (
-            file := next(
-                (
-                    scope_file(x)
-                    for x in node["scope"]
-                    for y in other["scope"]
-                    if scope_overlaps(scope_file(x), scope_file(y))
-                ),
-                "",
-            )
-        )
-        and not (
-            set(node["inputs"]) & set(other["outputs"])
-            or set(node["deletes"]) & set(other["inputs"])
-            or set(other["deletes"]) & set(node["inputs"])
-        )
-        and (
-            without := 1
-            + max(
-                (earliest[d] for d in node["depends"] if d != dep and d in all_nodes),
-                default=0,
-            )
-        )
-        < earliest[node_id]
-    ]
 
 
 def cmd_join(base: Path, prefix: str = "") -> None:
