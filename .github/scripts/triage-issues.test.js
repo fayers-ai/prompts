@@ -56,13 +56,14 @@ test('a run never sends more than the free 20 requests per minute', () => {
 
 const piEvent = (text) => JSON.stringify({ type: 'message_end', message: { role: 'assistant', content: [{ type: 'text', text }], usage: { input: 3, output: 4, cost: { total: 0.002 } } } });
 
-// Puts fake gh and pi programs first on PATH. Returns the gh call log path.
-function fakeTools(t, ghCases, piOutput) {
+// Puts fake gh and pi programs first on PATH. pi answers the tidy request with tidyOutput and any other with piOutput. Returns the gh call log path.
+function fakeTools(t, ghCases, piOutput, tidyOutput = piOutput) {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'triage-test-'));
   const log = path.join(bin, 'gh.log');
   const cases = ghCases.includes('timeline') ? ghCases : `  *timeline*) ;;\n${ghCases}`;
   fs.writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\necho "$*" >> '${log}'\ncase "$*" in\n${cases}\nesac\n`, { mode: 0o755 });
-  fs.writeFileSync(path.join(bin, 'pi'), `#!/bin/sh\ncat >/dev/null\ncat <<'EOF'\n${piEvent(piOutput)}\nEOF\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'uv'), `#!/bin/sh\necho "$*" >> '${path.join(bin, 'uv.log')}'\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'pi'), `#!/bin/sh\nif cat | grep -q 'Label these issues'; then cat <<'EOF'\n${piEvent(tidyOutput)}\nEOF\nelse cat <<'EOF'\n${piEvent(piOutput)}\nEOF\nfi\n`, { mode: 0o755 });
   const oldPath = process.env.PATH;
   process.env.PATH = `${bin}:${oldPath}`;
   t.after(() => {
@@ -259,6 +260,18 @@ test('an open issue with no type or flags gets them, an in-progress one too, and
   assert.match(calls, /## Set type and flags\n- org\/a#1: type Bug, flags Breaks feature/);
 });
 
+test('each issue that got flags is scored with the issue score command, and an issue that already has flags is not', (t) => {
+  const bare = { number: 1, id: 'I1', issueType: null, issueFieldValues: { nodes: [] } };
+  const log = fakeTools(t, tidyCases(bare, tidyListed), tidyOut);
+  const uvLog = path.join(path.dirname(log), 'uv.log');
+  main({ ...repoEnv(), TRIAGE_MERGE: 'true' });
+  assert.equal(fs.readFileSync(uvLog, 'utf8'), 'run fai-prompts issue score --write -R org/a 1\n');
+  const held = { ...bare, issueType: { name: 'Bug' }, issueFieldValues: { nodes: [{ __typename: 'IssueFieldMultiSelectValue', field: { name: 'Priority flags' }, options: [{ name: 'Breaks feature' }] }] } };
+  const again = fakeTools(t, tidyCases(held, tidyListed), tidyOut);
+  main({ ...repoEnv(), TRIAGE_MERGE: 'true' });
+  assert.equal(fs.existsSync(path.join(path.dirname(again), 'uv.log')), false);
+});
+
 test('an issue that already has a type and flags is written nothing, and a dry run writes nothing', (t) => {
   const set = { number: 1, id: 'I1', issueType: { name: 'Bug' }, issueFieldValues: { nodes: [{ field: { name: 'Priority flags' }, options: [{ name: 'Harm' }] }] } };
   const log = fakeTools(t, tidyCases(set, tidyListed), tidyOut);
@@ -369,16 +382,18 @@ test('a new topic parent gets the Epic type in the same tidy pass, after the top
   const listed = [1, 2].map((n) => ({ number: n, title: `t${n}`, body: '', labels: [] }));
   const log = fakeTools(t, `  *--search*) echo '[]' ;;
   *mutation*) ;;
-  *issueFields*) echo '[]' ;;
-  *issueTypes*) echo '{"types":[{"name":"Epic","id":"TE"}],"issues":${JSON.stringify([state(1, 'Bug'), state(2, 'Bug'), state(9, null)])}}' ;;
+  *issueFields*) echo '[{"name":"Priority flags","id":"F1","options":[{"name":"Breaks feature","id":"o1"}]},{"name":"Effort flags","id":"F2","options":[]},{"name":"Est lines","id":"F3"}]' ;;
+  *issueTypes*) echo '{"types":[{"name":"Epic","id":"TE"}],"issues":${JSON.stringify([state(1, 'Bug'), state(2, 'Bug'), { ...state(9, null), issueFieldValues: { nodes: [] } }])}}' ;;
   "issue create"*) echo ${url(9)} ;;
   api*) echo org/a ;;
-  *--limit*) echo '${JSON.stringify(listed)}' ;;`, '## Duplicates\n## Hooks\nHooks.\n- org/a#1 t1: a\n- org/a#2 t2: b');
+  *--limit*) echo '${JSON.stringify(listed)}' ;;`, '## Duplicates\n## Hooks\nHooks.\n- org/a#1 t1: a\n- org/a#2 t2: b', '- org/a#9: type=Bug; flags=Breaks feature; effort=none; lines=50');
   main({ ...repoEnv(), TRIAGE_MERGE: 'true' });
   const calls = fs.readFileSync(log, 'utf8').split('\n');
   const typed = calls.findIndex((c) => /updateIssue\(input: \{id: "I9", issueTypeId: "TE"\}\)/.test(c));
   assert.ok(typed > calls.findIndex((c) => c.startsWith('issue edit') && c.includes('--add-sub-issue')));
   assert.equal(calls.filter((c) => /updateIssue/.test(c)).length, 1);
+  assert.ok(calls.some((c) => /setIssueFieldValue\(input: \{issueId: "I9", issueFields: \[\{fieldId: "F1", multiSelectOptionIds: \["o1"\]\}/.test(c)));
+  assert.equal(fs.readFileSync(path.join(path.dirname(log), 'uv.log'), 'utf8'), 'run fai-prompts issue score --write -R org/a 9\n');
 });
 
 test('an issue that merged PRs may cover gets one maybe-done comment and a summary line, and stays open', (t) => {

@@ -121,10 +121,21 @@ function applyTidy(plans, run) {
   }
 }
 
+// Scores each issue that got score inputs, so its Priority and Effort are set.
+function scoreTidied(plans, run) {
+  for (const p of plans.filter((p) => p.fields.length)) {
+    try {
+      run(['run', 'fai-prompts', 'issue', 'score', '--write', '-R', p.issue.repo, String(p.issue.number)]);
+    } catch (error) {
+      console.log(`::warning::Could not score ${p.issue.repo}#${p.issue.number}: ${error.message}`);
+    }
+  }
+}
+
 function tidyNote(plans, dry) {
   if (!plans.length) return '';
   const lines = plans.map((p) => `- ${p.issue.repo}#${p.issue.number}: ${[p.typeName && `type ${p.typeName}`, p.flags.length && `flags ${p.flags.join(', ')}`, p.effort.length && `effort ${p.effort.join(', ')}`, p.lines !== null && `lines ${p.lines}`].filter(Boolean).join(', ')}`);
   return `\n\n## ${dry ? 'Planned' : 'Set'} type and flags\n${lines.join('\n')}`;
 }
 
-module.exports = { tidyPrompt, plannedTidy, applyTidy, tidyNote };
+module.exports = { tidyPrompt, plannedTidy, applyTidy, scoreTidied, tidyNote };

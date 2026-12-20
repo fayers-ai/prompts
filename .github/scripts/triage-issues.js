@@ -12,7 +12,7 @@ const { execFileSync } = require('node:child_process');
 const { askClaude, askModel, triageModels, askPi, piModelsConfig } = require('./triage/model/ask.js');
 const usage = require('./triage/model/usage.js');
 const { DONE_PROMPT } = require('./triage/prompts.js');
-const { tidyPrompt, plannedTidy, applyTidy, tidyNote } = require('./triage/tidy.js');
+const { tidyPrompt, plannedTidy, applyTidy, scoreTidied, tidyNote } = require('./triage/tidy.js');
 const { splitPrompt, plannedSplit, applySplit, splitNote } = require('./triage/split.js');
 const { checkLines } = require('./triage/lines.js');
 const { refOf, urlOf, hasComment } = require('./triage/topic/refs.js');
@@ -106,6 +106,10 @@ function triage(issues, models, askModel) {
 
 function gh(args) {
   return execFileSync('gh', args, { encoding: 'utf8' });
+}
+
+function uv(args) {
+  return execFileSync('uv', args, { encoding: 'utf8' });
 }
 
 function findSummaryNumber() {
@@ -308,6 +312,7 @@ function main(env = process.env) {
       if (merge) tidy = planTidy(createdParents(topics));
       commentDone(done);
       applyTidy(tidy, gh);
+      scoreTidied(tidy, uv);
       if (split) applySplit(split, gh);
     }
     body = `${summary}${planNote(duplicates, topics, done, dry, dissolves)}${tidyNote(tidy, dry)}${split ? splitNote(split, dry) : ''}\n\n---\nSummary of ${issues.length} open issues in ${repos.length} repos of \`${org}\` from \`${model}\`. The daily triage job rewrites this issue.\n`;
