@@ -25,6 +25,7 @@ from llm_prompts.cli import (
     _check_for_updates,
     _collect_sources,
     _collect_update_messages,
+    _waiting_conflict_messages,
     _contribute_target,
     _contribute_targets,
     _ContributeTarget,
@@ -47,6 +48,7 @@ from llm_prompts.common.exit_reason import Reason
 from llm_prompts.git.main_sync import RESOLVE_WORKTREE, SyncResult
 from llm_prompts.github.contribute import SyncOptions
 from llm_prompts.hooks.reinstall import _ReinstallDebouncer
+from llm_prompts.hooks.remedies import RESOLVE_WORKTREE_INSTRUCTION
 from llm_prompts.size.guard import ALLOWANCES_FILENAME, CHECKED_TARGETS, Artifact
 from llm_prompts.size.limits import FINALS, RULE_BYTES
 from llm_prompts.tools.services import (
@@ -1128,7 +1130,10 @@ class TestCollectUpdateMessages:
         assert not any("update check failed" in line for line in result)
 
     @pytest.mark.real_io
-    def test_unresolved_main_conflict_is_reported(self, tmp_path: Path) -> None:
+    @pytest.mark.parametrize("name", ["f a.txt", "f\rb.txt"])
+    def test_unresolved_main_conflict_is_reported(
+        self, tmp_path: Path, name: str
+    ) -> None:
         clone = tmp_path / "clone"
         work = clone / ".git" / RESOLVE_WORKTREE
 
@@ -1138,8 +1143,8 @@ class TestCollectUpdateMessages:
         git(tmp_path, "init", "-q", "-b", "main", str(clone))
         for checkout, text in (([], "base"), (["-b", "other"], "b"), (["main"], "a")):
             git(clone, "checkout", "-q", *checkout)
-            (clone / "f.txt").write_text(text)
-            git(clone, "add", "f.txt")
+            (clone / name).write_text(text)
+            git(clone, "add", name)
             git(
                 clone,
                 "-c",
@@ -1164,7 +1169,34 @@ class TestCollectUpdateMessages:
             mock_config.return_value.exists.return_value = True
             result = _collect_update_messages()
 
-        assert f"[core] local main is waiting on a conflict in {work}: f.txt" in result
+        (note,) = (line for line in result if "waiting on a conflict" in line)
+        assert note == f"[core] local main is waiting on a conflict in {work}: {name}."
+        assert RESOLVE_WORKTREE_INSTRUCTION in result
+        assert "git add" in RESOLVE_WORKTREE_INSTRUCTION
+
+    @pytest.mark.real_io
+    def test_resolve_worktree_without_conflicts_is_silent(self, tmp_path: Path) -> None:
+        clone = tmp_path / "clone"
+        work = clone / ".git" / RESOLVE_WORKTREE
+        subprocess.run(["git", "init", "-q", "-b", "main", str(clone)], check=True)
+        subprocess.run(
+            ["git", "-C", str(clone), "-c", "user.name=t", "-c", "user.email=t@t"]
+            + ["commit", "-q", "--allow-empty", "-m", "x"],
+            check=True,
+        )
+        subprocess.run(
+            ["git", "-C", str(clone), "worktree", "add", "-q", "--detach", str(work)],
+            check=True,
+        )
+        result = _waiting_conflict_messages("core", str(clone))
+        assert result == []
+
+    @pytest.mark.real_io
+    def test_failed_conflict_probe_is_silent(self, tmp_path: Path) -> None:
+        clone = tmp_path / "clone"
+        subprocess.run(["git", "init", "-q", "-b", "main", str(clone)], check=True)
+        (clone / ".git" / RESOLVE_WORKTREE).mkdir()
+        assert _waiting_conflict_messages("core", str(clone)) == []
 
     def test_update_instruction_appears_once_after_all_packages(self) -> None:
         config = [

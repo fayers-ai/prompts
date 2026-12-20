@@ -27,13 +27,21 @@ SIZE_REMEDY = (
 )
 
 REAPPLY_INSTRUCTION = (
-    "For a `reapply them with:` line, run its command. Where a conflict stops it,"
+    "Resolve each saved conflict now, in this turn, not by telling the user."
+    " For a `reapply them with:` line, run its command. Where a conflict stops it,"
     " resolve it in the worktree the command added, run `git rebase --continue` there"
     " (`--skip` for a commit upstream already holds) or `git stash drop <stash>`,"
     " then the rest of the command. Where"
     " `git stash apply --index` reports conflicts in the index, rerun it without"
     " `--index`. Where it reports that a file already exists, move that file aside,"
     " rerun it, then merge the moved file back in. Then rerun `fai-prompts update`."
+    " Ask the user only where a resolution needs their judgment."
+)
+
+RESOLVE_WORKTREE_INSTRUCTION = (
+    "Resolve the waiting conflict now, in this turn: edit its files in that worktree,"
+    " `git add` them, then rerun `fai-prompts update`, which replays"
+    " the resolution onto local main."
     " Ask the user only where a resolution needs their judgment."
 )
 
