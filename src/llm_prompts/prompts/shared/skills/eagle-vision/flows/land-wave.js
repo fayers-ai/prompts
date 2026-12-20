@@ -93,10 +93,10 @@ Never use --ours, --theirs, -X, --skip, reset, or checkout of a file.`
 
 const cleanupPrompt = (ns, tag, what, probes = false) => focusPrompt(`remove the ${what} where safe`, `${LOGS}/cleanup-${tag}`, ns.map(n => `${FOCUS} cleanup "${PLAN}" ${probes ? n.dir : n.id} --wave ${WAVE} --stamp ${STAMP}${probes ? ' --probes' : ''}`), ['REMOVE', 'KEEP ', 'CLEANUP_'])
 
-const triagePrompt = (red, mergedIds, unmerged) => `${COMMON}
+const triagePrompt = (unmapped, red, mergedIds, unmerged) => `${COMMON}
 
-Your task: classify each failure in these wave-${WAVE} checks. Read-only: do not edit files or run builds or tests.
-${red.map(c => `- ${c.dir}: log ${c.log}; reported: ${c.failures.join(' | ')}`).join('\n')}
+Your task: classify each failure in these wave-${WAVE} checks, which focus.py triage could not map to a node. Read-only: do not edit files or run builds or tests.
+${unmapped.map(l => { const [dir, test] = l.split(' '); return `- ${dir}: log ${red.find(c => c.dir === dir)?.log}; test: ${test}` }).join('\n')}
 Merged in wave ${WAVE}: ${mergedIds.join(', ')}. Not merged: ${unmerged.join(', ') || 'none'}.
 Use "${FOCUS} waves ${PLAN}" and "${FOCUS} show ${PLAN} <node>" for the plan, and the merged code on the target branch of each touched repo. Classify every failing test or error:
 - unbuilt: caused by a node of this wave that was not merged; name it in node.
@@ -143,6 +143,8 @@ const runChecks = async touched => {
 }
 
 const escalations = []
+const due = []
+let stopped = false
 const byId = Object.fromEntries(PASSED.map(p => [p.id, { ...makeNode(p.id), ...p }]))
 
 const land = async () => {
@@ -156,11 +158,11 @@ const land = async () => {
     merge = await mergePass(PASSED, touched, ++tag)
     if (merge.stopped) break
   }
-  if (merge.stopped) escalations.push({ what: 'merge', reason: merge.stopped })
-  return merge.stopped ? [] : merge.conflicts.map(c => ({ id: c.id, branch: byId[c.id].branch, pkgDir: byId[c.id].pkgDir }))
+  if (merge.stopped) { stopped = true; escalations.push({ what: 'merge', reason: merge.stopped }) }
+  return merge.stopped ? [] : merge.conflicts.map(c => ({ id: c.id, branch: byId[c.id].branch, pkgDir: byId[c.id].pkgDir, files: c.files }))
 }
 
-const finishWave = async () => {
+const checkMerged = async () => {
   const checkRun = await runChecks(dirsOf(MERGED))
   if (checkRun.problem) escalations.push({ what: 'checks', reason: checkRun.problem })
   const red = checkRun.checks.filter(c => !c.ok)
@@ -172,12 +174,26 @@ const finishWave = async () => {
   const uncleaned = cleanup ? cleanNodes.filter(n => !marks(cleanup, 'CLEANUP_STEP').includes(n.name)).map(n => n.name) : []
   if (!cleanup || cleanup.denied || uncleaned.length) escalations.push({ what: 'cleanup', reason: !cleanup ? 'cleanup returned nothing' : cleanup.denied ? `denied: ${cleanup.denied}` : `cleanup script did not finish for: ${uncleaned.join(', ')}` })
   else [...marks(cleanup, 'KEEP').filter(k => mergedNodes.some(n => n.name === k.split(' ')[0])), ...marks(cleanup, 'REMOVE_FAIL')].forEach(k => escalations.push({ what: 'cleanup', reason: `worktree kept: ${k}` }))
+  return { red, unmerged: [...UNMERGED, ...failed] }
+}
 
+const finishWave = async () => {
+  const { red, unmerged } = MERGED.length ? await checkMerged() : { red: [], unmerged: UNMERGED }
   phase('Triage')
-  if (red.length) {
-    const verdict = await call(triagePrompt(red, MERGED, [...UNMERGED, ...failed]), { label: `triage:wave-${WAVE}`, phase: 'Triage', agentType: 'reasoner-opus-high', schema: TRIAGE })
-    if (!verdict || verdict.denied) escalations.push({ what: 'triage', reason: verdict ? `denied: ${verdict.denied}` : 'triage returned nothing' })
-    else verdict.failures.filter(f => f.kind !== 'unbuilt').forEach(f => escalations.push({ what: f.node || f.laterNode || f.dir, reason: `${f.kind} in ${f.dir} ${f.test}: ${f.fix}` }))
+  const cmds = [...red.length ? [`${FOCUS} triage "${PLAN}" --wave ${WAVE} --stamp ${STAMP} --merged=${MERGED.join(',')} --unmerged=${unmerged.join(',')}`] : [], `${FOCUS} prs "${PLAN}" --due`]
+  const t = await call(focusPrompt(`classify wave ${WAVE}'s red checks and list the PRs due`, `${LOGS}/triage`, cmds, ['TRIAGE', 'PR_OPEN ', 'PR_MERGE ']), { label: `triage:wave-${WAVE}`, phase: 'Triage', agentType: RUNNER, schema: MARKERS })
+  if (!t || t.denied) escalations.push({ what: 'triage', reason: t ? `denied: ${t.denied}` : 'triage returned nothing' })
+  else {
+    const state = marks(t, 'TRIAGE_STATE')[0]
+    if (state) escalations.push({ what: 'triage', reason: `triage state: ${state}` })
+    escalations.push(...t.lines.filter(l => l.startsWith('TRIAGE regression ') || l.startsWith('TRIAGE plan-defect ')))
+    due.push(...t.lines.filter(l => l.startsWith('PR_OPEN ') || l.startsWith('PR_MERGE ')))
+    const unmapped = marks(t, 'TRIAGE_UNMAPPED')
+    if (unmapped.length) {
+      const verdict = await call(triagePrompt(unmapped, red, MERGED, unmerged), { label: `triage-unmapped:wave-${WAVE}`, phase: 'Triage', agentType: 'reasoner-opus-high', schema: TRIAGE })
+      if (!verdict || verdict.denied) escalations.push({ what: 'triage', reason: verdict ? `denied: ${verdict.denied}` : 'triage returned nothing' })
+      else verdict.failures.filter(f => f.kind !== 'unbuilt').forEach(f => escalations.push({ what: f.node || f.laterNode || f.dir, reason: `${f.kind} in ${f.dir} ${f.test}: ${f.fix}` }))
+    }
   }
   if (ESCALATED.length || escalations.length || NOT_READY.length || !ARGS.last) return
   const probeCleanup = await call(cleanupPrompt(PROBE_DIRS.map(probeOf), 'probes', 'probe worktrees', true), { label: `cleanup-probes:wave-${WAVE}`, phase: 'Triage', agentType: RUNNER, schema: MARKERS })
@@ -187,5 +203,5 @@ const finishWave = async () => {
 
 phase('Merge')
 const conflicts = PASSED.length ? await land() : []
-if (ARGS.finish === true && MERGED.length) await finishWave()
-return { conflicts, escalations, due: [] }
+if (ARGS.finish === true) await finishWave()
+return { conflicts, escalations, due, stopped }

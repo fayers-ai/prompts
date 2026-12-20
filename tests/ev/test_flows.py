@@ -189,10 +189,22 @@ def test_a_failing_lead_node_stops_the_loop(tmp_path: Path) -> None:
 
 def test_a_due_pr_stops_the_loop(tmp_path: Path) -> None:
     """A PR that land-wave names as due stops the loop."""
-    lands = {"1:finish": {"conflicts": [], "escalations": [], "due": ["#12"]}}
+    lands = {
+        "1:finish": {"conflicts": [], "escalations": [], "due": ["PR_OPEN #12 feat"]}
+    }
     output = _run(tmp_path, {"1": _built("a"), "2": _built("b")}, lands)
     assert output["result"]["stop"] == "due"
-    assert output["result"]["due"] == ["#12"]
+    assert output["result"]["due"] == ["PR_OPEN #12 feat"]
+
+
+def test_a_stopped_merge_skips_the_finish(tmp_path: Path) -> None:
+    """A merge pass that stops ends the loop with no finish."""
+    stop = {"what": "merge", "reason": "merge state: dirty"}
+    first = {"conflicts": [], "escalations": [stop], "due": [], "stopped": True}
+    lands = {"1:first": first}
+    output = _run(tmp_path, {"1": _built("a"), "2": _built("b")}, lands)
+    assert output["result"]["stop"] == "escalation"
+    assert _calls(output) == ["build-wave.js:1", "land-wave.js:1"]
 
 
 def test_a_resolved_replay_merges_the_node(tmp_path: Path) -> None:
@@ -262,8 +274,10 @@ def test_probe_only_builds_one_probe_and_stops(tmp_path: Path) -> None:
     assert output["workflows"][0]["args"]["probeOnly"] is True
 
 
-def _land(tmp_path: Path, **args: Any) -> dict[str, Any]:
-    """Run the real land-wave.js in the harness with no scripted agents."""
+def _land(
+    tmp_path: Path, scenario: dict[str, Any] | None = None, **args: Any
+) -> dict[str, Any]:
+    """Run the real land-wave.js in the harness with the scenario's agents."""
     config = tmp_path / "land.json"
     config.write_text(
         json.dumps(
@@ -276,6 +290,7 @@ def _land(tmp_path: Path, **args: Any) -> dict[str, Any]:
                     "wave": 1,
                     **args,
                 },
+                "scenario": scenario or {},
             }
         )
     )
@@ -313,7 +328,12 @@ def test_land_wave_with_nothing_to_land_returns_the_empty_shape(
 ) -> None:
     """Without passed nodes or a finish, land-wave runs no agent."""
     output = _land(tmp_path, passed=[], escalated=["gate red", {"what": "a"}])
-    assert output["result"] == {"conflicts": [], "escalations": [], "due": []}
+    assert output["result"] == {
+        "conflicts": [],
+        "escalations": [],
+        "due": [],
+        "stopped": False,
+    }
     assert output["calls"] == []
 
 
@@ -323,3 +343,94 @@ def test_the_loop_keeps_string_and_object_escalations(tmp_path: Path) -> None:
     output = _run(tmp_path, {"1": _built("a", escalations=[gate, "text"])}, {})
     assert output["result"]["escalations"] == [gate, "text"]
     assert output["workflows"][1]["args"]["escalated"] == [gate, "text"]
+
+
+_REGRESSION = "TRIAGE regression workspace tests/test_a.py::test_x a"
+_UNMAPPED = "TRIAGE_UNMAPPED workspace tests/test_z.py::test_y"
+
+
+def _finish(tmp_path: Path, lines: list[str], **scenario: Any) -> dict[str, Any]:
+    """Finish wave 1 with a red workspace check and focus.py printing the lines."""
+    shell = {
+        "checks": ["CHECK_FAIL workspace /log", "CHECK_OK . /log"],
+        "cleanup": ["CLEANUP_STEP ev1-a"],
+        "triage": lines,
+    }
+    return _land(
+        tmp_path, {"shell": shell, **scenario}, finish=True, merged=["a"], last=False
+    )
+
+
+def _reasoner(output: dict[str, Any]) -> list[str]:
+    """The labels of the reasoner calls."""
+    return [c["label"] for c in output["calls"] if c["label"].startswith("triage-")]
+
+
+def test_a_mapped_regression_escalates_without_the_reasoner(tmp_path: Path) -> None:
+    """A TRIAGE regression line escalates verbatim and no reasoner runs."""
+    output = _finish(tmp_path, [_REGRESSION, "TRIAGE unbuilt workspace t b"])
+    assert output["result"]["escalations"] == [_REGRESSION]
+    assert _reasoner(output) == []
+
+
+def test_only_unmapped_failures_reach_the_reasoner(tmp_path: Path) -> None:
+    """The reasoner sees the TRIAGE_UNMAPPED test and not the mapped regression."""
+    verdict = {
+        "failures": [
+            {
+                "dir": "workspace",
+                "test": "t",
+                "kind": "lint-gap",
+                "node": "a",
+                "fix": "f",
+            }
+        ]
+    }
+    output = _finish(tmp_path, [_REGRESSION, _UNMAPPED], triage=verdict)
+    prompt = next(
+        c["prompt"] for c in output["calls"] if c["label"].startswith("triage-")
+    )
+    assert "tests/test_z.py::test_y" in prompt
+    assert "tests/test_a.py" not in prompt
+    assert output["result"]["escalations"] == [
+        _REGRESSION,
+        {"what": "a", "reason": "lint-gap in workspace t: f"},
+    ]
+
+
+def test_a_failed_triage_is_a_runner_error(tmp_path: Path) -> None:
+    """A TRIAGE_STATE line from a non-zero exit escalates and runs no reasoner."""
+    output = _finish(tmp_path, ["TRIAGE_STATE no nodes or no check logs in /x"])
+    assert [e["what"] for e in output["result"]["escalations"]] == ["triage"]
+    assert _reasoner(output) == []
+
+
+def test_a_wave_with_nothing_merged_still_lists_due_prs_and_cleans_probes(
+    tmp_path: Path,
+) -> None:
+    """With no merged node the finish still lists due PRs and cleans the probes."""
+    shell = {
+        "triage": ["PR_OPEN pkg feat"],
+        "cleanup-probes": ["CLEANUP_STEP ev-probe"],
+    }
+    output = _land(
+        tmp_path,
+        {"shell": shell},
+        finish=True,
+        merged=[],
+        last=True,
+        probeDirs=["."],
+    )
+    assert [c["label"] for c in output["calls"]] == [
+        "triage:wave-1",
+        "cleanup-probes:wave-1",
+    ]
+    assert f'prs "{_PLAN}" --due' in output["calls"][0]["prompt"]
+    assert output["result"]["due"] == ["PR_OPEN pkg feat"]
+
+
+def test_due_prs_come_back_verbatim(tmp_path: Path) -> None:
+    """The PR_OPEN and PR_MERGE lines of focus.py prs --due are the due list."""
+    lines = ["PR_OPEN pkg feat", "PR_MERGE #3"]
+    output = _finish(tmp_path, lines)
+    assert output["result"]["due"] == lines

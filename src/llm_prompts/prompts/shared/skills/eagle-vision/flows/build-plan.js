@@ -33,11 +33,12 @@ const run = async () => {
     const built = await build({ resume: first && ARGS.resume === true, rebuild: first ? list(ARGS.rebuild) : [], probeOnly: PROBE_ONLY })
     if (PROBE_ONLY) return stopped('probe', { built })
     const state = { escalated: list(built.escalations), notReady: list(built.notReady), last: built.last, probeDirs: built.probeDirs, merged: [], unmerged: [] }
-    const landed = { escalations: [], due: [] }
+    const landed = { escalations: [], due: [], stopped: false }
     const land = async (passed, resolve, finish) => {
       const out = await call('land-wave', { ...BASE, stamp: STAMP, wave, ...state, passed, resolve, finish })
       landed.escalations.push(...list(out.escalations))
       landed.due.push(...list(out.due))
+      landed.stopped ||= out.stopped === true
       return list(out.conflicts)
     }
     const conflicts = await land(list(built.passed), false, false)
@@ -45,14 +46,16 @@ const run = async () => {
     state.unmerged = conflicts.map(c => c.id)
     for (const c of conflicts) {
       const replay = await build({ replay: c }, `${STAMP}-${c.id.replace('/', '-')}`)
-      state.escalated.push(...list(replay.escalations))
+      state.escalated.push(...list(replay.escalations).map(e => ({ ...e, reason: `rebase conflict in ${list(c.files).join(', ')}: ${e.reason}` })))
       const [g] = list(replay.passed)
-      if (!g) { state.escalated.push(`replay of ${c.id} built no commit`); continue }
-      if ((await land([g], true, false)).some(x => x.id === c.id)) { state.escalated.push(`${c.id} still conflicts after the resolver`); continue }
+      if (!g) { if (!list(replay.escalations).length) state.escalated.push(`replay of ${c.id} built no commit`); continue }
+      const again = await land([g], true, false)
+      if (landed.stopped) break
+      if (again.some(x => x.id === c.id)) { state.escalated.push(`${c.id} still conflicts after the resolver`); continue }
       state.merged.push(c.id)
       state.unmerged = state.unmerged.filter(id => id !== c.id)
     }
-    await land([], false, true)
+    if (!landed.stopped) await land([], false, true)
     const found = { escalations: [...state.escalated, ...landed.escalations], notReady: state.notReady, leadDue: list(built.leadDue), due: landed.due }
     const reason = Object.keys(found).find(key => found[key].length)
     if (reason) return stopped(reason === 'escalations' ? 'escalation' : reason, found)
