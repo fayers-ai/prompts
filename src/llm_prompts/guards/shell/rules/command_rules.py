@@ -1,9 +1,14 @@
 from __future__ import annotations
 
-from cline_hooks.core.plugin import HooksPlugin, hookimpl
+from typing import TYPE_CHECKING, cast
+
+from cline_hooks.core.plugin import HookResult, hookimpl
 from cline_hooks.core.shared.specs import CommandRulesSpec as CommandRulesSpec
+from cline_hooks.core.vocabulary import PluginScope
 from cline_hooks.handlers.commands import CommandRule
 
+from llm_prompts.guards.gate import ShellGuard
+from llm_prompts.guards.shell.nodes import rule_block
 from llm_prompts.guards.shell.rules.bare_print import is_bare_print
 from llm_prompts.guards.shell.rules.command_checks import (
     _is_standalone,
@@ -18,17 +23,50 @@ from llm_prompts.guards.shell.rules.command_checks import (
 )
 from llm_prompts.guards.shell.rules.inline_json import (
     _INLINE_SCRIPT_FLAGS,
+    INLINE_JSON_MESSAGE,
     _parses_stdin_json_inline,
 )
 
+if TYPE_CHECKING:
+    import logging
 
-class CommandRulesPlugin(HooksPlugin):
-    """Standard shell-safety command rules (rm -f, commit messages, inline JSON scripts)."""
+
+class CommandRulesPlugin(ShellGuard):
+    """Standard shell-safety command rules (rm -f, commit messages, inline JSON scripts).
+
+    A step that breaks a rule blocks the call, with the step named in the first line.
+    """
 
     hookspecs = CommandRulesSpec
+    # At base the rules ran in the hook handler, where a raising validator crashed
+    # the hook and so did not let the call through. Keep that: block, not skip.
+    fails_closed = True
+
+    def on_hook(
+        self, hook_name: str, *, logger: logging.Logger, **kwargs: object
+    ) -> HookResult | None:
+        """Block a shell call whose step breaks a command rule, naming the step and saying nothing ran.
+
+        Returns:
+            The block, or None where no step breaks a rule.
+        """
+        if hook_name != PluginScope.PRE_SHELL:
+            return None
+        block = rule_block(
+            cast("str", kwargs.get("command") or ""),
+            [rule for rule in self.all_rules() if not rule.top_level_only],
+        )
+        return HookResult(block=block) if block else None
 
     @hookimpl
     def command_rules(self) -> list[CommandRule]:
+        """Return the rules that apply to top-level calls only.
+
+        The hook handler drops them for nested calls, which plugins cannot tell apart.
+        """
+        return [rule for rule in self.all_rules() if rule.top_level_only]
+
+    def all_rules(self) -> list[CommandRule]:
         """Return the standard set of command rules.
 
         Returns:
@@ -77,10 +115,7 @@ class CommandRulesPlugin(HooksPlugin):
             *(
                 CommandRule(
                     command=command,
-                    message=(
-                        "MUST parse JSON in the shell with jq, not an inline python -c or node -e script "
-                        "(e.g. `curl -s URL | jq '.field'`)."
-                    ),
+                    message=INLINE_JSON_MESSAGE,
                     validator=_parses_stdin_json_inline,
                 )
                 for command in (*_INLINE_SCRIPT_FLAGS, "uv")

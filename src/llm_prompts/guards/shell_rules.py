@@ -6,12 +6,14 @@ import logging
 import re
 from typing import Any, cast
 
-from cline_hooks.core.plugin import HookResult, hookimpl
+from cline_hooks.core.plugin import HookResult
 from cline_hooks.core.vocabulary import PluginScope
 from cline_hooks.handlers.commands import CommandRule, ParsedCommand, extract_commands
 from fai_core import ToolRole
 
 from .shell.external_repo import external_repo_block
+from .shell.nodes import rule_block
+from .shell.rules.inline_json import INLINE_JSON_MESSAGE
 from .. import frontends
 from ..issues.guard import raw_issue_block
 from .gate import GatePlugin, guards_active, session_frontend
@@ -27,10 +29,6 @@ _VOLUME_MESSAGE = (
     'MUST delete only the specific test rows, e.g. with `psql -c "DELETE FROM <table> WHERE <condition>"` or `sqlite3 <db> "DELETE ..."`. '
 )
 
-_INLINE_JSON_MESSAGE = (
-    "MUST extract or filter JSON by running `jq` (e.g. `jq -r '.version' package.json` "
-    "or `<command> | jq '<filter>'`), not an inline `python -c` or `node -e` script."
-)
 _PYTHON = re.compile(r"python[\d.]*")
 _SCRIPT_FLAGS = {
     "python": ({"-c"}, {"-W", "-X"}),
@@ -285,32 +283,39 @@ def _writes_literal_tmp(command: str) -> bool:
     return bool(_TMP_COMMAND_WRITE.search(command))
 
 
+def _rule_block(command: str) -> str | None:
+    """Return the block text naming the first step that breaks a command rule, else None."""
+    return rule_block(command, ShellRules().command_rules())
+
+
+def _other_block(command: str, kwargs: dict[str, object]) -> str | None:
+    """Return the block text for an inline JSON script, a hidden scope run, an outside-repo write or a stash in a linked worktree, else None."""
+    roots = cast("list[str]", kwargs.get("workspace_roots") or [])
+    if _parses_json_inline(command):
+        return INLINE_JSON_MESSAGE
+    if _hides_scope(command):
+        return _SCOPE_AND_CLEAN_MESSAGE
+    if block := external_repo_block(command, (roots or [""])[0]) or raw_issue_block(
+        command, (roots or [""])[0]
+    ):
+        return block
+    return _STASH_MESSAGE if _stashes_in_linked_worktree(command, roots) else None
+
+
 class ShellRules(GatePlugin):
-    """Contributes command rules for `set -o errexit`, kill by port and Docker volume removal, blocks inline JSON scripts, `git stash` in a linked worktree and a pr-review scope run whose output is piped, redirected or followed by a clean report, and drops `-e` from `set`."""
+    """Blocks `set -o errexit`, kill by port and Docker volume removal by its command rules, blocks inline JSON scripts, `git stash` in a linked worktree and a pr-review scope run whose output is piped, redirected or followed by a clean report, and drops `-e` from `set`."""
+
+    names_blocked_step = True
 
     def on_hook(
         self, hook_name: str, *, logger: logging.Logger, **kwargs: object
     ) -> HookResult | None:
-        """Block inline JSON scripts, `git stash` in a linked worktree and a pr-review scope run whose output is piped, redirected or followed by a clean report, else return the shell line without `-e` in its `set` calls, where the guards are active."""
+        """Block a step that breaks a command rule, inline JSON scripts, `git stash` in a linked worktree and a pr-review scope run whose output is piped, redirected or followed by a clean report, else return the shell line without `-e` in its `set` calls, where the guards are active."""
         if hook_name != PluginScope.PRE_SHELL or not guards_active():
             return None
         command = cast("str", kwargs.get("command") or "")
-        if block := (
-            _INLINE_JSON_MESSAGE
-            if _parses_json_inline(command)
-            else _SCOPE_AND_CLEAN_MESSAGE
-            if _hides_scope(command)
-            else external_repo_block(
-                command, (cast("list[str]", kwargs.get("workspace_roots") or [""]))[0]
-            )
-            or raw_issue_block(
-                command, (cast("list[str]", kwargs.get("workspace_roots") or [""]))[0]
-            )
-        ):
+        if block := _rule_block(command) or _other_block(command, kwargs):
             return HookResult(block=block)
-        roots = cast("list[str]", kwargs.get("workspace_roots") or [])
-        if _stashes_in_linked_worktree(command, roots):
-            return HookResult(block=_STASH_MESSAGE)
         try:
             fixed = _without_errexit(command)
         except _MaybeBareSet:
@@ -322,7 +327,6 @@ class ShellRules(GatePlugin):
             updated_input={"command": fixed}, notes=[_ERREXIT_NOTE, *warning]
         )
 
-    @hookimpl
     def command_rules(self) -> list[CommandRule]:
         """Return the rules where the guards are active, else none."""
         if not guards_active():

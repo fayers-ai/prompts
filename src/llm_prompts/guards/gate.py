@@ -10,11 +10,10 @@ from typing import TYPE_CHECKING
 from cline_hooks.core.frontend import FRONTEND_ENV_KEY
 from cline_hooks.core.plugin import HookResult, HooksPlugin
 from cline_hooks.core.vocabulary import PluginScope
-from cline_hooks.handlers.commands import extract_commands
 
 from llm_prompts import home
 
-from .shell.nodes import shell_nodes
+from .shell.nodes import blocked_prefix, command_steps
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -83,31 +82,82 @@ def _skip_mid_update(
     return guarded
 
 
-NOTHING_RAN = (
-    " No part of this shell call ran,"
-    " including the steps before the blocked command: run them again."
-)
+def _blocks_alone(
+    on_hook: Callable[..., HookResult | None],
+    plugin: HooksPlugin,
+    hook_name: str,
+    kwargs: dict[str, object],
+    reported: str,
+) -> bool:
+    """Report whether the guard blocks ``kwargs`` with the ``reported`` message.
+
+    A raise counts as no. A different block message counts as no too.
+    """
+    try:
+        alone = on_hook(plugin, hook_name, **kwargs)
+    except Exception:
+        return False
+    if not (alone and alone.block):
+        return False
+    return reported.startswith(alone.block) or alone.block.startswith(reported)
+
+
+def _blocked_prefix(
+    on_hook: Callable[..., HookResult | None],
+    plugin: HooksPlugin,
+    hook_name: str,
+    kwargs: dict[str, object],
+    reported: str,
+) -> str:
+    """Return the first-line text for a block: the blocked step, and that nothing ran.
+
+    A guard with `names_blocked_step` has no side effects.
+    Each step of a chained call is run through it alone to find the blocker.
+    Other guards name the step only for a call of one step.
+    """
+    steps = command_steps(str(kwargs.get("command") or ""))
+    named = steps[0][1] if len(steps) == 1 else None
+    if len(steps) > 1 and getattr(plugin, "names_blocked_step", False):
+        named = next(
+            (
+                text
+                for _, text in steps
+                if _blocks_alone(
+                    on_hook, plugin, hook_name, {**kwargs, "command": text}, reported
+                )
+            ),
+            None,
+        )
+    return blocked_prefix(named, len(steps))
 
 
 def _note_nothing_ran(
     on_hook: Callable[..., HookResult | None],
 ) -> Callable[..., HookResult | None]:
-    """Wrap ``on_hook`` so a block of a chained shell call says none of it ran."""
+    """Wrap ``on_hook`` so a shell block names the blocked step and says nothing ran."""
 
     @functools.wraps(on_hook)
     def noted(self: HooksPlugin, hook_name: str, **kwargs: object) -> HookResult | None:
         result = on_hook(self, hook_name, **kwargs)
-        if result and result.block and hook_name == PluginScope.PRE_SHELL:
-            nodes = shell_nodes(str(kwargs.get("command") or ""))
-            if nodes is not None and len(extract_commands(nodes)) > 1:
-                result.block += NOTHING_RAN
+        if (
+            result
+            and result.block
+            and not result.block.startswith(("Blocked step:", "Blocked. "))
+            and hook_name == PluginScope.PRE_SHELL
+        ):
+            result.block = (
+                _blocked_prefix(on_hook, self, hook_name, kwargs, result.block)
+                + result.block
+            )
         return result
 
     return noted
 
 
 class ShellGuard(HooksPlugin):
-    """A guard plugin whose block of a chained shell call says none of it ran."""
+    """A guard plugin whose block of a shell call says none of it ran."""
+
+    names_blocked_step = False
 
     def __init_subclass__(cls, **kwargs: object) -> None:
         super().__init_subclass__(**kwargs)

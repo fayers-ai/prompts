@@ -152,8 +152,8 @@ class TestPrefixedTestRuns:
         chained = tested("sed -i s/a/b/ f && git push")
         assert chained is not None and chained.block is not None
         assert alone is not None and alone.block is not None
-        assert "No part of this shell call ran" in chained.block
-        assert "No part" not in alone.block
+        assert "No other step ran either" in chained.block.splitlines()[0]
+        assert "No other step" not in alone.block.splitlines()[0]
 
 
 @pytest.mark.real_io
