@@ -85,7 +85,13 @@ def stdout_is_read() -> bool:
 def scope() -> str:
     base = pr_base()
     sections = {"Uncommitted changes": git("diff", "HEAD")}
-    if run("git", "rev-parse", "--abbrev-ref", "@{u}", check=False).returncode == 0:
+    if (
+        run("git", "rev-parse", "--abbrev-ref", "@{u}", check=False).returncode == 0
+        and run(
+            "git", "merge-base", "--is-ancestor", "@{u}", "HEAD", check=False
+        ).returncode
+        == 0
+    ):
         sections["Unpushed commits"] = git("diff", "@{u}...HEAD")
     for branch in dict.fromkeys([base, default_branch()]):
         sections[f"Diff against {branch}"] = git("diff", f"{branch}...HEAD")
