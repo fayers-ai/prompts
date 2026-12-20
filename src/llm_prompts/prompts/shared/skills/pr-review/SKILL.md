@@ -26,7 +26,7 @@ description: "Review pending changes against the repo's review instructions, and
   MUST check a diff that adds an enum member, capability or setting against their rules.
   A change that replaces a recorded decision MUST update or add its record.
 - MUST check each new or changed prompt rule against the other rules and its file, for every case and agent target. MUST list what a removal drops.
-- MUST check each gate on prompt text against AGENTS.md's gate rule, and flag a gate with no render test for both cases.
+- MUST check each gate on prompt text against AGENTS.md's gate rule, and flag a gate whose condition logic has no test for both cases.
 - MUST check an ADR's base cases, invariants and numbers.
 - MUST review as a senior developer: correctness, design, naming, edge cases, tests.
   Check the failure paths of side-effecting calls, reverse transitions (draft, dismissed, removed), and stale inputs before a write.
@@ -36,11 +36,10 @@ description: "Review pending changes against the repo's review instructions, and
   - A check on a frontend, provider, repo or model name that a capability or setting could replace.
   - A new helper whose job another helper already does.
   - Near-duplicates across files or languages.
-- MUST flag a PR that fixes a user-facing problem and adds no CI test that fails without the fix.
-- MUST flag each tautological test, as the testing rules define it.
+- MUST flag each kept tautological test and each that breaks the testing rule's principle: static content, redundant, brittle or an implementation copy.
 - MUST push back hard on unnecessary changes and tests, per the coding rules' smallest change.
   These include an unused extension point, local state a live check can replace, and an unrequested CLI option or doc.
-  They include more than one test per user-facing goal, a test of a layer the goal test already runs, and a test not through the public entry point.
+  They include a second test of a behaviour another test covers, a test of a layer the goal test already runs, and a test not through the public entry point.
 - On your own diff before pushing, MUST first make those cuts. Check with `git diff --stat $(git merge-base <base> HEAD)` before and after that they shrank it.
   The no-apply rule below covers only the other findings.
 

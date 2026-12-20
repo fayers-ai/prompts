@@ -28,11 +28,12 @@ description: "Check changed code and tests against the coding rules and fix what
 
 ## Test checks
 
-- At most one test per behaviour. Tests that can cover several things MUST be merged. Prose only.
+- No second test of a behaviour another test covers. Tests that can cover several things MUST be merged. Prose only.
 - MUST delete a test for code that needs none or that other tests already cover. Prose only.
-- MUST delete a tautological test: one that asserts constants or restates the code's literal values.
+- MUST delete a static-content or tautological test: one that asserts constants, a sentence in a prompt file, or the code's literal values.
   Tool: ruff `comparison-of-constant` and `comparison-with-itself` catch constant asserts. The rest is prose.
-- MUST rewrite a test that fails on a harmless change such as a string or formatting. Prose only.
+- MUST rewrite a brittle test (fails on a harmless wording or format change) to assert the behaviour it guards. Drop it only if no behaviour remains. Prose only.
+- MUST delete an implementation copy: a test of how the code works, not what it does. Tests check behaviour from outside and a refactor changes no test. Prose only.
 - A test MUST assert something. Tool: `tests/lint/test_tests_assert.py`.
 
 ## Fixing

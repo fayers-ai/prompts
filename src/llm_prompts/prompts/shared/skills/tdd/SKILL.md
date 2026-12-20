@@ -9,12 +9,11 @@ description: Test-driven development with red-green-refactor. Use to build featu
 
 **Core principle**: Tests should verify behavior through public interfaces, not implementation details. Code can change entirely. Tests shouldn't.
 
-**Good tests** are integration-style: they exercise real code paths through public APIs. They describe _what_ the system does, not _how_ it does it.
-A good test reads like a specification - "user can checkout with valid cart" tells you exactly what capability exists. These tests survive refactors because they don't care about internal structure.
+**Good tests** are integration-style: they exercise real code paths through public APIs and describe _what_ the system does.
+A good test reads like a specification: "user can checkout with valid cart". It survives refactors.
 
-**Bad tests** are coupled to implementation.
-They mock internal collaborators, test private methods, or verify through external means (like querying a database directly instead of using the interface).
-The warning sign: your test breaks when you refactor, but behavior hasn't changed. If you rename an internal function and tests fail, those tests were testing implementation, not behavior.
+**Bad tests** are coupled to implementation: they mock internal collaborators, test private methods, or query a database directly.
+Warning sign: it breaks on a same-behavior refactor.
 
 See [tests.md](tests.md) for examples and [mocking.md](mocking.md) for mocking guidelines.
 
@@ -24,13 +23,12 @@ See [tests.md](tests.md) for examples and [mocking.md](mocking.md) for mocking g
 
 This produces **crap tests**:
 
-- Tests written in bulk test _imagined_ behavior, not _actual_ behavior
-- You end up testing the _shape_ of things (data structures, function signatures) rather than user-facing behavior
+- Bulk tests check _imagined_ behavior, not _actual_ behavior
+- You test the _shape_ of things (data structures, signatures), not user-facing behavior
 - Tests become insensitive to real changes - they pass when behavior breaks, fail when behavior is fine
-- You outrun your headlights, committing to test structure before understanding the implementation
 
-**Correct approach**: One tracer-bullet test per user-facing goal. Write the goal test, then its implementation. Each next goal's test responds to what you learned from the last.
-Because you just wrote the code, you know exactly what behavior matters and how to verify it.
+**Correct approach**: One tracer-bullet test per user-facing goal, none where Step 2 says no test.
+Write the goal test, then its implementation. Each next goal's test responds to what you learned from the last.
 
 ```
 WRONG (horizontal):
@@ -59,18 +57,16 @@ Before writing any code:
 
 Ask: "What should the public interface look like?"
 
-**You can't test everything.** Test each goal once, through its critical path.
-
 ### 2. Tracer Bullet
 
-Write ONE test for the user-facing goal:
+Step 5 keeps the tests the testing rule allows. Extra unit tests MAY be scaffolding while you build:
 
 ```
 RED:   Write the goal test -> test fails
 GREEN: Write minimal code to pass -> test passes
 ```
 
-This is your tracer bullet - proves the path works end-to-end.
+Where only a test the testing rule bans could cover the goal, or an existing test or check already covers it, write no new test and say so.
 
 To prove a test fails without the fix, MUST NOT use `git stash`, as worktrees share one stash list. Save the diff instead:
 
@@ -87,32 +83,26 @@ git apply "$p"                     # restore the fix
 
 - For a REPORTED bug, MUST first reproduce the symptom in a harness matching how code runs. Where you cannot, say so and keep investigating. MUST NOT ship a speculative fix.
 - The tracer-bullet test is the goal test. Write only enough code to pass it, then refactor.
-- MUST NOT test helpers or steps the goal test already runs.
-- MUST add another test only for another user-facing goal or a reported bug.
-- No tests that re-cover a tested path, or for a rename/move - only fix the tests it breaks.
-- A refactor MUST rely on existing tests, or add one if none covers it.
+- Beyond scaffolding that Step 5 deletes, MUST keep another test only as the testing rule allows, or for a reported bug.
+- A refactor MUST rely on existing tests. Any test added first is a behaviour test through the caller interface, added before the refactor starts.
 
 ### 4. Refactor
 
 After all tests pass, look for [refactor candidates](refactoring.md):
 
 - [ ] Extract duplication
-- [ ] Merge or delete overlapping tests - one goal per test, no two covering the same path
-- [ ] Test code SHOULD stay smaller than the code it covers - no custom test harness unless unavoidable
 - [ ] Deepen modules (move complexity behind simple interfaces)
-- [ ] Apply SOLID principles where natural
-- [ ] Consider what new code reveals about existing code
-- [ ] Run tests after each refactor step
 
-**Never refactor while RED.** Get to GREEN first.
+Run tests after each refactor step. **Never refactor while RED.** Get to GREEN first.
+
+### 5. Prune
+
+Delete every test the testing rule says to delete, scaffolding included. Rewrite brittle tests to assert the behaviour.
 
 ## Checklist
 
 ```
-[ ] One test per user-facing goal
+[ ] Tests kept follow the testing rule (none where Step 2 says so)
 [ ] Test describes behavior, not implementation
-[ ] Test uses public interface only
-[ ] Test would survive internal refactor
-[ ] Code is minimal for this test
-[ ] No speculative features added
+[ ] Code is minimal, no speculative features
 ```
