@@ -5134,19 +5134,32 @@ def main(
                 installed_files[_PI_FRONTEND].append(
                     str(_write_pi_fork_limits(agents_dest))
                 )
+            if agents_target == _PI_FRONTEND:
+                variants_path = agents_dest.parent / _ROLE_VARIANTS_FILE
+                if not pi_failed_sources or not variants_path.exists():
+                    _write_if_changed(
+                        variants_path,
+                        json.dumps(
+                            _pi_role_variants(
+                                agent_dirs,
+                                _pi_agent_dialect(root_dir, overlay_dirs),
+                                _builtin_skill_vars(
+                                    all_agents[agents_target].vars_path()
+                                ),
+                            ),
+                            indent=2,
+                        )
+                        + "\n",
+                        _ROLE_VARIANTS_FILE,
+                        "agents",
+                    )
+                installed_files[_PI_FRONTEND].append(str(variants_path))
             if agents_target == _PI_FRONTEND and (pi_bundle_held or pi_failed_sources):
                 if pi_failed_sources:
                     log(
                         "warn",
                         "[pi] Agents not regenerated: install failed for "
                         + ", ".join(pi_failed_sources),
-                    )
-                    installed_files[_PI_FRONTEND].extend(
-                        f
-                        for f in previous_manifest.get(_PI_FRONTEND, {}).get(
-                            "files", []
-                        )
-                        if Path(f).name == _ROLE_VARIANTS_FILE
                     )
                 managed_agents = {
                     Path(f).name
@@ -5175,25 +5188,6 @@ def main(
                     bundle=pi_bundle if agents_target == _PI_FRONTEND else None,
                     plugin_agents=plugin_agent_files,
                 )
-                if agents_target == _PI_FRONTEND:
-                    variants_path = agents_dest.parent / _ROLE_VARIANTS_FILE
-                    _write_if_changed(
-                        variants_path,
-                        json.dumps(
-                            _pi_role_variants(
-                                agent_dirs,
-                                pi_dialect,
-                                _builtin_skill_vars(
-                                    all_agents[agents_target].vars_path()
-                                ),
-                            ),
-                            indent=2,
-                        )
-                        + "\n",
-                        _ROLE_VARIANTS_FILE,
-                        "agents",
-                    )
-                    installed_files[_PI_FRONTEND].append(str(variants_path))
             _check_unmanaged(agents_dest, managed_agents, f"{agents_target} agents")
             installed_files[agents_target].extend(
                 str(agents_dest / a) for a in managed_agents
