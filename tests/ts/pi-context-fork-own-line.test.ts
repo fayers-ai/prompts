@@ -13,4 +13,10 @@ describe("worktreeLine for a writer with its own branch", () => {
 	test("leaves a base on the push remote as it is", () => {
 		assert.match(worktreeLine(tree("origin/main")), /from origin\/main\. Push it to origin/);
 	});
+
+	test("tells a team to fork a writer member with branch set, and never to clone a second repo", () => {
+		const line = worktreeLine(tree("origin/main"), undefined, "", true);
+		assert.match(line, /A writer member gets its own branch fork\/<name> unless you pass branch, and cannot push your branch, so fork it with branch set\. For another repo, pass target, branch and base, never a clone inside your worktree\./);
+		assert.doesNotMatch(worktreeLine(tree("origin/main")), /writer member/);
+	});
 });
