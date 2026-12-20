@@ -2030,6 +2030,10 @@ class TestUpdateRestartsMemoryOnlyWhenItChanged:
                     (Path("env"), "newcommit"),
                 ],
             ),
+            patch(
+                "llm_prompts.commands.update_cmd._server_code_hash",
+                side_effect=["old", "new"],
+            ),
             patch("llm_prompts.cli._auto_migrate_memory_db"),
             patch("llm_prompts.cli._restart_memory_service") as mock_restart,
             patch("llm_prompts.tools.plugins.pull_plugin_sources"),
@@ -2078,7 +2082,7 @@ class TestUpdateReconfiguresOnlyAfterASuccessfulPull:
                 "llm_prompts.cli._standalone_tool_envs",
                 side_effect=[set(removed_envs), set()],
             ),
-            patch("llm_prompts.cli._restart_memory_service"),
+            patch("llm_prompts.cli._restart_memory_service") as restart,
             patch("llm_prompts.tools.plugins.pull_plugin_sources"),
             patch("llm_prompts.install.try_install_hooks_claude_code") as hooks,
             patch("llm_prompts.install.try_install_memory_claude_code") as memory,
@@ -2092,6 +2096,7 @@ class TestUpdateReconfiguresOnlyAfterASuccessfulPull:
         ):
             main()
         return {
+            "restart": restart,
             "opencode_hooks": opencode_hooks,
             "hooks": hooks,
             "memory": memory,
@@ -2149,6 +2154,15 @@ class TestUpdateReconfiguresOnlyAfterASuccessfulPull:
         mocks = self._run_update(set(), removed_envs={"mcp-memory"})
         mocks["memory"].assert_called_once_with()
         mocks["migrate"].assert_called_once_with([])
+
+    def test_removed_memory_env_restarts_memory_even_when_the_code_hash_is_equal(
+        self,
+    ) -> None:
+        with patch(
+            "llm_prompts.commands.update_cmd._server_code_hash", return_value="same"
+        ):
+            mocks = self._run_update(set(), removed_envs={"mcp-memory"})
+        mocks["restart"].assert_called_once_with()
 
     def test_setup_command_reconfigures_agents_after_removing_a_tool_env(self) -> None:
         manifest: dict[str, object] = {"claude-code": {"files": []}}
@@ -3436,3 +3450,174 @@ class TestInstallRoot:
 
         install.assert_called_once_with(["pi"], verbose=False, root=tmp_path)
         memory.assert_not_called()
+
+
+class TestUpdateRestartsMemoryOnlyWhenServerCodeChanged:
+    def _run_update(
+        self,
+        hashes: list[str | None],
+        changed: set[str] | None = None,
+        resume: dict[str, object] | None = None,
+    ) -> MagicMock:
+        """Run the update command where the memory server code hash is read twice.
+
+        Returns:
+            The patched service-restart mock.
+        """
+        env = {"LLM_PROMPTS_UPDATE_RESUME": json.dumps(resume)} if resume else {}
+        with (
+            patch("sys.argv", ["llm-prompts", "update"]),
+            patch.dict("os.environ", env),
+            patch(
+                "llm_prompts.render.manifest.read_manifest",
+                return_value={"agent": {"files": []}},
+            ),
+            patch("llm_prompts.cli._pull_local_sources", return_value=changed or set()),
+            patch("llm_prompts.tools.setup.config_path") as mock_config,
+            patch(
+                "llm_prompts.tools.setup.detect_stale_local_tools", return_value=set()
+            ),
+            patch("llm_prompts.tools.setup.run_setup", return_value=False),
+            patch("llm_prompts.install.main", return_value=frozenset()),
+            patch("llm_prompts.cli._get_installed_dist", return_value=None),
+            patch(
+                "llm_prompts.commands.update_cmd._server_code_hash",
+                side_effect=hashes,
+            ),
+            patch("llm_prompts.cli._auto_migrate_memory_db") as mock_migrate,
+            patch("llm_prompts.cli._restart_memory_service") as mock_restart,
+            patch("llm_prompts.tools.plugins.pull_plugin_sources"),
+        ):
+            mock_config.return_value.exists.return_value = True
+            self.mock_migrate = mock_migrate
+            main()
+        return mock_restart
+
+    def test_docs_only_local_source_change_leaves_the_service_running(self) -> None:
+        self._run_update(["same", "same"], {"mcp-memory"}).assert_not_called()
+
+    def test_docs_only_change_skips_the_memory_migration(self) -> None:
+        self._run_update(["same", "same"], {"mcp-memory"}).assert_not_called()
+        self.mock_migrate.assert_not_called()
+
+    def test_server_code_change_runs_the_memory_migration(self) -> None:
+        self._run_update(["old", "new"])
+        self.mock_migrate.assert_called_once()
+
+    def test_server_code_change_restarts_the_service(self) -> None:
+        self._run_update(["old", "new"]).assert_called_once_with()
+
+    def test_unreadable_hash_falls_back_to_the_changed_source(self) -> None:
+        self._run_update([None, None], {"mcp-memory"}).assert_called_once_with()
+        self._run_update([None, None]).assert_not_called()
+
+    def test_resumed_run_honours_the_saved_decision(self) -> None:
+        state: dict[str, object] = {
+            "changed_sources": ["mcp-memory"],
+            "size_baseline": {},
+        }
+        restart = self._run_update([], resume={**state, "restart_memory": True})
+        restart.assert_called_once_with()
+        restart = self._run_update([], resume={**state, "restart_memory": False})
+        restart.assert_not_called()
+
+    def test_resumed_old_state_falls_back_to_the_changed_source(self) -> None:
+        state: dict[str, object] = {
+            "changed_sources": ["mcp-memory"],
+            "size_baseline": {},
+        }
+        self._run_update([], resume=state).assert_called_once_with()
+
+    def test_reexec_saves_the_decision(self) -> None:
+        import os
+
+        from llm_prompts.commands.installed import _reexec_update
+
+        run = MagicMock()
+        run.hand_over.return_value = None
+        with patch.dict("os.environ", {}), patch("os.execvp"):
+            _reexec_update({"mcp-memory"}, {}, run, {}, True)
+            state = json.loads(os.environ["LLM_PROMPTS_UPDATE_RESUME"])
+        assert state["restart_memory"] is True
+
+
+def _write_dist(root: Path, direct_url: dict[str, object]) -> Path:
+    info = root / "server_pkg-1.dist-info"
+    info.mkdir(parents=True)
+    (info / "direct_url.json").write_text(json.dumps(direct_url))
+    pkg = root / "server_pkg"
+    (pkg / "prompts" / "rules").mkdir(parents=True)
+    (pkg / "server.py").write_text("a")
+    (pkg / "prompts" / "rules" / "x.md").write_text("one")
+    (info / "RECORD").write_text(
+        "server_pkg/server.py,sha256=x,1\n"
+        "server_pkg/prompts/rules/x.md,sha256=y,3\n"
+        "server_pkg-1.dist-info/RECORD,,\n"
+    )
+    return pkg
+
+
+def test_server_code_hash_ignores_packaged_prompts_for_a_local_install(
+    tmp_path: Path,
+) -> None:
+    from llm_prompts.commands.installed import _server_code_hash
+
+    site = tmp_path / ".local/share/uv/tools/server-pkg/lib/site-packages"
+    pkg = _write_dist(site, {"url": "file:///src", "dir_info": {"editable": False}})
+    with patch.dict(
+        "os.environ", {"UV_TOOL_DIR": str(tmp_path / ".local/share/uv/tools")}
+    ):
+        before = _server_code_hash("server-pkg")
+        assert before
+        (pkg / "prompts" / "rules" / "x.md").write_text("two")
+        assert _server_code_hash("server-pkg") == before
+        (pkg / "server.py").write_text("b")
+        assert _server_code_hash("server-pkg") != before
+
+
+def test_server_code_hash_is_none_for_an_editable_install(tmp_path: Path) -> None:
+    from llm_prompts.commands.installed import _server_code_hash
+
+    site = tmp_path / ".local/share/uv/tools/server-pkg/lib/site-packages"
+    _write_dist(site, {"url": "file:///src", "dir_info": {"editable": True}})
+    with patch.dict(
+        "os.environ", {"UV_TOOL_DIR": str(tmp_path / ".local/share/uv/tools")}
+    ):
+        assert _server_code_hash("server-pkg") is None
+
+
+def test_server_code_hash_honours_a_custom_uv_tool_dir(tmp_path: Path) -> None:
+    from llm_prompts.commands.installed import _server_code_hash
+
+    site = tmp_path / "custom/server-pkg/lib/site-packages"
+    _write_dist(site, {"url": "file:///src", "dir_info": {"editable": False}})
+    with (
+        patch("pathlib.Path.home", return_value=tmp_path / "elsewhere"),
+        patch.dict("os.environ", {"UV_TOOL_DIR": str(tmp_path / "custom")}),
+    ):
+        assert _server_code_hash("server-pkg")
+
+
+def test_get_installed_dist_honours_a_custom_uv_tool_dir(tmp_path: Path) -> None:
+    from llm_prompts.commands.installed import _get_installed_dist
+
+    site = tmp_path / "custom/server-pkg/lib/site-packages"
+    _write_dist(site, {"vcs_info": {"commit_id": "abc"}})
+    with (
+        patch("pathlib.Path.home", return_value=tmp_path / "elsewhere"),
+        patch.dict("os.environ", {"UV_TOOL_DIR": str(tmp_path / "custom")}),
+    ):
+        found = _get_installed_dist("server-pkg")
+    assert found
+    assert found[1] == "abc"
+
+
+def test_get_installed_dist_falls_back_to_the_llm_prompts_env(tmp_path: Path) -> None:
+    from llm_prompts.commands.installed import _get_installed_dist
+
+    site = tmp_path / "tools/llm-prompts/lib/site-packages"
+    _write_dist(site, {"vcs_info": {"commit_id": "def"}})
+    with patch.dict("os.environ", {"UV_TOOL_DIR": str(tmp_path / "tools")}):
+        found = _get_installed_dist("server-pkg")
+    assert found
+    assert found[1] == "def"
