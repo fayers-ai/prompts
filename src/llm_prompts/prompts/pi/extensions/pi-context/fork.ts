@@ -43,7 +43,7 @@ import { type DelegateOptions, newRunId, runDelegate } from "./forks/delegate.ts
 import { assertInside, providerWorkspace, assertStarted, assertMayFork, assertMayStart, copySession, finishedRun, homeOf, liveMember, resumeTree, sameDir, steerTarget, withMembers, worktreesRoot } from "./forks/session.ts";
 import { pastSummary, summaryCache } from "./forks/summary.ts";
 import { cancelTool, registerStaffed, steerTool } from "./forks/steer/staffed.ts";
-import { similarDirs } from "./forks/dir/similar.ts";
+import { missingHint } from "./forks/dir/removed.ts";
 import { forkParamsOf } from "./forks/params.ts";
 import { startEta } from "./eta/key.ts";
 import { readTable } from "./eta/table.ts";
@@ -150,7 +150,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			const inherited = source && (source.target ?? source.cwd);
 			const targetPath = params.target ?? (inherited && (source?.target !== undefined && !fs.existsSync(path.resolve(base, expandHome(inherited))) ? source.cwd : inherited));
 			const dir = path.resolve(base, expandHome(targetPath ?? "."));
-			if (!fs.existsSync(dir)) throw new Error(`target ${targetPath} does not exist${similarDirs(dir)}`);
+			if (!fs.existsSync(dir)) throw new Error(`target ${targetPath} does not exist${missingHint(registry.all(), dir)}`);
 			const checkout = await checkoutOf(dir, role.writes, params.target !== undefined && params.branch === undefined);
 			const home = targetPath === undefined ? base : role.writes ? (checkout ?? dir) : dir;
 			if (isTeam() && role.writes && params.branch === undefined) assertInside(base, home);
