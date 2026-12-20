@@ -13,7 +13,9 @@ import re
 import subprocess
 import sys
 import tempfile
-from typing import Any
+import threading
+import time
+from typing import TYPE_CHECKING, Any
 
 from .common import (
     REPLY,
@@ -23,6 +25,9 @@ from .common import (
     skill_names,
     stub_server,
 )
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 # Tools that the installed llm-prompts extensions register.
 EXTENSION_TOOLS = ("checkpoint", "compact_now", "consult", "fork", "transcript", "work")
@@ -75,6 +80,7 @@ def main() -> int:
         failures = _check(ran, requests, agent)
         failures.extend(_check_result_cap(env, home, requests, script))
         failures.extend(_check_load_when(requests, agent, env, home))
+        failures.extend(_check_change_dir(requests, script, env, home))
     server.shutdown()
     for failure in failures:
         print(f"uat-pi: {failure}", file=sys.stderr)
@@ -118,6 +124,137 @@ def _check_load_when(
                 f"the load_when rule is {'missing' if expected else 'present'}"
                 f" with its env var {state}."
             )
+    return failures
+
+
+# Adds a context file once the marker file exists, as a prior system patch.
+PATCH_EXTENSION = """import fs from "node:fs";
+import path from "node:path";
+export default function (pi: any) {
+	pi.on("before_agent_start", ({ systemPromptOptions }: any) => {
+		if (fs.existsSync(path.join(process.env.HOME!, "patch-on"))) {
+			systemPromptOptions.contextFiles.push({
+				path: "/uat/patch.md",
+				content: "UAT-PATCH-MARKER",
+			});
+		}
+	});
+}
+"""
+
+
+class _Rpc:
+    """A pi rpc session that reports when pi settles and what failed."""
+
+    def __init__(self, command: list[str], env: dict[str, str], cwd: Path) -> None:
+        self.settled = 0
+        self.idle = True
+        self.errors: list[str] = []
+        self.pi = subprocess.Popen(
+            command,
+            env=env,
+            cwd=cwd,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+        )
+        threading.Thread(target=self._read, daemon=True).start()
+
+    def _read(self) -> None:
+        for line in self.pi.stdout:  # type: ignore[union-attr]
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            kind = event.get("type")
+            if kind == "agent_start":
+                self.idle = False
+            elif kind == "agent_settled":
+                self.settled += 1
+                self.idle = True
+            elif kind == "response" and event.get("success") is False:
+                self.errors.append(f"rpc {event.get('command')}: {event.get('error')}")
+
+    def prompt(self, text: str, reached: Callable[[], bool], settles: int) -> bool:
+        """Send a prompt and wait for the requests and for pi to settle.
+
+        Returns:
+            True once pi has settled with the requests sent.
+            False on an error or timeout.
+        """
+        before = self.settled
+        self.idle = False
+        line = json.dumps({"type": "prompt", "message": text}) + "\n"
+        self.pi.stdin.write(line)  # type: ignore[union-attr]
+        self.pi.stdin.flush()  # type: ignore[union-attr]
+        deadline = time.monotonic() + 120
+        while time.monotonic() < deadline:
+            if self.errors or self.pi.poll() is not None:
+                return False
+            if reached() and self.idle and self.settled >= before + settles:
+                return True
+            time.sleep(0.1)
+        return False
+
+
+def _check_change_dir(
+    requests: list[dict[str, Any]],
+    script: list[dict[str, Any]],
+    env: dict[str, str],
+    home: Path,
+) -> list[str]:
+    """Check that a change_dir switch keeps the earlier request prefix.
+
+    A system patch is added before the switch. The request after the switch must
+    start with the messages and tools of the request before it, and the new
+    directory's AGENTS.md must arrive in a message after them.
+
+    Returns:
+        One message per failed check.
+    """
+    old, new = home / "cd-old", home / "cd-new"
+    old.mkdir()
+    new.mkdir()
+    marker = "UAT-NEW-DIR-MARKER"
+    (new / "AGENTS.md").write_text(marker, encoding="utf-8")
+    extension = home / "cd-patch.ts"
+    extension.write_text(PATCH_EXTENSION, encoding="utf-8")
+    call = {
+        "index": 0,
+        "id": "call_cd",
+        "type": "function",
+        "function": {"name": "change_dir", "arguments": json.dumps({"path": str(new)})},
+    }
+    script.extend([{}, {"tool_calls": [call]}])
+    first = len(requests)
+    command = [str(PI_BIN), "--mode", "rpc", "--model", "uat/stub"]
+    command += ["-e", str(extension)]
+    rpc = _Rpc(command, env, old)
+    try:
+        time.sleep(3)
+        settled = rpc.prompt("hello", lambda: len(requests) >= first + 1, 1)
+        if settled:
+            (home / "patch-on").write_text("1", encoding="utf-8")
+            settled = rpc.prompt("go", lambda: len(requests) >= first + 4, 2)
+    finally:
+        rpc.pi.terminate()
+    if rpc.errors:
+        return [f"the change_dir flow failed: {error}" for error in rpc.errors]
+    if not settled:
+        return ["pi did not settle in the change_dir flow."]
+    sent = requests[first:]
+    if len(sent) < 4:
+        return [f"the change_dir flow sent {len(sent)} requests, not 4."]
+    before, after = sent[2], sent[3]
+    failures = []
+    if after["messages"][: len(before["messages"])] != before["messages"]:
+        failures.append("the request after change_dir changed the earlier messages.")
+    if after["tools"] != before["tools"]:
+        failures.append("change_dir changed the tool list.")
+    appended = json.dumps(after["messages"][len(before["messages"]) :])
+    if marker not in appended or marker in json.dumps(after["messages"][0]):
+        failures.append("the new directory AGENTS.md is not in a later message.")
     return failures
 
 

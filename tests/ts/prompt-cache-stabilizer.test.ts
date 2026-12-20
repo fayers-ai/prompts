@@ -263,6 +263,33 @@ describe("prefix drift alarm", () => {
 	});
 });
 
+describe("prefix after a directory switch", () => {
+	const flag = Symbol.for("llm-prompts.cd-switch");
+	const payload = (tools: string[]) => ({ system: [{ text: "S" }], toolConfig: { tools: tools.map((name) => ({ toolSpec: { name } })) } });
+	const store = globalThis as unknown as Record<symbol, unknown>;
+
+	async function afterSwitch(next: string[]) {
+		store[flag] = { prefix: { system: JSON.stringify(payload(["a"]).system), tools: JSON.stringify(payload(["a"]).toolConfig.tools) }, switching: true };
+		try {
+			const ext = await loadExtension("prompt-cache-stabilizer");
+			const ctx = ext.makeCtx();
+			await ext.fire("session_start", { reason: "resume" }, ctx);
+			await ext.fire("before_provider_request", { payload: payload(next) }, ctx);
+			return ctx.notices.map(([message]) => message);
+		} finally {
+			delete store[flag];
+		}
+	}
+
+	test("a prefix changed by the switch is reported", async () => {
+		assert.deepEqual(await afterSwitch(["a", "b"]), ["prefix changed by the directory switch: tools"]);
+	});
+
+	test("an unchanged prefix after the switch is not reported", async () => {
+		assert.deepEqual(await afterSwitch(["a"]), []);
+	});
+});
+
 describe("tool freezing", () => {
 	const tool = (name: string, description: string) => ({ name, description, parameters: {} });
 	const toolMessage = (timestamp: number, added: object[], removed: object[] = []) => ({ ...system(timestamp, {}), toolsAdded: added, toolsRemoved: removed });

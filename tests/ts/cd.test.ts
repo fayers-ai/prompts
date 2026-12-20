@@ -42,3 +42,21 @@ test("/cd refuses to move while a background fork is live", async () => {
 		delete (globalThis as any)[key];
 	}
 });
+
+test("/cd marks the switch for the prompt-cache stabilizer, and a cancelled switch clears the mark", async () => {
+	const flag = Symbol.for("llm-prompts.cd-switch");
+	const store = globalThis as unknown as Record<symbol, { switching?: boolean } | undefined>;
+	try {
+		const ext = await load();
+		let during: boolean | undefined;
+		ext.ctx.switchSession = async () => {
+			during = store[flag]?.switching;
+			return { cancelled: true };
+		};
+		await ext.runCommand("cd", "/");
+		assert.equal(during, true);
+		assert.equal(store[flag]?.switching, false);
+	} finally {
+		delete store[flag];
+	}
+});

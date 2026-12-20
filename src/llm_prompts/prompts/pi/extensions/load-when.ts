@@ -5,8 +5,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { BeforeAgentStartEvent, ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { branchOf } from "./pi-context/branch.ts";
+import { cdPrefix } from "./pi-context/cd/prefix.ts";
 import { inside } from "./pi-context/installed.ts";
 import { isHeadless } from "./pi-context/headless/mode.ts";
 import { sendOrHold } from "./pi-context/pause/index.ts";
@@ -95,7 +96,7 @@ export default function (pi: ExtensionAPI) {
 	});
 	pi.on("session_compact", (_event, ctx) => void (sent = sentRules(ctx)));
 	pi.on("session_tree", (_event, ctx) => void (sent = sentRules(ctx)));
-	pi.on("before_agent_start", ({ systemPromptOptions: { cwd, contextFiles } }, ctx) => {
+	const addRules = ({ systemPromptOptions: { cwd, contextFiles } }: BeforeAgentStartEvent, ctx: ExtensionContext) => {
 		active = contextFiles.some((file) => path.resolve(file.path) === path.join(getAgentDir(), "AGENTS.md"));
 		if (!active) return;
 		conditional ??= readConditional();
@@ -120,6 +121,10 @@ export default function (pi: ExtensionAPI) {
 		if (loaded?.key !== names.join("\0")) loaded = { key: names.join("\0"), files: ruleFiles(names) };
 		const present = new Set(contextFiles.map((file) => path.resolve(file.path)));
 		contextFiles.push(...loaded.files.filter((file) => !present.has(file.path)));
+	};
+	pi.on("before_agent_start", (event, ctx) => {
+		addRules(event, ctx);
+		return cdPrefix(pi, event, ctx);
 	});
 	pi.on("tool_result", (event, ctx) => {
 		if (!active || !conditional || event.isError || !(PATH_TOOLS.has(event.toolName) || LISTING_TOOLS.has(event.toolName))) return;
