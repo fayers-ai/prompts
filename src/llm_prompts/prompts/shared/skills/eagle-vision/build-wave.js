@@ -1,58 +1,41 @@
 export const meta = {
   name: 'eagle-vision-build-wave',
-  description: 'Build one wave of an eagle-vision plan: a git worktree per node, tests, implementation, bounded gate retries, then merge onto the target branch and check-wave',
-  whenToUse: 'Build an eagle-vision plan one wave at a time; args = {plan, skill, wave, stamp}, or {plan, skill, wave, stamp, probeOnly}, or {plan, skill, wave, stamp, resume, rebuild} to finish a wave from its existing worktrees; plan is the absolute plan dir (the parent dir on multi-repo plans), skill the absolute eagle-vision skill dir, stamp a new unique string per run, never use resumeFromRunId',
+  description: 'Build one wave of an eagle-vision plan: a git worktree per node, tests, implementation and bounded gate retries, or replay one node whose landing conflicted. land-wave.js lands the passed nodes',
+  whenToUse: 'Called by build-plan.js, not by the lead; args = {plan, skill, wave, stamp, resume, rebuild, probeOnly}, plus replay = {id, branch, pkgDir} to rebuild one conflicting node on the merged target; plan is the absolute plan dir (the parent dir on multi-repo plans), skill the absolute eagle-vision skill dir, stamp a new unique string per run, never use resumeFromRunId',
   phases: [
     { title: 'Scout', detail: 'list the wave nodes' },
     { title: 'Setup', detail: 'one probe worktree per dir proves deps, build, smoke and the lint baseline; one node worktree per node, created in parallel' },
     { title: 'Build', detail: 'test writer, implementer, gate fixers' },
     { title: 'Gate', detail: 'sync, deps, build, new-lint check and focus.py check per node' },
-    { title: 'Merge', detail: 'rebase + fast-forward onto the target branch, wave build, check-wave per touched dir' },
-    { title: 'Triage', detail: 'classify red checks; regressions, lint gaps and plan defects escalate' },
+    { title: 'Replay', detail: 'save a conflicting node\'s change, reset its branch, re-apply it and gate it again' },
   ],
 }
 
+// ---- Shared start (build-wave.js and land-wave.js), keep identical ----
 const ARGS = args !== null && typeof args === 'object' ? args : { wave: args }
 const WAVE = Number(ARGS.wave)
 const PLAN = ARGS.plan
 const SKILL = ARGS.skill
 const STAMP = ARGS.stamp
-const PROBE_ONLY = ARGS.probeOnly === true
-const RESUME = ARGS.resume === true
-const REBUILD = ARGS.rebuild || []
 const PATH_RE = /^(\/[A-Za-z0-9._-]+)+$/
-if (!Number.isInteger(WAVE) || WAVE < 1 || ![PLAN, SKILL].every(p => typeof p === 'string' && PATH_RE.test(p)) || typeof STAMP !== 'string' || !/^[A-Za-z0-9._-]+$/.test(STAMP)) throw new Error(`args must be {plan, skill, wave, stamp}, {plan, skill, wave, stamp, probeOnly} or {plan, skill, wave, stamp, resume, rebuild}, plan and skill absolute paths, stamp a unique [A-Za-z0-9._-] string; got ${JSON.stringify(args)}`)
+if (!Number.isInteger(WAVE) || WAVE < 1 || ![PLAN, SKILL].every(p => typeof p === 'string' && PATH_RE.test(p)) || typeof STAMP !== 'string' || !/^[A-Za-z0-9._-]+$/.test(STAMP)) throw new Error(`args must be an object with plan and skill absolute paths, wave a positive integer and stamp a unique [A-Za-z0-9._-] string; got ${JSON.stringify(args)}`)
 
 const FOCUS = `uv run --script "${SKILL}/focus.py"`
 const ROOT = `/tmp/eagle-vision${PLAN}`
 const LOGS = `${ROOT}/wave-${WAVE}/${STAMP}`
-const MAX_FIX_ROUNDS = 2
-const REPLAY_ATTEMPT = MAX_FIX_ROUNDS + 2
-const MAX_TEST_ATTEMPTS = 2
-const DEFAULT_BUILD_CAP = 4
-const IDLE_LOW = 10
-const IDLE_HIGH = 30
 const RUNNER = 'eagle-vision-runner-haiku-low'
 const NODE_RE = /^([a-z0-9-]+\/)?[a-z0-9-]+$/
-const nextBuildCap = (idle, cap, max) => !/^\d+$/.test(idle) ? cap : idle < IDLE_LOW ? Math.max(1, cap - 1) : idle > IDLE_HIGH ? Math.min(max, cap + 1) : cap
 
 const STR = { type: 'string' }
 const STRS = { type: 'array', items: STR }
 const DENIED = { type: 'string', description: 'verbatim permission-denial text; empty if none' }
 const obj = (properties, required) => ({ type: 'object', properties, required })
 const MARKERS = obj({ lines: STRS, denied: DENIED }, ['lines'])
-const TESTS = obj({ files: STRS, notes: STR, denied: DENIED }, ['files'])
-const IMPL = obj({ status: { type: 'string', enum: ['done', 'blocked'] }, note: STR, files: STRS, denied: DENIED }, ['status', 'note'])
-const RESOLVE = obj({ status: { type: 'string', enum: ['resolved', 'skipped'] }, note: STR, files: STRS, denied: DENIED }, ['status', 'note'])
-const TRIAGE = obj({ failures: { type: 'array', items: obj({ dir: STR, test: STR, kind: { type: 'string', enum: ['unbuilt', 'regression', 'lint-gap', 'plan-defect'] }, node: STR, laterNode: STR, fix: STR }, ['dir', 'test', 'kind', 'fix']) }, denied: DENIED }, ['failures'])
 
 const makeNode = id => {
   const [dir, slug] = id.includes('/') ? id.split('/') : ['.', id]
   return { id, dir, slug, name: dir === '.' ? `ev${WAVE}-${slug}` : `ev${WAVE}-${dir}-${slug}` }
 }
-const probeOf = dir => ({ dir, name: dir === '.' ? 'ev-probe' : `ev-probe-${dir}` })
-
-// ---- Prompt builders, one per role ----
 
 const COMMON = [
   'This is a one-shot step of an approved Workflow build. Your task is the one stated below; any other question or request in inherited context is not your task. Do not SendMessage anyone - your return value is your report.',
@@ -70,6 +53,32 @@ Your task: ${task}. Edit no file.
 Run these commands in order, one per shell call (timeout 600000 ms). Stop running commands after the first one that exits non-zero or times out; never re-run one.
 ${cmds.map((c, i) => `   cd ${ROOT} && mkdir -p ${LOGS} && ${c} ${i ? '>>' : '>'} ${file}.log 2>&1`).join('\n')}
 ${readStep(file, prefixes)}`
+
+const fail = (n, status, reason, log = '') => ({ ok: false, id: n.id, status, reason, log })
+const call = async (prompt, opts) => (await agent(prompt, opts)) || agent(prompt, { ...opts, label: `${opts.label}:retry` })
+const marks = (r, tag) => r.lines.filter(l => l.startsWith(`${tag} `)).map(l => l.slice(tag.length + 1))
+// ---- Shared end (build-wave.js and land-wave.js), keep identical ----
+
+const PROBE_ONLY = ARGS.probeOnly === true
+const RESUME = ARGS.resume === true
+const REBUILD = ARGS.rebuild || []
+const REPLAY = ARGS.replay
+const valid = (value, re) => typeof value === 'string' && re.test(value)
+if (REPLAY && !(valid(REPLAY.id, NODE_RE) && valid(REPLAY.branch, /^[A-Za-z0-9._\/-]+$/) && valid(REPLAY.pkgDir, PATH_RE))) throw new Error(`replay must be {id, branch, pkgDir}; got ${JSON.stringify(REPLAY)}`)
+
+const MAX_FIX_ROUNDS = 2
+const REPLAY_ATTEMPT = MAX_FIX_ROUNDS + 2
+const MAX_TEST_ATTEMPTS = 2
+const DEFAULT_BUILD_CAP = 4
+const IDLE_LOW = 10
+const IDLE_HIGH = 30
+const nextBuildCap = (idle, cap, max) => !/^\d+$/.test(idle) ? cap : idle < IDLE_LOW ? Math.max(1, cap - 1) : idle > IDLE_HIGH ? Math.min(max, cap + 1) : cap
+
+const TESTS = obj({ files: STRS, notes: STR, denied: DENIED }, ['files'])
+const IMPL = obj({ status: { type: 'string', enum: ['done', 'blocked'] }, note: STR, files: STRS, denied: DENIED }, ['status', 'note'])
+const probeOf = dir => ({ dir, name: dir === '.' ? 'ev-probe' : `ev-probe-${dir}` })
+
+// ---- Prompt builders, one per role ----
 
 const scoutPrompt = () => focusPrompt(`list the nodes of wave ${WAVE} and preflight the earlier waves (run ${STAMP})`, `${LOGS}/scout`, [`${FOCUS} scout "${PLAN}" --wave ${WAVE} --stamp ${STAMP}`], ['NODE ', 'PRE_', 'SCOUT_'])
 
@@ -103,43 +112,16 @@ const fixerPrompt = (n, g, round) => `${COMMON}
 
 Your task: fix plan node ${n.id} in ${n.pkgDir}; its gate failed (fix round ${round} of ${MAX_FIX_ROUNDS}). Failure: ${g.reason}. Full log: ${g.log} (search it, don't read it whole). Run "cd ${n.pkgDir} && ${FOCUS} show ${PLAN} ${n.id}" once for the plan, the brief and its dependencies' outputs. Fix the cause in code; change a test only where it contradicts its criterion's text, and say so. If the failure is "outside scope: <files>", undo this node's changes to those files rather than widen scope. ${implRules(" and the node's own test command, which show prints")}`
 
-const mergeSteps = touched => ['join', ...touched.map(d => `pkg-${d}`)]
-
-const mergePrompt = (passed, touched, tag) => focusPrompt(`merge wave ${WAVE}'s passed nodes onto the target branch (pass ${tag})`, `${LOGS}/merge-${tag}`, mergeSteps(touched).map(s => `${FOCUS} merge "${PLAN}" ${s} --wave ${WAVE} --stamp ${STAMP} --tag ${tag} --touched ${touched.join(',')} --nodes ${passed.map(r => `${r.id}=${r.branch}`).join(' ')}`), ['MERGE'])
-
-const resolvePrompt = (n, branch, files, target) => `${COMMON}
-
-Your task: rebase branch ${branch} of plan node ${n.id} onto ${target} in ${n.pkgDir}, resolving its conflicts only where safe. A scripted rebase stopped on conflicts in: ${files.join(', ')}. Work only in ${n.pkgDir}: never cd to or change the main checkout of the repo, never merge, never commit except through the rebase.
-1. Run: cd ${n.pkgDir} && git rebase ${target} < /dev/null   (if git says a rebase is already in progress, go to step 2)
-2. For each file listed by "cd ${n.pkgDir} && git diff --name-only --diff-filter=U": if every conflict hunk is either two independent additions (keep both sides, the HEAD (${target}) side first) or both sides adding names to the same import statement (keep the union of names), resolve it using the Edit tool (never sed -i, heredocs or other shell writes), then git add that file. If any hunk is anything else, run "cd ${n.pkgDir} && git rebase --abort" and return status "skipped" with those files and one sentence why in note.
-3. Run: cd ${n.pkgDir} && GIT_EDITOR=true git rebase --continue < /dev/null   - if it stops on a new conflict, repeat step 2.
-4. When the rebase finishes, check "cd ${n.pkgDir} && git status --porcelain" prints nothing, and return status "resolved" with the files you edited.
-Never use --ours, --theirs, -X, --skip, reset, or checkout of a file.`
-
 const replayPrepPrompt = (n, branch, target, patch) => focusPrompt(`save the change of plan node ${n.id}, reset its branch to ${target} and reopen the node for a replay`, `${LOGS}/replayprep-${n.name}`, [`${FOCUS} replay-prep "${PLAN}" ${n.id} --wave ${WAVE} --stamp ${STAMP} --branch ${branch} --patch ${patch}`], ['REPLAY_'])
 
 const replayPrompt = (n, target, patch) => `${COMMON}\n\nYour task: re-apply the change of plan node ${n.id} in ${n.pkgDir} on top of ${target}, which other nodes changed since its build. Run "cd ${n.pkgDir} && ${FOCUS} show ${PLAN} ${n.id}" once for the plan, the brief and its dependencies' outputs. 1. Run: cd ${n.pkgDir} && git apply --3way ${patch} < /dev/null. 2. For each file "cd ${n.pkgDir} && git diff --name-only --diff-filter=U" lists, edit out every conflict so the file keeps both the ${target} change and this node's change as the brief describes, then git add it. 3. Check that "cd ${n.pkgDir} && git diff --check HEAD" reports no conflict markers. Change a test only where it contradicts its criterion's text, and say so in note. If the two changes cannot both stand, return status "blocked" with the conflict in one sentence. ${implRules()}`
 
 const cleanupPrompt = (ns, tag, what, probes = false) => focusPrompt(`remove the ${what} where safe`, `${LOGS}/cleanup-${tag}`, ns.map(n => `${FOCUS} cleanup "${PLAN}" ${probes ? n.dir : n.id} --wave ${WAVE} --stamp ${STAMP}${probes ? ' --probes' : ''}`), ['REMOVE', 'KEEP ', 'CLEANUP_'])
 
-const triagePrompt = (red, mergedIds, unmerged) => `${COMMON}
-
-Your task: classify each failure in these wave-${WAVE} checks. Read-only: do not edit files or run builds or tests.
-${red.map(c => `- ${c.dir}: log ${c.log}; reported: ${c.failures.join(' | ')}`).join('\n')}
-Merged in wave ${WAVE}: ${mergedIds.join(', ')}. Not merged: ${unmerged.join(', ') || 'none'}.
-Use "${FOCUS} waves ${PLAN}" and "${FOCUS} show ${PLAN} <node>" for the plan, and the merged code on the target branch of each touched repo. Classify every failing test or error:
-- unbuilt: caused by a node of this wave that was not merged; name it in node.
-- regression: caused by merged code of this wave; name the node and give the exact fix as file:line plus the change.
-- lint-gap: a fast check (lint, format, line length, template lint) fails on merged code of this wave and ${PLAN}/build.sh's ev_lint does not run it; name the node and give the code fix as file:line plus the command to add to ev_lint.
-- plan-defect: the failing site (the test, or the file and symbol of a lint, format, type, import or build error) is in the Scope of a node in a later wave, or the plan misses it; name the later node in laterNode and quote its Scope entry in fix.`
-
 // ---- Control flow ----
 
-const fail = (n, status, reason, log = '') => ({ ok: false, id: n.id, status, reason, log })
 const stopReason = (r, who) => !r ? `${who} returned nothing` : r.denied ? `denied: ${r.denied}` : `${who} blocked: ${r.note}`
-
-const call = async (prompt, opts) => (await agent(prompt, opts)) || agent(prompt, { ...opts, label: `${opts.label}:retry` })
-const marks = (r, tag) => r.lines.filter(l => l.startsWith(`${tag} `)).map(l => l.slice(tag.length + 1))
+const result = extra => ({ passed: [], escalations: [], notReady: [], last: false, probeDirs: [], leadDue: [], touched: [], ...extra })
 const gateMarks = r => {
   const m = (marks(r, 'GATE_FAIL')[0] || '').match(/^(.*) (\/\S+)$/)
   return {
@@ -151,43 +133,29 @@ const gateMarks = r => {
   }
 }
 
-const mergeMarks = r => ({
-  state: marks(r, 'MERGE_STATE')[0],
-  target: marks(r, 'MERGE_TARGET')[0],
-  join: marks(r, 'MERGE_JOIN'),
-  steps: marks(r, 'MERGE_STEP'),
-  merged: marks(r, 'MERGED').map(l => l.split(' ')).filter(([, sha]) => /^[0-9a-f]{40}$/.test(sha)).map(([id, sha]) => ({ id, sha })),
-  conflicts: marks(r, 'MERGE_CONFLICT').map(l => l.trim().split(' ')).map(([id, ...files]) => ({ id, files })),
-})
-
-const mergePass = async (passed, touched, tag) => {
-  const steps = mergeSteps(touched)
-  const r = await call(mergePrompt(passed, touched, tag), { label: `merge${tag}:wave-${WAVE}`, phase: 'Merge', agentType: RUNNER, schema: MARKERS })
-  if (!r || r.denied) return { merged: [], conflicts: [], stopped: r ? `denied: ${r.denied}` : 'merge returned nothing' }
-  const m = mergeMarks(r)
-  const unreported = passed.map(p => p.id).filter(id => ![...m.merged, ...m.conflicts].some(x => x.id === id))
-  const stopped = m.state ? `merge state: ${m.state}`
-    : m.join.length ? `focus.py join changed the plan: ${m.join.join(' | ')}`
-    : !m.steps.includes(steps.at(-1)) ? `merge script did not finish (steps done: ${m.steps.join(', ') || 'none'})`
-    : unreported.length ? `merge reported no MERGED or MERGE_CONFLICT for: ${unreported.join(', ')}` : ''
-  return { ...m, stopped }
+let buildCapMax = DEFAULT_BUILD_CAP
+let buildCap = DEFAULT_BUILD_CAP
+let building = 0
+const buildWaiters = []
+const wakeBuilds = () => { while (building < buildCap && buildWaiters.length) { building++; buildWaiters.shift()() } }
+const adaptBuildCap = r => {
+  const idle = marks(r, 'GATE_IDLE').at(-1)
+  const next = nextBuildCap(idle, buildCap, buildCapMax)
+  if (next === buildCap) return
+  log(`build cap ${buildCap} -> ${next} (idle ${idle})`)
+  buildCap = next
+  wakeBuilds()
+}
+const withBuildSlot = async run => {
+  if (building < buildCap && !buildWaiters.length) building++
+  else await new Promise(resolve => buildWaiters.push(resolve))
+  try {
+    const r = await run()
+    if (r?.lines) adaptBuildCap(r)
+    return r
+  } finally { building--; wakeBuilds() }
 }
 
-const runChecks = async touched => {
-  const dirs = ['workspace', ...touched]
-  const base = `--wave ${WAVE} --stamp ${STAMP} --touched ${touched.join(',')}`
-  const cmds = ['wave-build', ...touched.map(d => `cw-${d}`)].map(step => `${FOCUS} checks "${PLAN}" ${step} ${base}`)
-  const r = await call(focusPrompt(`run wave ${WAVE}'s wave build and check-wave per touched plan dir`, `${LOGS}/checks`, cmds, ['CHECK_']), { label: `checks:wave-${WAVE}`, phase: 'Merge', agentType: RUNNER, schema: MARKERS })
-  if (!r || r.denied) return { checks: [], problem: r ? `denied: ${r.denied}` : 'checks returned nothing' }
-  const line = (tag, dir) => marks(r, tag).find(l => l.startsWith(`${dir} `))
-  const checks = dirs.flatMap(dir => {
-    const hit = line('CHECK_OK', dir) || line('CHECK_FAIL', dir)
-    return hit ? [{ dir, ok: !!line('CHECK_OK', dir), log: hit.slice(dir.length + 1), failures: marks(r, 'CHECK_DETAIL').filter(l => l.startsWith(`${dir} `)).map(l => l.slice(dir.length + 1)) }] : []
-  })
-  const missing = dirs.filter(dir => !checks.some(c => c.dir === dir))
-  const state = marks(r, 'CHECK_STATE')[0]
-  return { checks, problem: state ? `checks state: ${state}` : missing.length ? `checks did not run for: ${missing.join(', ')}` : '' }
-}
 
 const setupRows = r => r && {
   rows: r.lines.filter(l => l.startsWith('ROW ')).map(l => {
@@ -274,31 +242,31 @@ const gateLoop = async (n, s, first = 1) => {
   return fail(n, 'failed', `gate still failing after ${MAX_FIX_ROUNDS} fix rounds: ${last.reason}`, last.log)
 }
 
-const replayNode = async (c, first, target, byId, nextPass, notes) => {
-  const n = byId[c.id]
+const replayWave = async () => {
+  const n = { ...makeNode(REPLAY.id), pkgDir: REPLAY.pkgDir }
   const patch = `${LOGS}/replay-${n.name}.patch`
-  const miss = (cause, saved = ` (change saved in ${patch})`) => { notes[n.id] = cause + saved; return { merged: [], conflicts: [c] } }
-  const prep = await call(replayPrepPrompt(n, first.branch, target, patch), { label: `replayprep:${n.id}`, phase: 'Merge', agentType: RUNNER, schema: MARKERS })
+  const miss = (cause, saved = ` (change saved in ${patch})`) => result({ escalations: [{ what: n.id, reason: cause + saved }] })
+  const prep = await call(replayPrepPrompt(n, REPLAY.branch, 'the target branch', patch), { label: `replayprep:${n.id}`, phase: 'Replay', agentType: RUNNER, schema: MARKERS })
   const bad = !prep || prep.denied ? stopReason(prep, 'replay prep') : marks(prep, 'REPLAY_FAIL')[0] || (!marks(prep, 'REPLAY_READY').length && 'no REPLAY_READY')
   if (bad) return miss(`replay prep failed: ${bad}`, '')
-  const w = await call(replayPrompt(n, target, patch), { label: `replay:${n.id}`, phase: 'Merge', agentType: 'worker-sonnet-high', schema: IMPL })
+  const w = await call(replayPrompt(n, 'the target branch', patch), { label: `replay:${n.id}`, phase: 'Replay', agentType: 'worker-sonnet-high', schema: IMPL })
   if (!w || w.denied || w.status !== 'done') return miss(stopReason(w, 'replay worker'))
-  const g = await gateLoop(n, first, REPLAY_ATTEMPT)
-  if (!g.ok) return miss(`replay gate: ${g.reason}`)
-  const m = await mergePass([g], [n.dir], nextPass())
-  m.conflicts.forEach(x => { notes[x.id] = 'conflicts again after the replay' })
-  return m
+  const g = await gateLoop(n, { branch: REPLAY.branch }, REPLAY_ATTEMPT)
+  return g.ok ? result({ passed: [{ id: n.id, branch: g.branch, commit: g.commit, pkgDir: n.pkgDir }], touched: [n.dir] }) : miss(`replay gate: ${g.reason}`)
 }
+if (REPLAY) return replayWave()
 
 phase('Scout')
 const scout = await call(scoutPrompt(), { label: `scout:wave-${WAVE}`, phase: 'Scout', agentType: RUNNER, schema: MARKERS })
-const stop = (what, reason) => ({ wave: WAVE, escalations: [{ what, reason }], nextWaveSafe: false })
+const stop = (what, reason) => result({ escalations: [{ what, reason }] })
 if (!scout || scout.denied) return stop('scout', scout ? `denied: ${scout.denied}` : 'scout returned nothing')
 if (!scout.lines.includes('SCOUT_END')) return stop('scout', `scout script did not finish: ${marks(scout, 'SCOUT_FAIL').join('; ') || 'no SCOUT_END'}`)
 const syncFailed = marks(scout, 'PRE_FAIL')
 if (syncFailed.length) return stop('preflight', `upstream sync failed in: ${syncFailed.join(', ')}`)
 const missing = marks(scout, 'PRE_MISSING')
 if (missing.length) return stop('preflight', `done nodes of earlier waves without their commit on the target branch: ${missing.join(', ')}`)
+const last = scout.lines.includes('SCOUT_LAST')
+const probeDirs = (marks(scout, 'SCOUT_DIRS')[0] || '').split(' ').filter(Boolean)
 const nodeLines = marks(scout, 'NODE')
 const parsed = nodeLines.map(l => l.match(/^(\S+) (ready|notready) (done|todo)$/))
 const scoutNodes = parsed.filter(Boolean).map(m => ({ id: m[1], ready: m[2] === 'ready', done: m[3] === 'done' }))
@@ -309,32 +277,11 @@ const skipped = scoutNodes.filter(x => !keep(x))
 if (skipped.length) log(`skipping: ${skipped.map(x => `${x.id} (${x.done ? 'done' : 'not ready'})`).join(', ')}`)
 const notReady = skipped.filter(x => !x.done).map(x => x.id)
 const nodes = scoutNodes.filter(keep).map(x => ({ ...makeNode(x.id), done: x.done }))
-if (!nodes.length) return { wave: WAVE, passed: [], notReady, escalations: notReady.length ? [{ what: 'wave', reason: `no ready nodes; not ready: ${notReady.join(', ')}` }] : [], nextWaveSafe: !notReady.length }
+if (!nodes.length) return result({ notReady, last, probeDirs, escalations: notReady.length ? [{ what: 'wave', reason: `no ready nodes; not ready: ${notReady.join(', ')}` }] : [] })
 log(`wave ${WAVE}: ${nodes.length} node(s)`)
 
 const cpus = Number(marks(scout, 'SCOUT_CPUS')[0])
-const buildCapMax = cpus ? Math.max(1, Math.floor(cpus / 2)) : DEFAULT_BUILD_CAP
-let buildCap = cpus ? Math.max(1, Math.floor(cpus / 3)) : DEFAULT_BUILD_CAP
-let building = 0
-const buildWaiters = []
-const wakeBuilds = () => { while (building < buildCap && buildWaiters.length) { building++; buildWaiters.shift()() } }
-const adaptBuildCap = r => {
-  const idle = marks(r, 'GATE_IDLE').at(-1)
-  const next = nextBuildCap(idle, buildCap, buildCapMax)
-  if (next === buildCap) return
-  log(`build cap ${buildCap} -> ${next} (idle ${idle})`)
-  buildCap = next
-  wakeBuilds()
-}
-const withBuildSlot = async run => {
-  if (building < buildCap && !buildWaiters.length) building++
-  else await new Promise(resolve => buildWaiters.push(resolve))
-  try {
-    const r = await run()
-    if (r?.lines) adaptBuildCap(r)
-    return r
-  } finally { building--; wakeBuilds() }
-}
+if (cpus) { buildCapMax = Math.max(1, Math.floor(cpus / 2)); buildCap = Math.max(1, Math.floor(cpus / 3)) }
 
 const probeFailure = async p => {
   const r = await withBuildSlot(() => call(probePrompt(p), { label: `probe:${p.dir}`, phase: 'Setup', agentType: RUNNER, schema: MARKERS }))
@@ -349,7 +296,7 @@ const probeReport = await Promise.all([...new Set(nodes.map(n => n.dir))].map(as
   log(reason ? `probe failed: ${p.name}: ${reason}` : `probe ok: ${p.name}`)
   return { dir, worktree: p.name, ok: !reason, reason }
 }))
-if (PROBE_ONLY) return { wave: WAVE, probeOnly: true, probes: probeReport, ok: probeReport.every(p => p.ok) }
+if (PROBE_ONLY) return result({ probeOnly: true, probes: probeReport, ok: probeReport.every(p => p.ok) })
 const probeReasons = Object.fromEntries(probeReport.filter(p => !p.ok).map(p => [p.dir, p.reason]))
 
 const buildNode = async (s, n) => {
@@ -363,65 +310,8 @@ const results = (await pipeline(nodes,
   (s, n) => s.ok && s.status !== 'passed' ? buildNode(s, n) : s,
 )).map((r, i) => r || fail(nodes[i], 'escalate', 'a stage threw'))
 
-const escalations = results.filter(r => r.status !== 'passed' && r.status !== 'gone').map(r => ({ what: r.id, reason: r.reason, log: r.log }))
-const passed = results.filter(r => r.status === 'passed')
-log(`${passed.length}/${nodes.length} node(s) passed their gate`)
-if (!passed.length) return { wave: WAVE, passed: [], notReady, escalations, nextWaveSafe: false }
-
-phase('Merge')
 const byId = Object.fromEntries(nodes.map(n => [n.id, n]))
-const touched = [...new Set(passed.map(r => byId[r.id].dir))].sort()
-let pass = 1
-let merge = await mergePass(passed, touched, pass)
-const conflictNotes = {}
-for (const c of merge.stopped ? [] : merge.conflicts) {
-  const f = await call(resolvePrompt(byId[c.id], passed.find(r => r.id === c.id).branch, c.files, merge.target), { label: `resolve:${c.id}`, phase: 'Merge', agentType: 'worker-sonnet-medium', schema: RESOLVE })
-  if (!f || f.denied) { merge = { ...merge, stopped: `conflict resolver for ${c.id}: ${f ? `denied: ${f.denied}` : 'returned nothing'}` }; break }
-  conflictNotes[c.id] = f.note
-  merge = await mergePass(passed, touched, ++pass)
-  if (merge.stopped) break
-}
-const replays = merge.stopped ? [] : merge.conflicts
-merge = { ...merge, conflicts: [] }
-for (const c of replays) {
-  const r = await replayNode(c, passed.find(p => p.id === c.id), merge.target, byId, () => ++pass, conflictNotes)
-  merge = { ...merge, merged: [...merge.merged, ...r.merged], conflicts: [...merge.conflicts, ...r.conflicts], stopped: r.stopped }
-  if (merge.stopped) break
-}
-if (merge.stopped) {
-  escalations.push({ what: 'merge', reason: merge.stopped })
-  return { wave: WAVE, passed: merge.merged.map(m => m.id), notReady, escalations, nextWaveSafe: false }
-}
-merge.conflicts.forEach(c => escalations.push({ what: c.id, reason: `rebase conflict in ${c.files.join(', ')}${conflictNotes[c.id] ? `: ${conflictNotes[c.id]}` : ''}` }))
-const mergedIds = merge.merged.map(m => m.id)
-const unmerged = results.filter(r => r.status !== 'gone').map(r => r.id).filter(id => !mergedIds.includes(id))
-const checkRun = await runChecks(touched)
-if (checkRun.problem) escalations.push({ what: 'checks', reason: checkRun.problem })
-const red = checkRun.checks.filter(c => !c.ok)
-log(`merged ${mergedIds.length}; red checks: ${red.map(c => c.dir).join(', ') || 'none'}`)
-const mergedNodes = mergedIds.map(id => byId[id])
-const escalatedNodes = results.filter(r => r.status !== 'passed' && r.status !== 'gone').map(r => byId[r.id])
-const cleanNodes = [...mergedNodes, ...escalatedNodes]
-const cleanup = cleanNodes.length ? await call(cleanupPrompt(cleanNodes, 'nodes', 'node worktrees of this wave'), { label: `cleanup:wave-${WAVE}`, phase: 'Merge', agentType: RUNNER, schema: MARKERS }) : { lines: [] }
-const uncleaned = cleanup ? cleanNodes.filter(n => !marks(cleanup, 'CLEANUP_STEP').includes(n.name)).map(n => n.name) : []
-if (!cleanup || cleanup.denied || uncleaned.length) escalations.push({ what: 'cleanup', reason: !cleanup ? 'cleanup returned nothing' : cleanup.denied ? `denied: ${cleanup.denied}` : `cleanup script did not finish for: ${uncleaned.join(', ')}` })
-else [...marks(cleanup, 'KEEP').filter(k => mergedNodes.some(n => n.name === k.split(' ')[0])), ...marks(cleanup, 'REMOVE_FAIL')].forEach(k => escalations.push({ what: 'cleanup', reason: `worktree kept: ${k}` }))
-const removeFailed = cleanup ? marks(cleanup, 'REMOVE_FAIL').map(l => l.split(' ')[0]) : []
-const removed = cleanup ? marks(cleanup, 'REMOVE').filter(name => !removeFailed.includes(name)) : []
-
-phase('Triage')
-if (red.length) {
-  const verdict = await call(triagePrompt(red, mergedIds, unmerged), { label: `triage:wave-${WAVE}`, phase: 'Triage', agentType: 'reasoner-opus-high', schema: TRIAGE })
-  if (!verdict || verdict.denied) escalations.push({ what: 'triage', reason: verdict ? `denied: ${verdict.denied}` : 'triage returned nothing' })
-  else verdict.failures.filter(f => f.kind !== 'unbuilt').forEach(f => escalations.push({ what: f.node || f.laterNode || f.dir, reason: `${f.kind} in ${f.dir} ${f.test}: ${f.fix}` }))
-}
-
-if (!escalations.length && !notReady.length && scout.lines.includes('SCOUT_LAST')) {
-  const probes = (marks(scout, 'SCOUT_DIRS')[0] || '').split(' ').filter(Boolean).map(probeOf)
-  const probeCleanup = await call(cleanupPrompt(probes, 'probes', 'probe worktrees', true), { label: `cleanup-probes:wave-${WAVE}`, phase: 'Triage', agentType: RUNNER, schema: MARKERS })
-  if (!probeCleanup || probeCleanup.denied) escalations.push({ what: 'cleanup', reason: !probeCleanup ? 'probe cleanup returned nothing' : `denied: ${probeCleanup.denied}` })
-  else marks(probeCleanup, 'REMOVE_FAIL').forEach(k => escalations.push({ what: 'cleanup', reason: `probe worktree kept: ${k}` }))
-}
-
-log(`wave ${WAVE}: ${escalations.length} escalation(s)`)
-return { wave: WAVE, passed: mergedIds, notMerged: unmerged, notReady, checks: checkRun.checks, removedWorktrees: removed, escalations, nextWaveSafe: escalations.length === 0 && notReady.length === 0 }
+const escalations = results.filter(r => r.status !== 'passed' && r.status !== 'gone').map(r => ({ what: r.id, reason: r.reason, log: r.log }))
+const passed = results.filter(r => r.status === 'passed').map(r => ({ id: r.id, branch: r.branch, commit: r.commit, pkgDir: byId[r.id].pkgDir }))
+log(`${passed.length}/${nodes.length} node(s) passed their gate`)
+return result({ passed, escalations, notReady, last, probeDirs, touched: [...new Set(passed.map(p => byId[p.id].dir))].sort() })

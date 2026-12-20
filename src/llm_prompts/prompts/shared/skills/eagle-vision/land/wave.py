@@ -1,9 +1,11 @@
-"""The scout, setup and resume commands of focus.py: the start of a build wave."""
+"""The scout, setup, resume and scripts commands of focus.py: a wave's start."""
 
 from __future__ import annotations
 
 import os
+from pathlib import Path
 import re
+import shutil
 import sys
 from typing import TYPE_CHECKING
 
@@ -12,7 +14,6 @@ from ev_run import SKILL_DIR, Run, plan_dir, run_logged
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Callable
-    from pathlib import Path
 
 WAVE_RE = re.compile(r"### Wave (\d+)")
 NODE_RE = re.compile(r"- \[.\] (\S+)")
@@ -130,8 +131,20 @@ def resume(run: Run, *, done: bool, rebuild: bool) -> int:
     return 0
 
 
+def scripts(plan: Path) -> int:
+    """Copy the build-plan child scripts flat into <plan>/.ev and print that dir."""
+    out = plan / ".ev"
+    out.mkdir(exist_ok=True)
+    for name in ("build-wave.js", "flows/land-wave.js"):
+        shutil.copyfile(SKILL_DIR / name, out / Path(name).name)
+    (out / ".gitignore").write_text("*\n")
+    print(out)
+    return 0
+
+
 def add_parsers(add_cmd: Callable[[str, str], argparse.ArgumentParser]) -> None:
-    """Add the scout, setup and resume commands to focus.py."""
+    """Add the scout, setup, resume and scripts commands to focus.py."""
+    add_cmd("scripts", "Copy the build-plan child scripts into the plan's .ev dir")
     for name, help_text in (
         ("scout", "List a wave's nodes and check the earlier waves"),
         ("setup", "Create the worktree of a node"),
@@ -151,4 +164,5 @@ COMMANDS: dict[str, Callable[[argparse.Namespace], None]] = {
     "scout": lambda a: sys.exit(scout(a.dir.absolute(), a.wave, a.stamp)),
     "setup": lambda a: sys.exit(setup(node_run(a))),
     "resume": lambda a: sys.exit(resume(node_run(a), done=a.done, rebuild=a.rebuild)),
+    "scripts": lambda a: sys.exit(scripts(a.dir.absolute())),
 }

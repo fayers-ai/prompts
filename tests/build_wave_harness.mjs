@@ -1,7 +1,7 @@
 // Runs an eagle-vision workflow script against fake agents.
 // Usage: node build_wave_harness.mjs <config.json>
 // config: { script, args, scenario }; prints { result, error, calls, workflows } as JSON, each call with the labels running when it started.
-// workflow() runs the sibling of script with the called script's basename, with args round-tripped through JSON and no workflow() of its own, and records { script, args, result } in workflows.
+// workflow() runs the called script's basename from the dir of script, else from its parent dir, with args round-tripped through JSON and no workflow() of its own, and records { script, args, result } in workflows.
 // scenario.workflow_error maps a called script's basename to the message its workflow() call throws.
 // scenario.shell and scenario.stub map a runner label (or its part before ":") to the marker
 // lines the script would print, or to a list of such lists for successive calls.
@@ -99,7 +99,8 @@ const workflow = async ({ scriptPath }, childArgs) => {
   const entry = { script: name, args: plain(childArgs) }
   workflows.push(entry)
   if (scenario.workflow_error?.[name]) throw new Error(scenario.workflow_error[name])
-  entry.result = plain(await compile(join(dirname(script), name))(plain(entry.args), agent, pipeline, () => {}, () => {}, undefined))
+  const dir = [dirname(script), dirname(dirname(script))].find(d => existsSync(join(d, name))) ?? dirname(script)
+  entry.result = plain(await compile(join(dir, name))(plain(entry.args), agent, pipeline, () => {}, () => {}, undefined))
   return plain(entry.result)
 }
 

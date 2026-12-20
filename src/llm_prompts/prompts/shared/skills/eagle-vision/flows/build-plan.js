@@ -18,7 +18,7 @@ const list = value => Array.isArray(value) ? value : []
 
 const call = async (name, childArgs) => {
   const path = `${SCRIPTS}/${name}.js`
-  try { return await workflow({ scriptPath: path }, childArgs) } catch (e) { throw { thrown: true, escalation: UNREADABLE(path), error: `${name}.js: ${e.message}` } }
+  try { return await workflow({ scriptPath: path }, childArgs) } catch (e) { throw { thrown: true, escalation: `${name}.js: ${e.message} (if it could not be read: ${UNREADABLE(path)})`, error: `${name}.js: ${e.message}` } }
 }
 
 let wave = FROM

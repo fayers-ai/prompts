@@ -124,13 +124,15 @@ class Project:
         config.write_text(
             json.dumps(
                 {
-                    "script": str(_SKILL / "build-wave.js"),
+                    "script": str(_SKILL / "flows" / "build-plan.js"),
                     "args": {
                         key: value
                         for key, value in {
                             "plan": str(self.plan),
                             "skill": str(self.skill),
-                            "wave": 1,
+                            "scripts": str(_SKILL),
+                            "from": args.get("wave", 1),
+                            "to": args.get("wave", 1),
                             "stamp": "t1",
                             **args,
                         }.items()
@@ -150,6 +152,13 @@ class Project:
         output: dict[str, Any] = json.loads(done.stdout)
         assert output["errors"] == []
         return output
+
+def merged(out: dict[str, Any]) -> list[str]:
+    """The node ids the last land-wave call was told were merged."""
+    land = [w for w in out["workflows"] if w["script"] == "land-wave.js"]
+    ids: list[str] = land[-1]["args"]["merged"] if land else []
+    return ids
+
 
 
 _GIT_ENV = {
@@ -362,8 +371,8 @@ class TestBuildWave:
         (escalation,) = out["result"]["escalations"]
         assert escalation["what"] == "beta"
         assert "local changes overlap release" in escalation["reason"]
-        assert out["result"]["passed"] == ["alpha"]
-        assert out["result"]["nextWaveSafe"] is False
+        assert merged(out) == ["alpha"]
+        assert out["result"]["stop"] == "escalation"
         labels = [c["label"] for c in out["calls"]]
         assert not [
             label
@@ -383,7 +392,7 @@ class TestBuildWave:
             {"stub": {k: stubbed[k] for k in _STUBBED_LABELS}}, skill=str(_SKILL)
         )
         assert out["result"]["escalations"] == []
-        assert out["result"]["passed"] == ["alpha"]
+        assert merged(out) == ["alpha"]
 
     def test_a_join_that_changes_the_plan_escalates_the_wave(
         self, project: Project
@@ -396,9 +405,8 @@ class TestBuildWave:
         out = project.run(
             {"stub": {k: stubbed[k] for k in _STUBBED_LABELS}}, skill=str(_SKILL)
         )
-        (escalation,) = out["result"]["escalations"]
+        escalation = out["result"]["escalations"][0]
         assert "focus.py join changed the plan" in escalation["reason"]
-        assert out["result"]["passed"] == []
 
     def test_default_target_is_main_and_default_subject_is_a_conventional_commit(
         self, bare: Project
@@ -452,6 +460,7 @@ class TestBuildWave:
         (escalation,) = out["result"]["escalations"]
         assert escalation["what"] == "alpha"
         assert "LINT fresh" in escalation["reason"]
+        assert escalation["log"] == "/logs/alpha-lint.new"
         assert not [c for c in out["calls"] if c["label"].startswith("merge")]
 
     @pytest.mark.parametrize(
@@ -520,7 +529,7 @@ class TestBuildWave:
         (escalation,) = out["result"]["escalations"]
         assert escalation["what"] == "beta"
         assert "plan-defect" in escalation["reason"]
-        assert out["result"]["nextWaveSafe"] is False
+        assert out["result"]["stop"] == "escalation"
 
     def test_lint_gap_triage_escalates_to_the_lead_with_the_fix(
         self, bare: Project
@@ -550,7 +559,7 @@ class TestBuildWave:
                 "reason": f"lint-gap in . line-length: {gap['fix']}",
             }
         ]
-        assert out["result"]["nextWaveSafe"] is False
+        assert out["result"]["stop"] == "escalation"
 
     def test_probe_worktree_lives_until_the_last_wave_finishes(
         self, bare: Project
@@ -714,7 +723,7 @@ class TestBuildWave:
             skill=str(_SKILL),
         )
         assert out["result"]["escalations"] == []
-        assert out["result"]["passed"] == ["alpha", "beta"]
+        assert merged(out) == ["alpha", "beta"]
         assert project.git("show", "main:src/shared.txt") == "alpha\nbeta"
         labels = [c["label"] for c in out["calls"]]
         assert labels.index("replay:beta") < labels.index("gate4:beta")

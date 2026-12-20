@@ -17,6 +17,27 @@ pytestmark = pytest.mark.real_io
 _FOCUS = skill_script_path("eagle-vision", "focus.py")
 
 
+def test_scripts_copies_the_children_into_the_ev_dir(tmp_path: Path) -> None:
+    """The scripts command copies both children, ignores them and prints the dir."""
+    plan = tmp_path.resolve() / "plan"
+    plan.mkdir()
+    for _ in range(2):
+        done = subprocess.run(
+            [sys.executable, str(_FOCUS), "scripts", str(plan)],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        assert done.stdout.strip() == str(plan / ".ev")
+    skill = _FOCUS.parent
+    for source, name in (
+        ("build-wave.js", "build-wave.js"),
+        ("flows/land-wave.js", "land-wave.js"),
+    ):
+        assert (plan / ".ev" / name).read_bytes() == (skill / source).read_bytes()
+    assert (plan / ".ev" / ".gitignore").read_text(encoding="utf-8").strip() == "*"
+
+
 def test_scout_prints_pre_fail_when_the_upstream_sync_conflicts(tmp_path: Path) -> None:
     """A conflict in a repo's upstream sync stops the wave before any node runs."""
     plan = tmp_path.resolve() / "plan"

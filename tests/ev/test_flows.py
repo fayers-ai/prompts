@@ -12,6 +12,8 @@ from conftest import skill_script_path
 import pytest
 
 _BUILD_PLAN = skill_script_path("eagle-vision", "flows/build-plan.js")
+_BUILD_WAVE = skill_script_path("eagle-vision", "build-wave.js")
+_LAND_WAVE = skill_script_path("eagle-vision", "flows/land-wave.js")
 _HARNESS = Path(__file__).parent.parent / "build_wave_harness.mjs"
 _PLAN = "/plans/p"
 _SKILL = "/skills/eagle-vision"
@@ -220,8 +222,9 @@ def test_a_child_throw_stops_with_its_message(tmp_path: Path) -> None:
     assert result["stop"] == "error"
     assert result["wave"] == 1
     assert result["error"] == "land-wave.js: boom"
+    unreadable = _NOT_READABLE.format(path=f"{tmp_path}/land-wave.js")
     assert result["escalations"] == [
-        _NOT_READABLE.format(path=f"{tmp_path}/land-wave.js")
+        f"land-wave.js: boom (if it could not be read: {unreadable})"
     ]
 
 
@@ -231,3 +234,66 @@ def test_probe_only_builds_one_probe_and_stops(tmp_path: Path) -> None:
     assert output["result"]["stop"] == "probe"
     assert _calls(output) == ["build-wave.js:1"]
     assert output["workflows"][0]["args"]["probeOnly"] is True
+
+
+def _land(tmp_path: Path, **args: Any) -> dict[str, Any]:
+    """Run the real land-wave.js in the harness with no scripted agents."""
+    config = tmp_path / "land.json"
+    config.write_text(
+        json.dumps(
+            {
+                "script": str(_LAND_WAVE),
+                "args": {
+                    "plan": _PLAN,
+                    "skill": _SKILL,
+                    "stamp": "t1",
+                    "wave": 1,
+                    **args,
+                },
+            }
+        )
+    )
+    done = subprocess.run(
+        [str(shutil.which("node")), str(_HARNESS), str(config)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    output: dict[str, Any] = json.loads(done.stdout)
+    return output
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        {"passed": [{"id": "Bad id", "branch": "b", "pkgDir": "/p"}]},
+        {"passed": [{"id": "a", "branch": "b", "pkgDir": "p; rm -r /"}]},
+        {"merged": ["a b"]},
+        {"unmerged": ["a;b"]},
+        {"probeDirs": ["../x"]},
+    ],
+)
+def test_land_wave_throws_on_a_bad_id_or_path(
+    tmp_path: Path, args: dict[str, Any]
+) -> None:
+    """An id, path or dir that could carry shell syntax stops land-wave."""
+    output = _land(tmp_path, **args)
+    assert "invalid node ids, branches, paths or dirs" in output["error"]
+    assert output["calls"] == []
+
+
+def test_land_wave_with_nothing_to_land_returns_the_empty_shape(
+    tmp_path: Path,
+) -> None:
+    """Without passed nodes or a finish, land-wave runs no agent."""
+    output = _land(tmp_path, passed=[], escalated=["gate red", {"what": "a"}])
+    assert output["result"] == {"conflicts": [], "escalations": [], "due": []}
+    assert output["calls"] == []
+
+
+def test_the_loop_keeps_string_and_object_escalations(tmp_path: Path) -> None:
+    """Escalations from a build, as strings or {what, reason}, reach the stop."""
+    gate = {"what": "a", "reason": "gate red"}
+    output = _run(tmp_path, {"1": _built("a", escalations=[gate, "text"])}, {})
+    assert output["result"]["escalations"] == [gate, "text"]
+    assert output["workflows"][1]["args"]["escalated"] == [gate, "text"]
