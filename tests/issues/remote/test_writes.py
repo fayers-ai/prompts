@@ -39,7 +39,7 @@ def test_set_many_halves_the_request_when_github_limits_it(
 
 
 def test_set_many_waits_and_retries_on_both_secondary_limit_messages(
-    fake_github: FakeGitHub,
+    fake_github: FakeGitHub, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     pauses: list[float] = []
     fake_github.on_graphql(

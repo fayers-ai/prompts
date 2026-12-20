@@ -17,6 +17,7 @@ Reason = Literal[
     "no_prompts_dir",
     "gh_login_failed",
     "no_github_token",
+    "bad_github_token",
     "no_github_remote",
     "no_push_access",
     "pr_list_failed",

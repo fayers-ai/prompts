@@ -1,0 +1,4 @@
+{
+  "rateLimit": "HTTP:? 429\\b|error: 429\\b|secondary (?:rate )?limit|rate limit (?:already )?exceeded|abuse detection",
+  "gateway": "(?:returned error|HTTP):? 50[234]\\b"
+}

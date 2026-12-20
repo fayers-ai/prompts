@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
 import sys
-import time
+from time import sleep
+from datetime import UTC, datetime
 from collections.abc import Callable
 from typing import Any, NoReturn
 
@@ -15,10 +17,23 @@ from pathlib import Path
 from llm_prompts.git import graceful
 from llm_prompts.git.fetch import lock as fetch_lock
 
+_SHARED_ERRORS = json.loads(
+    (
+        Path(__file__).parents[1]
+        / "prompts/pi/extensions/pi-context/work/proc/transient-errors.json"
+    ).read_text()
+)
+RATE_LIMIT = re.compile(_SHARED_ERRORS["rateLimit"], re.IGNORECASE)
+RESET_TIME = re.compile(r"resets at (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)")
+SECONDARY_LIMIT_WAIT_SECONDS = 60.0
+RATE_LIMIT_MAX_WAIT_SECONDS = 120.0
 TRANSIENT_FAILURE = re.compile(
     r"could not resolve host|failed to connect|couldn't connect|connection reset|connection refused"
     r"|connection timed out|operation timed out|early eof|rpc failed|tls handshake"
-    r"|(?:returned error|HTTP):? 50[234]\b|something went wrong while executing your query",
+    r"|something went wrong while executing your query|"
+    + _SHARED_ERRORS["gateway"]
+    + "|"
+    + RATE_LIMIT.pattern,
     re.IGNORECASE,
 )
 NETWORK_ATTEMPTS = 3
@@ -31,6 +46,24 @@ def stderr_text(error: subprocess.CalledProcessError) -> str:
     """Return a failed call's stderr as text, whether captured as str or bytes."""
     stderr = error.stderr or ""
     return stderr.decode(errors="replace") if isinstance(stderr, bytes) else stderr
+
+
+def failure_text(error: subprocess.CalledProcessError) -> str:
+    """Return a failed call's stderr and stdout as text, where ``gh`` may print its error to either."""
+    out = error.stdout or ""
+    out = out.decode(errors="replace") if isinstance(out, bytes) else out
+    return "\n".join(part for part in (stderr_text(error), out) if part)
+
+
+def rate_limit_wait(stderr: str, now: datetime | None = None) -> float | None:
+    """Return the seconds to wait before retrying a rate limit, or ``None`` when it is not one."""
+    if not RATE_LIMIT.search(stderr):
+        return None
+    reset = RESET_TIME.search(stderr)
+    if reset is None:
+        return SECONDARY_LIMIT_WAIT_SECONDS
+    at = datetime.strptime(reset[1], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+    return max((at - (now or datetime.now(UTC))).total_seconds(), 0.0)
 
 
 def raise_showing_stderr(error: subprocess.CalledProcessError) -> NoReturn:
@@ -52,10 +85,29 @@ def with_retries[T](
         except subprocess.TimeoutExpired:
             pass
         except subprocess.CalledProcessError as error:
-            stderr = stderr_text(error)
+            stderr = failure_text(error)
             if not (TRANSIENT_FAILURE.search(stderr) or also and also.search(stderr)):
                 raise
-        time.sleep(RETRY_DELAY_SECONDS * attempt)
+            wait = rate_limit_wait(stderr)
+            if wait is not None:
+                if wait > RATE_LIMIT_MAX_WAIT_SECONDS:
+                    raise
+                sleep(wait)
+                continue
+        sleep(RETRY_DELAY_SECONDS * attempt)
+    return call()
+
+
+def retry_rate_limit[T](call: Callable[[], T], attempts: int = NETWORK_ATTEMPTS) -> T:
+    """Run a call and return its result, waiting out a rate limit and retrying, never any other failure."""
+    for _ in range(attempts - 1):
+        try:
+            return call()
+        except subprocess.CalledProcessError as error:
+            wait = rate_limit_wait(failure_text(error))
+            if wait is None or wait > RATE_LIMIT_MAX_WAIT_SECONDS:
+                raise
+            sleep(wait)
     return call()
 
 

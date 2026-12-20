@@ -10,13 +10,14 @@ import subprocess
 import sys
 from collections.abc import Collection, Mapping, Sequence
 from functools import cache, partial
+from http import HTTPStatus
 from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from ..common.exit_reason import ExitReason
-from ..git.network import run_with_retries
+from ..git.network import retry_rate_limit, run_with_retries
 
 _CREDENTIAL_QUERY = "protocol=https\nhost=github.com\n\n"
 _REMOTE_REPO = re.compile(
@@ -28,6 +29,12 @@ _REQUEST_TIMEOUT_SECONDS = 30
 _MAX_LISTED_PRS = 1000
 _PAGE_SIZE = 100
 _COMMITS_SELECTION = "commits(first: 250) { nodes { commit { oid messageHeadline messageBody authoredDate } } }"
+_HELPER = "the git credential helper"
+_REJECTED_ADVICE = {
+    "GH_TOKEN": "Replace it, or unset it to use another source.",
+    "GITHUB_TOKEN": "Replace it, or unset it to use another source.",
+    _HELPER: "Refresh the stored credential, or run `gh auth login`.",
+}
 _NO_TOKEN_MESSAGE = (
     "contribute needs the GitHub CLI or a token: install gh and run `gh auth login`, "
     "or set GH_TOKEN to a token with pull request read/write access."
@@ -52,6 +59,14 @@ def token() -> str:
         if line.startswith("password=") and len(line) > len("password="):
             return line.removeprefix("password=")
     raise ExitReason("no_github_token", _NO_TOKEN_MESSAGE)
+
+
+def token_source() -> str:
+    """Return the name of where ``token()`` found its token."""
+    for name in ("GH_TOKEN", "GITHUB_TOKEN"):
+        if os.environ.get(name):
+            return name
+    return _HELPER
 
 
 def has_upstream(repo: Path) -> bool:
@@ -105,7 +120,11 @@ def _canonical_repo(repo: Path) -> tuple[str, str]:
 
 
 def request(method: str, path: str, payload: Any = None) -> Any:
-    """Call the GitHub REST (or GraphQL) API and return the decoded JSON response."""
+    """Call the GitHub REST (or GraphQL) API and return the decoded JSON response, waiting out a rate limit."""
+    return retry_rate_limit(lambda: _request(method, path, payload))
+
+
+def _request(method: str, path: str, payload: Any = None) -> Any:
     api_request = Request(
         f"{_API_URL}{path}",
         data=None if payload is None else json.dumps(payload).encode(),
@@ -120,6 +139,12 @@ def request(method: str, path: str, payload: Any = None) -> Any:
         with urlopen(api_request, timeout=_REQUEST_TIMEOUT_SECONDS) as response:
             return json.loads(response.read() or b"null")
     except HTTPError as error:
+        if error.code == HTTPStatus.UNAUTHORIZED:
+            source = token_source()
+            raise ExitReason(
+                "bad_github_token",
+                f"GitHub rejected the token from {source}. {_REJECTED_ADVICE[source]}",
+            ) from error
         body = json.loads(error.read() or b"{}")
         details = [e["message"] for e in body.get("errors", []) if "message" in e]
         message = ": ".join([body.get("message", error.reason), *details])
@@ -133,8 +158,14 @@ def request(method: str, path: str, payload: Any = None) -> Any:
 
 
 def graphql(query: str, variables: dict[str, Any]) -> Any:
-    """Run a GraphQL query and return its ``data``."""
-    response = request("POST", "/graphql", {"query": query, "variables": variables})
+    """Run a GraphQL query and return its ``data``, waiting out a rate limit. A mutation is sent once."""
+    if query.lstrip().startswith("mutation"):
+        return _graphql(query, variables)
+    return retry_rate_limit(lambda: _graphql(query, variables))
+
+
+def _graphql(query: str, variables: dict[str, Any]) -> Any:
+    response = _request("POST", "/graphql", {"query": query, "variables": variables})
     if response.get("errors"):
         message = str(response["errors"][0]["message"])
         if "rate limit" in message.lower():
@@ -148,7 +179,7 @@ def graphql(query: str, variables: dict[str, Any]) -> Any:
 def _reset_note() -> str:
     """Return a sentence saying when the hourly limit resets, or that a secondary limit applies."""
     try:
-        graphql_limit = request("GET", "/rate_limit")["resources"]["graphql"]
+        graphql_limit = _request("GET", "/rate_limit")["resources"]["graphql"]
         reset = graphql_limit["reset"]
     except (subprocess.CalledProcessError, KeyError, TypeError):
         return ""

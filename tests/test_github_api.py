@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 from conftest import FakeGitHub, FakeSubprocess, http_error
 
+from llm_prompts.common.exit_reason import ExitReason
 from llm_prompts.git import network
 from llm_prompts.github import api as github_api
 
@@ -26,6 +27,14 @@ def _clean_environment(monkeypatch: pytest.MonkeyPatch) -> None:
         github_api._canonical_repo,
     ):
         cached.cache_clear()
+
+
+@pytest.fixture(autouse=True)
+def waits(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    """Record the rate-limit waits instead of sleeping."""
+    recorded: list[float] = []
+    monkeypatch.setattr(network, "sleep", recorded.append)
+    return recorded
 
 
 class TestToken:
@@ -121,12 +130,49 @@ class TestRequest:
     def test_http_error_becomes_called_process_error(
         self, fake_github: FakeGitHub
     ) -> None:
-        fake_github.on("GET", "/user", http_error(401, "Bad credentials"))
+        fake_github.on("GET", "/user", http_error(404, "Not Found"))
 
         with pytest.raises(subprocess.CalledProcessError) as caught:
             github_api.request("GET", "/user")
 
-        assert caught.value.stderr == "HTTP 401: Bad credentials"
+        assert caught.value.stderr == "HTTP 404: Not Found"
+
+    def test_rate_limit_waits_then_retries_the_call(
+        self, fake_github: FakeGitHub, waits: list[float]
+    ) -> None:
+        limited = http_error(403, "API rate limit exceeded for user ID 1.")
+        fake_github.on("GET", "/user", limited, {"login": "octocat"})
+
+        assert github_api.request("GET", "/user") == {"login": "octocat"}
+        assert waits == [network.SECONDARY_LIMIT_WAIT_SECONDS]
+
+    def test_rejected_token_names_where_it_came_from(
+        self, fake_github: FakeGitHub
+    ) -> None:
+        fake_github.on("GET", "/user", http_error(401, "Bad credentials"))
+
+        with pytest.raises(ExitReason) as caught:
+            github_api.request("GET", "/user")
+
+        assert caught.value.reason == "bad_github_token"
+        assert "GH_TOKEN" in str(caught.value)
+        assert "gh auth login" not in str(caught.value)
+
+    def test_rejected_credential_helper_token_names_the_helper(
+        self,
+        fake_github: FakeGitHub,
+        fake_subprocess: FakeSubprocess,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.delenv("GH_TOKEN")
+        github_api.token.cache_clear()
+        fake_subprocess.on("credential", "fill", stdout="password=from-helper\n")
+        fake_github.on("GET", "/user", http_error(401, "Bad credentials"))
+
+        with pytest.raises(ExitReason) as caught:
+            github_api.request("GET", "/user")
+
+        assert "git credential helper" in str(caught.value)
 
     def test_http_error_details_reach_the_message(
         self, fake_github: FakeGitHub
@@ -179,6 +225,37 @@ class TestGraphql:
             github_api.login()
 
         assert caught.value.stderr == "GraphQL: Bad query"
+
+    def test_rate_limit_waits_then_retries_the_query(
+        self, fake_github: FakeGitHub, waits: list[float]
+    ) -> None:
+        message = "You have exceeded a secondary rate limit."
+        fake_github.on_graphql(
+            "viewer { login",
+            {"errors": [{"message": message}]},
+            {"data": {"viewer": {"login": "octocat"}}},
+        )
+        fake_github.on(
+            "GET",
+            "/rate_limit",
+            {"resources": {"graphql": {"remaining": 3249, "reset": 1797551980}}},
+        )
+
+        assert github_api.login() == "octocat"
+        assert waits == [network.SECONDARY_LIMIT_WAIT_SECONDS]
+
+    def test_rate_limit_sends_a_mutation_once(
+        self, fake_github: FakeGitHub, waits: list[float]
+    ) -> None:
+        message = "You have exceeded a secondary rate limit."
+        fake_github.on_graphql("mutation { x", {"errors": [{"message": message}]})
+        fake_github.on("GET", "/rate_limit", {"resources": {"graphql": {}}})
+
+        with pytest.raises(subprocess.CalledProcessError):
+            github_api.graphql("  mutation { x }", {})
+
+        assert waits == []
+        assert len(fake_github.graphql_variables("mutation")) == 1
 
     def test_rate_limit_error_names_the_reset_time(
         self, fake_github: FakeGitHub
