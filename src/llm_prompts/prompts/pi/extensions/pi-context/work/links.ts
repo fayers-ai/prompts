@@ -3,6 +3,7 @@ import { installedSetting } from "../installed.ts";
 import { queueWake } from "./queue/wake.ts";
 import { ghReason, readUrl } from "./proc/gh-read.ts";
 import { runner } from "./proc/runner.ts";
+import { asAuthRejected, AuthRejected, clearRejected, setRejected } from "./proc/token.ts";
 
 /** How often the state of links another extension's source reads is read again at most. GitHub links stream instead. */
 export const LINK_REFRESH_MS = 300_000;
@@ -117,11 +118,18 @@ const PR_EVENTS: [string, (fields: Fields) => boolean][] = [
 
 const listed = (name: string, value = "") => value.split(",").filter(Boolean).map((item) => `${name} ${item}`);
 
-/** Runs one `fai-prompts watch --timeout 0` call and adds each line it printed to `states`. Returns whether it ended in error, other than its timeout. */
+/** Adds each line of watch output to `states`. Returns whether it added any. */
+function collect(stdout: string, source: string, states: Map<string, Fields | null>): boolean {
+	const before = states.size;
+	for (const line of stdout.split("\n")) {
+		try { const { source: label, fields } = JSON.parse(line) as { source: string; fields: Fields }; if (label.startsWith(`${source} `)) states.set(label.slice(source.length + 1), fields); } catch {}
+	}
+	return states.size > before;
+}
+
+/** Runs one `fai-prompts watch --timeout 0` call and adds each line it printed to `states`. Returns whether it ended in error, other than its timeout. Throws `AuthRejected` where GitHub rejected the token. */
 async function watchRefs(source: string, args: string[], refs: string[], states: Map<string, Fields | null>, signal?: AbortSignal): Promise<boolean> {
-	let stdout = "";
-	let failed = false;
-	let unreadable = false;
+	let stdout = "", failed = false, unreadable = false;
 	try {
 		({ stdout } = await runner.execFile("fai-prompts", ["watch", source, ...refs, "--follow", ...args, "--timeout", "0", "--json"], { timeout: WATCH_TIMEOUT_MS, maxBuffer: WATCH_MAX_BUFFER_BYTES, signal }));
 	} catch (error) {
@@ -129,13 +137,10 @@ async function watchRefs(source: string, args: string[], refs: string[], states:
 		stdout = printed ?? "";
 		failed = code !== WATCH_TIMEOUT_EXIT;
 		unreadable = failed && !isNotFound(error);
+		const auth = asAuthRejected(error);
+		if (auth) { setRejected(auth.reason); throw auth; }
 	}
-	for (const line of stdout.split("\n")) {
-		try {
-			const { source: label, fields } = JSON.parse(line) as { source: string; fields: Fields };
-			if (label.startsWith(`${source} `)) states.set(label.slice(source.length + 1), fields);
-		} catch {}
-	}
+	if (collect(stdout, source, states) && !failed) clearRejected();
 	if (unreadable) for (const ref of refs) if (refs.length === 1 && !states.has(ref)) states.set(ref, null);
 	return failed;
 }
@@ -170,7 +175,7 @@ function follow(args: string[], source: string, onFields: (ref: string, fields: 
 			try {
 				const { source: label, fields } = JSON.parse(line) as { source: string; fields: Fields };
 				if (!label.startsWith(`${source} `)) continue;
-				retry = retryMs();
+				retry = retryMs(); clearRejected();
 				onFields(label.slice(source.length + 1), fields);
 			} catch {}
 		}
@@ -179,7 +184,8 @@ function follow(args: string[], source: string, onFields: (ref: string, fields: 
 		if (ended || signal.aborted) return;
 		ended = true;
 		if (!failed) return;
-		onFail(isNotFound({ stderr: errors }));
+		const auth = asAuthRejected({ stderr: errors }); if (auth) setRejected(auth.reason);
+		onFail(auth ? false : isNotFound({ stderr: errors }));
 		setTimeout(() => follow(args, source, onFields, onFail, signal, Math.min(retry * 2, STREAM_RETRY_MAX_MS)), retry).unref();
 	};
 	child.on("error", () => end(true));
@@ -259,6 +265,7 @@ export function resolveLink(ref: string, kind: string | undefined, cwd: string):
 		(url) => ({ url: GITHUB_URL.exec(url), reason: "" }),
 		(error) => {
 			if (isNotFound(error)) return missing(ref, cwd).then((failure) => { throw failure; });
+			if (error instanceof AuthRejected) throw error;
 			return { url: null, reason: ghReason(error) };
 		},
 	).then(({ url, reason }) => {
@@ -278,6 +285,7 @@ export async function checkLink(link: Link, cwd: string): Promise<string> {
 	try {
 		url = GITHUB_URL.exec(await readUrl(slug, number, cwd));
 	} catch (error) {
+		if (error instanceof AuthRejected) throw error;
 		if (!isNotFound(error)) return " (unverified: GitHub could not be read)";
 		throw await missing(link.ref, cwd);
 	}
@@ -312,7 +320,7 @@ export function streamStates(links: Link[], onStates: (states: Map<string, Read>
 	}
 }
 
-/** What each source read of the tracked links, keyed by `<kind> <ref>`. A source whose whole read fails maps its links to null. */
+/** What each source read of the tracked links, keyed by `<kind> <ref>`. A source whose whole read fails maps its links to null. Throws `AuthRejected` where GitHub rejected the token. */
 export async function readStates(links: Link[], signal?: AbortSignal): Promise<Map<string, Read | null>> {
 	const states = new Map<string, Read | null>();
 	const readAt = now();
@@ -323,7 +331,8 @@ export async function readStates(links: Link[], signal?: AbortSignal): Promise<M
 			if (!refs.length) return;
 			try {
 				for (const [ref, fields] of await source.read(refs, signal, since(own))) states.set(`${source.kind} ${ref}`, fields && toRead(source, fields, readAt));
-			} catch {
+			} catch (error) {
+				if (error instanceof AuthRejected) throw error;
 				for (const ref of refs) states.set(`${source.kind} ${ref}`, null);
 			}
 		}),

@@ -13,6 +13,10 @@ class WatchError(Exception):
     """A watch failed in a way the user can act on."""
 
 
+class AuthError(WatchError):
+    """GitHub refused the token. Retrying cannot help, so a watch ends at once."""
+
+
 class Source(Protocol):
     """Something that reports named fields about a target.
 

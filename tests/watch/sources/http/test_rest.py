@@ -9,7 +9,7 @@ from urllib.error import HTTPError, URLError
 import pytest
 from support.http.bridge import Reply
 
-from llm_prompts.watch.core.source import WatchError
+from llm_prompts.watch.core.source import AuthError, WatchError
 from llm_prompts.watch.sources import rest
 
 pytestmark = pytest.mark.usefixtures("clean_token")
@@ -28,8 +28,10 @@ def clean_token(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("GH_HOST", raising=False)
 
 
-def http_error(code: int, headers: dict[str, str] | None = None) -> HTTPError:
-    return HTTPError("u", code, "x", headers or {}, io.BytesIO(b""))  # type: ignore[arg-type]
+def http_error(
+    code: int, headers: dict[str, str] | None = None, body: bytes = b""
+) -> HTTPError:
+    return HTTPError("u", code, "x", headers or {}, io.BytesIO(body))  # type: ignore[arg-type]
 
 
 def capture(monkeypatch: pytest.MonkeyPatch) -> list[Request]:
@@ -125,3 +127,30 @@ def test_absolute_next_link_is_followed_and_foreign_host_rejected(
     assert rest.CachedRest()._get_all("r") == [{"n": 1}, {"n": 2}]
     with pytest.raises(WatchError):
         rest.conditional_get("https://evil.example.com/x", None)
+
+
+def test_a_401_raises_a_token_rejected_error_with_the_message(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("GH_TOKEN", "t")
+
+    def urlopen(request: Request, timeout: float) -> Reply:
+        raise http_error(401, body=b'{"message": "Bad credentials"}')
+
+    class Stub(rest.CachedRest):
+        def describe(self) -> str:
+            return "acme/widgets#5"
+
+    monkeypatch.setattr(rest, "urlopen", urlopen)
+    with pytest.raises(
+        AuthError, match="GitHub token rejected: HTTP 401 Bad credentials"
+    ):
+        Stub()._get("a")
+
+
+def test_a_gh_that_is_not_logged_in_is_a_token_rejection(
+    fake_subprocess: FakeSubprocess,
+) -> None:
+    fake_subprocess.on("gh", "auth", "token", returncode=1, stderr="not logged in")
+    with pytest.raises(AuthError, match="GitHub token rejected"):
+        rest.conditional_get("a", None)

@@ -18,7 +18,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from ...git.network import run_with_retries
-from ..core.source import WatchError
+from ..core.source import AuthError, WatchError
 
 PAGE = "?per_page=100"
 GH_DEFAULT_REPO = "{owner}/{repo}"
@@ -86,9 +86,9 @@ def token() -> str:
     except OSError:
         raise WatchError("gh is not installed.") from None
     except subprocess.CalledProcessError:
-        raise WatchError("gh is not logged in.") from None
+        raise AuthError("GitHub token rejected: gh is not logged in.") from None
     if result.returncode or not result.stdout.strip():
-        raise WatchError("gh is not logged in.")
+        raise AuthError("GitHub token rejected: gh is not logged in.")
     return result.stdout.strip()
 
 
@@ -135,6 +135,15 @@ def conditional_get(path: str, etag: str | None) -> Response:
     raise WatchError("GitHub is unreachable.")
 
 
+def _message(body: str) -> str:
+    """Return the message in a GitHub error body, or an empty string."""
+    try:
+        message = json.loads(body).get("message", "")
+    except (ValueError, AttributeError):
+        return ""
+    return message if isinstance(message, str) else ""
+
+
 class CachedRest:
     """Conditional GETs whose ETags, bodies and next-page links a watch stores between runs."""
 
@@ -169,6 +178,10 @@ class CachedRest:
         if response.code == HTTPStatus.NOT_FOUND and optional:
             self._missing.add(path)
             return None, None
+        if response.code == HTTPStatus.UNAUTHORIZED:
+            raise AuthError(
+                f"GitHub token rejected: HTTP 401 {_message(response.body)} for {self.describe()}."
+            )
         if response.code != HTTPStatus.OK:
             raise WatchError(
                 f"GitHub request failed for {self.describe()}{f' (HTTP {response.code})' if response.code else ''}."

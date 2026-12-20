@@ -21,6 +21,7 @@ import { useOpenLinks } from "./pi-context/work/open-link.ts";
 import { sendNote } from "./pi-context/wake.ts";
 import { duplicateOf, idleWaiting } from "./pi-context/work/stale/rows.ts";
 import { staleMessage, type StaleAsk } from "./pi-context/work/stale/note.ts";
+import { AuthRejected, tokenRejected, useTokenNote } from "./pi-context/work/proc/token.ts";
 import { applyStates, pinnedFor, checkLink, closingIssue, firstUnread, issuesWaitable, linkBadge, linkMarkdown, linkReason, LINK_REFRESH_MS, type Link, openPrs, linksLanded, prsReady, prsUnread, prsWaitable, readStates, refLinks, resolveLink, streamed, streamStates, useLinkSources } from "./pi-context/work/links.ts";
 import { useWatched } from "./pi-context/work/watch/watched.ts";
 import { active, askOf, counted, type Fork, keysOf, ownForks, shownStatus, workGroups } from "./pi-context/work/rows.ts";
@@ -74,8 +75,9 @@ export function workNote(ctx: Session): string {
 	if (!rows.some((row) => row.status !== "done")) return "";
 	const queued = keysOf(rows, "queued");
 	const stale = staleNote(ctx, true);
+	const token = tokenRejected();
 	const unlinked = keysMissingIssue(rows, ctx.cwd);
-	return `[work: ${active(rows)}/${workCap(ctx)}${queued.length ? ` | queued: ${queued.join(", ")}` : ""}${stale ? ` | stale: ${stale}` : ""}${unlinked.length ? ` | no issue: ${unlinked.join(", ")}` : ""}]`;
+	return `[work: ${active(rows)}/${workCap(ctx)}${queued.length ? ` | queued: ${queued.join(", ")}` : ""}${stale ? ` | stale: ${stale}` : ""}${unlinked.length ? ` | no issue: ${unlinked.join(", ")}` : ""}${token ? ` | GitHub token rejected: ${token}` : ""}]`;
 }
 
 let expanded = () => false;
@@ -92,7 +94,7 @@ function refresh(ctx: Session & Pick<ExtensionContext, "hasUI" | "ui">): void {
 		groups.length
 			? panel((theme) => ({
 					title: "Work",
-					meta: expanded() ? cap : collapsedMeta(rows, cap),
+					meta: `${expanded() ? cap : collapsedMeta(rows, cap)}${tokenRejected() ? " | GitHub token rejected" : ""}`,
 					rows: !expanded() ? [] : groups.map(([status, keys]) => ({ label: theme.fg(STATUS_COLOR[status], status), text: keys.map((key) => { const row = rows.find((found) => found.key === key)!; return `${key}${linkBadge(row.links, true)}${etaOf(row, rows) && ` ${etaOf(row, rows)}`}`; }) })),
 				}))
 			: undefined,
@@ -181,6 +183,8 @@ export default function (pi: ExtensionAPI) {
 	useOpenLinks(pi, (ctx) => detach(refreshLinks)(ctx, { force: true }));
 	expanded = registerWorkCollapse(pi, refresh);
 	const dropWatched = useWatched(pi);
+	const tellRejected = useTokenNote(pi, LINKS_TYPE, refresh);
+	/** Shows the rejected token and tells the lead once. A read that hit it applies no state, so no link counts a miss. */
 	let offered = false, dropped = new Set<string>(); // dropped: the ask keys dropped this session
 	/** The sorted stale ask keys last told per call site, so each tells the lead only when its stale set changes. */
 	const told = { turn: "", reply: "" };
@@ -232,8 +236,8 @@ export default function (pi: ExtensionAPI) {
 		if (!tracked.length) return Promise.resolve();
 		if (!force) lastRead = Date.now();
 		reading = (async () => {
-			const states = await readStates(tracked, abort.signal);
-			if (started !== generation) return;
+			const states = await readStates(tracked, abort.signal).catch((error) => { if (!(error instanceof AuthRejected)) throw error; tellRejected(ctx); });
+			if (started !== generation || !states) return;
 			applyRead(ctx, states, tracked, { force, wake });
 			follow(ctx);
 		})().finally(() => (reading = undefined));
@@ -242,6 +246,7 @@ export default function (pi: ExtensionAPI) {
 
 	/** Applies what a read or the stream showed of the links of `tracked` to this session's asks, and tells the lead as `refreshLinks` says. */
 	function applyRead(ctx: ExtensionContext, states: Parameters<typeof applyStates>[1], tracked: Link[], { force = false, wake = true } = {}): void {
+		tellRejected(ctx);
 		withLockSync(fileOf(ctx.cwd, ctx.sessionManager.getSessionId()), () => applyReadLocked(ctx, states, tracked, { force, wake })); }
 	function applyReadLocked(ctx: ExtensionContext, states: Parameters<typeof applyStates>[1], tracked: Link[], { force = false, wake = true } = {}): void {
 		const before = new Set(staleAsks(ctx, true).map(({ key, reason }) => `${key} ${reason}`));
@@ -374,7 +379,7 @@ export default function (pi: ExtensionAPI) {
 				const save = () => writeFile(file, rows);
 				/** Checks a link stored on the ask. Where it does not exist and this call `added` it, removes it from the ask again, adding `kept` to the error. */
 				const verify = (link: Link, added: boolean, kept = "") =>
-					checkLink(link, ctx.cwd).catch((error: Error) => {
+					checkLink(link, ctx.cwd).finally(() => tellRejected(ctx)).catch((error: Error) => {
 						if (!added) throw error;
 						const stored = readFile(file).rows;
 						for (const own of [stored.find((candidate) => candidate.key === key), rows.find((candidate) => candidate.key === key)]) {
@@ -383,14 +388,14 @@ export default function (pi: ExtensionAPI) {
 						}
 						writeFile(file, stored);
 						refresh(ctx);
-						throw new Error(`${error.message}${kept}`);
+						throw new Error(`${error.message}${error instanceof AuthRejected ? ". The link was not saved" : ""}${kept}`);
 					});
 				if (row?.status === "waiting" && params.action === "add") params = { ...params, action: "start" };
 				if (params.action === "add") {
 					if (!params.text) throw new Error("add needs text");
 					if (row && row.status !== "done") throw new Error(`${key} is already ${row.status}. ${["doing", "closing"].includes(row.status) ? "A follow-up joins it" : `Run \`work start ${key}\` to claim it`}, or add under a new key`);
 					const status = active(rows) < cap ? "doing" : "queued";
-					const link = await (params.ref ? resolveLink(params.ref, params.kind, ctx.cwd) : undefined);
+					const link = await (params.ref ? Promise.resolve(resolveLink(params.ref, params.kind, ctx.cwd)).finally(() => tellRejected(ctx)) : undefined);
 					const added: WorkRow = { key, text: params.text, ...(params.task ? { task: params.task } : {}), ...(params.type ? { type: params.type } : {}), ...(params.target ? { target: path.resolve(ctx.cwd, params.target) } : {}), ...(link ? { links: [link, ...await closingIssue(link, ctx.cwd)] } : {}), status, at: Date.now() };
 					const missing = missingIssueNote(added, path.resolve(ctx.cwd, params.target ?? ""));
 					if (missing) throw new Error(`${missing} Or add it with ref <owner/repo>#<n> and kind issue${added.type === "review" ? ", or type review adds with a PR as ref (<owner/repo>#<n>, kind pr)" : ""}. Or pass \`target\` as the repo checkout the work is in. An ask with no tracker item, such as an investigation, sweep or retrospective, adds with type research or chore.`);
@@ -420,7 +425,7 @@ export default function (pi: ExtensionAPI) {
 				if (params.action === "link" || params.action === "unlink") {
 					if (!params.ref) throw new Error(`${params.action} needs ref`);
 					const resolved = resolveLink(params.ref, params.kind ?? row.links?.find((own) => own.ref === params.ref)?.kind, ctx.cwd);
-					const link = resolved instanceof Promise ? await resolved : resolved;
+					const link = await Promise.resolve(resolved).finally(() => tellRejected(ctx));
 					const others = (row.links ?? []).filter((own) => own.ref !== link.ref || own.kind !== link.kind);
 					const added = others.length === (row.links?.length ?? 0);
 					row.links = params.action === "link" ? [...others, row.links?.find((own) => !others.includes(own)) ?? link] : others;

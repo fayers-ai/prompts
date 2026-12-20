@@ -10,7 +10,7 @@ import pytest
 
 from llm_prompts.watch.core import runner
 from llm_prompts.watch.core.runner import watch
-from llm_prompts.watch.core.source import Fields, WatchError
+from llm_prompts.watch.core.source import AuthError, Fields, WatchError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -447,3 +447,34 @@ def test_follow_revisits_each_source_within_the_interval_however_many_there_are(
     assert not serial
     assert gaps
     assert max(gaps) <= interval + 0.5
+
+
+class RejectedSource(StubSource):
+    def poll(self) -> Fields:
+        raise AuthError("GitHub token rejected: HTTP 401 Bad credentials for a.")
+
+
+@pytest.mark.usefixtures("loop_clock")
+def test_watch_follow_fails_at_once_on_a_rejected_token(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert (
+        watch([RejectedSource("a")], ["state=done"], interval=0, timeout=0, follow=True)
+        == 1
+    )
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "watch: GitHub token rejected: HTTP 401 Bad credentials" in captured.err
+    assert "Retrying" not in captured.err
+
+
+@pytest.mark.usefixtures("loop_clock")
+def test_watch_follow_prints_nothing_when_one_source_has_a_rejected_token(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    sources = [StubSource("a", "done"), RejectedSource("b")]
+
+    assert watch(sources, ["state=done"], interval=0, timeout=0, follow=True) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "GitHub token rejected" in captured.err
