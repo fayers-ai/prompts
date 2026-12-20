@@ -172,6 +172,25 @@ def merge(
     return 0
 
 
+def replay_prep(run: Run, branch: str, patch: Path) -> int:
+    """Save a node's change as a patch, reset its branch to the target and reopen it."""
+    pkg, target = run.pkg, run.target
+    if blocker := rebase_blocker(run, branch):
+        print(f"REPLAY_FAIL {blocker}")
+        return 1
+    saved = git(pkg, "diff", "--binary", f"--output={patch}", f"{target}...HEAD")
+    if saved[0] or git(pkg, "reset", "-q", "--hard", target)[0]:
+        print("REPLAY_FAIL saving the change or resetting the branch failed")
+        return 1
+    if run.focus("reopen", str(run.plan), str(run.node_id), cwd=run.plan) or run.focus(
+        "start", str(run.plan), str(run.node_id), cwd=run.plan
+    ):
+        print(f"REPLAY_FAIL reopen or start of {run.node_id} failed")
+        return 1
+    print(f"REPLAY_READY {patch}")
+    return 0
+
+
 def cleanup(run: Run, *, probes: bool) -> int:
     """Remove the worktree of a node or probe where it holds nothing unmerged."""
     keep = run.value('ev_keep "$@"', run.name, run.dir)
@@ -197,6 +216,12 @@ def cleanup_run(args: argparse.Namespace) -> Run:
     return Run(plan, args.wave, args.stamp, "gate", plan_dir(args.target), args.target)
 
 
+def replay_run(args: argparse.Namespace) -> Run:
+    """The run of the node a replay prepares."""
+    plan = args.dir.absolute()
+    return Run(plan, args.wave, args.stamp, "gate", plan_dir(args.node), args.node)
+
+
 def add_parsers(add_cmd: Callable[[str, str], argparse.ArgumentParser]) -> None:
     """Add the merge and cleanup commands to focus.py."""
     merge_parser = add_cmd("merge", "Run one step of a wave's merge")
@@ -209,7 +234,13 @@ def add_parsers(add_cmd: Callable[[str, str], argparse.ArgumentParser]) -> None:
     )
     cleanup_parser.add_argument("target")
     cleanup_parser.add_argument("--probes", action="store_true")
-    for parser in (merge_parser, cleanup_parser):
+    replay_parser = add_cmd(
+        "replay-prep", "Save a node's change and reset its branch for a replay"
+    )
+    replay_parser.add_argument("node")
+    replay_parser.add_argument("--branch", required=True)
+    replay_parser.add_argument("--patch", type=Path, required=True)
+    for parser in (merge_parser, cleanup_parser, replay_parser):
         parser.add_argument("--wave", type=int, default=0)
         parser.add_argument("--stamp", default="pi")
 
@@ -217,4 +248,7 @@ def add_parsers(add_cmd: Callable[[str, str], argparse.ArgumentParser]) -> None:
 COMMANDS: dict[str, Callable[[argparse.Namespace], None]] = {
     "merge": lambda a: sys.exit(merge(a.dir.absolute(), a.wave, a.stamp, a.step, a)),
     "cleanup": lambda a: sys.exit(cleanup(cleanup_run(a), probes=a.probes)),
+    "replay-prep": lambda a: sys.exit(
+        replay_prep(replay_run(a), a.branch, a.patch.absolute())
+    ),
 }

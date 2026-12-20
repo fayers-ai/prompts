@@ -27,6 +27,7 @@ const FOCUS = `uv run --script "${SKILL}/focus.py"`
 const ROOT = `/tmp/eagle-vision${PLAN}`
 const LOGS = `${ROOT}/wave-${WAVE}/${STAMP}`
 const MAX_FIX_ROUNDS = 2
+const REPLAY_ATTEMPT = MAX_FIX_ROUNDS + 2
 const MAX_TEST_ATTEMPTS = 2
 const DEFAULT_BUILD_CAP = 4
 const IDLE_LOW = 10
@@ -114,6 +115,10 @@ Your task: rebase branch ${branch} of plan node ${n.id} onto ${target} in ${n.pk
 3. Run: cd ${n.pkgDir} && GIT_EDITOR=true git rebase --continue < /dev/null   - if it stops on a new conflict, repeat step 2.
 4. When the rebase finishes, check "cd ${n.pkgDir} && git status --porcelain" prints nothing, and return status "resolved" with the files you edited.
 Never use --ours, --theirs, -X, --skip, reset, or checkout of a file.`
+
+const replayPrepPrompt = (n, branch, target, patch) => focusPrompt(`save the change of plan node ${n.id}, reset its branch to ${target} and reopen the node for a replay`, `${LOGS}/replayprep-${n.name}`, [`${FOCUS} replay-prep "${PLAN}" ${n.id} --wave ${WAVE} --stamp ${STAMP} --branch ${branch} --patch ${patch}`], ['REPLAY_'])
+
+const replayPrompt = (n, target, patch) => `${COMMON}\n\nYour task: re-apply the change of plan node ${n.id} in ${n.pkgDir} on top of ${target}, which other nodes changed since its build. Run "cd ${n.pkgDir} && ${FOCUS} show ${PLAN} ${n.id}" once for the plan, the brief and its dependencies' outputs. 1. Run: cd ${n.pkgDir} && git apply --3way ${patch} < /dev/null. 2. For each file "cd ${n.pkgDir} && git diff --name-only --diff-filter=U" lists, edit out every conflict so the file keeps both the ${target} change and this node's change as the brief describes, then git add it. 3. Check that "cd ${n.pkgDir} && git diff --check HEAD" reports no conflict markers. Change a test only where it contradicts its criterion's text, and say so in note. If the two changes cannot both stand, return status "blocked" with the conflict in one sentence. ${implRules()}`
 
 const cleanupPrompt = (ns, tag, what, probes = false) => focusPrompt(`remove the ${what} where safe`, `${LOGS}/cleanup-${tag}`, ns.map(n => `${FOCUS} cleanup "${PLAN}" ${probes ? n.dir : n.id} --wave ${WAVE} --stamp ${STAMP}${probes ? ' --probes' : ''}`), ['REMOVE', 'KEEP ', 'CLEANUP_'])
 
@@ -252,10 +257,10 @@ const implement = async (n, s) => {
   return s
 }
 
-const gateLoop = async (n, s) => {
+const gateLoop = async (n, s, first = 1) => {
   let last = null
   for (let round = 0; round <= MAX_FIX_ROUNDS; round++) {
-    const r = await withBuildSlot(() => call(gatePrompt(n, round + 1), { label: `gate${round + 1}:${n.id}`, phase: 'Gate', agentType: RUNNER, schema: MARKERS }))
+    const r = await withBuildSlot(() => call(gatePrompt(n, first + round), { label: `gate${first + round}:${n.id}`, phase: 'Gate', agentType: RUNNER, schema: MARKERS }))
     if (!r || r.denied) return fail(n, 'escalate', r ? `denied: ${r.denied}` : 'gate returned nothing')
     const g = gateMarks(r)
     if (g.state) return fail(n, 'escalate', `gate state: ${g.state}`)
@@ -267,6 +272,22 @@ const gateLoop = async (n, s) => {
     if (!f || f.denied || f.status !== 'done') return fail(n, 'escalate', stopReason(f, 'fixer'), g.fail.log)
   }
   return fail(n, 'failed', `gate still failing after ${MAX_FIX_ROUNDS} fix rounds: ${last.reason}`, last.log)
+}
+
+const replayNode = async (c, first, target, byId, nextPass, notes) => {
+  const n = byId[c.id]
+  const patch = `${LOGS}/replay-${n.name}.patch`
+  const miss = (cause, saved = ` (change saved in ${patch})`) => { notes[n.id] = cause + saved; return { merged: [], conflicts: [c] } }
+  const prep = await call(replayPrepPrompt(n, first.branch, target, patch), { label: `replayprep:${n.id}`, phase: 'Merge', agentType: RUNNER, schema: MARKERS })
+  const bad = !prep || prep.denied ? stopReason(prep, 'replay prep') : marks(prep, 'REPLAY_FAIL')[0] || (!marks(prep, 'REPLAY_READY').length && 'no REPLAY_READY')
+  if (bad) return miss(`replay prep failed: ${bad}`, '')
+  const w = await call(replayPrompt(n, target, patch), { label: `replay:${n.id}`, phase: 'Merge', agentType: 'worker-sonnet-high', schema: IMPL })
+  if (!w || w.denied || w.status !== 'done') return miss(stopReason(w, 'replay worker'))
+  const g = await gateLoop(n, first, REPLAY_ATTEMPT)
+  if (!g.ok) return miss(`replay gate: ${g.reason}`)
+  const m = await mergePass([g], [n.dir], nextPass())
+  m.conflicts.forEach(x => { notes[x.id] = 'conflicts again after the replay' })
+  return m
 }
 
 phase('Scout')
@@ -352,19 +373,26 @@ const byId = Object.fromEntries(nodes.map(n => [n.id, n]))
 const touched = [...new Set(passed.map(r => byId[r.id].dir))].sort()
 let pass = 1
 let merge = await mergePass(passed, touched, pass)
-const resolverNotes = {}
+const conflictNotes = {}
 for (const c of merge.stopped ? [] : merge.conflicts) {
   const f = await call(resolvePrompt(byId[c.id], passed.find(r => r.id === c.id).branch, c.files, merge.target), { label: `resolve:${c.id}`, phase: 'Merge', agentType: 'worker-sonnet-medium', schema: RESOLVE })
   if (!f || f.denied) { merge = { ...merge, stopped: `conflict resolver for ${c.id}: ${f ? `denied: ${f.denied}` : 'returned nothing'}` }; break }
-  resolverNotes[c.id] = f.note
+  conflictNotes[c.id] = f.note
   merge = await mergePass(passed, touched, ++pass)
+  if (merge.stopped) break
+}
+const replays = merge.stopped ? [] : merge.conflicts
+merge = { ...merge, conflicts: [] }
+for (const c of replays) {
+  const r = await replayNode(c, passed.find(p => p.id === c.id), merge.target, byId, () => ++pass, conflictNotes)
+  merge = { ...merge, merged: [...merge.merged, ...r.merged], conflicts: [...merge.conflicts, ...r.conflicts], stopped: r.stopped }
   if (merge.stopped) break
 }
 if (merge.stopped) {
   escalations.push({ what: 'merge', reason: merge.stopped })
   return { wave: WAVE, passed: merge.merged.map(m => m.id), notReady, escalations, nextWaveSafe: false }
 }
-merge.conflicts.forEach(c => escalations.push({ what: c.id, reason: `rebase conflict in ${c.files.join(', ')}${resolverNotes[c.id] ? `: ${resolverNotes[c.id]}` : ''}` }))
+merge.conflicts.forEach(c => escalations.push({ what: c.id, reason: `rebase conflict in ${c.files.join(', ')}${conflictNotes[c.id] ? `: ${conflictNotes[c.id]}` : ''}` }))
 const mergedIds = merge.merged.map(m => m.id)
 const unmerged = results.filter(r => r.status !== 'gone').map(r => r.id).filter(id => !mergedIds.includes(id))
 const checkRun = await runChecks(touched)
