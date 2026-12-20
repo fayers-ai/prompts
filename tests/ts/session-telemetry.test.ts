@@ -45,8 +45,9 @@ test("a session sends its totals once at its end, across a reload, and a session
 
 	assert.equal(spawned.length, 1);
 	const [{ command, args, options, unref }] = spawned;
-	assert.deepEqual([command, args, options.detached, options.stdio, unref], ["fai-prompts", ["session-telemetry"], true, "ignore", true]);
+	assert.deepEqual([command, args, options.detached, options.stdio, unref], ["fai-prompts", ["session-telemetry", `--spooled`, args[2]], true, "ignore", true]);
 	const [{ kind, at, uuid, stats: spooledStats }] = spooled();
+	assert.equal(args[2], uuid);
 	assert.deepEqual([kind, typeof at, typeof uuid], ["pi-stats", "number", "string"]);
 	const { wallMs, sessionId, ...stats } = spooledStats;
 	assert.match(sessionId, /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);

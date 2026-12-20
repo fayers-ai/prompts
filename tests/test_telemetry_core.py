@@ -151,9 +151,15 @@ def test_exceptions_report_frames_of_both_packages_only(
 
 
 def test_a_sent_versions_payload_is_resolved_without_paths(
-    telemetry_popen: MagicMock, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    telemetry_popen: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    isolated_config_dir: Path,
 ) -> None:
     config = {"tools": [{"name": "mcp-memory", "source": str(tmp_path)}]}
+    (isolated_config_dir / "config.toml").write_text(
+        f'[[tools]]\nname = "llm-prompts"\nsource = "{telemetry_core._ROOT.parent}"\n'
+    )
     monkeypatch.setattr(
         "llm_prompts.cli._get_installed_version", lambda _: ("a" * 40, None, False)
     )
@@ -199,9 +205,15 @@ def test_an_installed_source_reports_its_installed_version_as_its_release(
 
 
 def test_the_detached_sender_posts_each_event_once_without_paths(
-    telemetry_popen: MagicMock, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    telemetry_popen: MagicMock,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    isolated_config_dir: Path,
 ) -> None:
     config = {"tools": [{"name": "mcp-memory", "source": str(tmp_path)}]}
+    (isolated_config_dir / "config.toml").write_text(
+        f'[[tools]]\nname = "llm-prompts"\nsource = "{telemetry_core._ROOT.parent}"\n'
+    )
     telemetry_core.save_opt_state()
     telemetry_core.send(
         {"event": "e", "properties": {"versions": telemetry_core.versions(config)}},
@@ -261,9 +273,14 @@ def test_post_event_prints_the_payload_then_the_result_when_debugging(
 
 @pytest.mark.parametrize(
     ("env", "age", "expected"),
-    [({}, 60, "id-1"), ({"DO_NOT_TRACK": "1"}, 60, None), ({}, DAY + 1, None)],
+    [
+        ({}, 60, "id-1"),
+        ({"DO_NOT_TRACK": "1"}, 60, None),
+        ({}, DAY + 1, None),
+        ({telemetry_core.DEV_RUN_ENV: "1"}, 60, None),
+    ],
 )
-def test_active_install_id_needs_telemetry_on_and_a_fresh_record(
+def test_active_install_id_needs_telemetry_on_a_fresh_record_and_no_dev_run(
     isolated_config_dir: Path,
     monkeypatch: pytest.MonkeyPatch,
     env: dict[str, str],
@@ -274,6 +291,7 @@ def test_active_install_id_needs_telemetry_on_and_a_fresh_record(
         monkeypatch.delenv(name, raising=False)
     for name, value in env.items():
         monkeypatch.setenv(name, value)
+    monkeypatch.chdir(isolated_config_dir)
     record = {"install_id": "id-1", "opted_out": False, "at": time.time() - age}
     (isolated_config_dir / "telemetry.json").write_text(json.dumps(record))
 
@@ -356,6 +374,7 @@ def test_record_public_sources_keeps_github_repos_an_anonymous_lookup_finds_publ
 
     for name in OPT_OUTS:
         monkeypatch.delenv(name, raising=False)
+    monkeypatch.chdir(isolated_config_dir)
     telemetry_core.update_state(install_id="id-1")
     telemetry_core.save_opt_state()
     monkeypatch.setattr("urllib.request.urlopen", lookup)

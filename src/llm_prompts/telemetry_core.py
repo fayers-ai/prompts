@@ -160,8 +160,8 @@ def install_id() -> str | None:
 
 
 def active_install_id() -> str | None:
-    """Return the install id when telemetry is on and the opt-out record is fresh, else None."""
-    return install_id() if enabled() and may_send() else None
+    """Return the install id when telemetry is on, the opt-out record is fresh and this is no dev run, else None."""
+    return install_id() if enabled() and may_send() and not dev_run() else None
 
 
 def save_opt_state() -> bool:
@@ -535,6 +535,13 @@ def _empty_spool() -> None:
     """Delete every spooled event."""
     for path in spool_dir().glob("*"):
         path.unlink(missing_ok=True)
+
+
+def drop_spooled(event_uuid: str) -> None:
+    """Delete the spooled event with this uuid, claimed or not."""
+    if re.fullmatch(r"[0-9A-Za-z-]+", event_uuid):
+        for path in spool_dir().glob(f"[0-9]*-{event_uuid}.json*"):
+            path.unlink(missing_ok=True)
 
 
 def flush() -> None:
