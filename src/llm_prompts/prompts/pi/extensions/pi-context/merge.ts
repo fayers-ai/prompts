@@ -212,15 +212,24 @@ async function pushedHead(repo: string): Promise<string | undefined> {
 	return undefined;
 }
 
-/** Makes a worktree on a free `fork/<name>` branch from the branch of the repository at `cwd`: the worktree provider's, or else a git worktree under `root`. With `own`, the worktree is on the branch `own.branch` from the ref `own.base`, or on a kept local branch that `own.base` contains, else after `backUp` renames the kept branch, and lands only by a push of that branch. A base on another remote is fetched from that remote first, and a failed fetch throws. A taken directory gives `<name>-2`. An `own.base` equal to `own.branch` continues the kept local branch from its tip, and its commits land only once on the push remote, which a failed fetch leaves untrusted. Without `own.base`, a branch that exists on the push remote starts from its remote tip, else a new branch starts from the push remote's tip of the current branch or its default branch, never from local commits the remote lacks. Without `own`, the worktree leaves out the contribute copies on the branch, by `withoutCopies`, or else holds them and says why in `held`. */
-export async function createWorktree(cwd: string, root: string, name: string, own?: { base?: string; branch?: string }): Promise<Worktree> {
+/** Whether `keep` is held neither locally nor on the push remote. A remote that cannot be read counts as holding it, and no remote holds nothing. */
+async function keepFree(repo: string, keep: string): Promise<boolean> {
+	if (await hasLocal(repo, keep)) return false;
+	if ((await git(repo, "rev-parse", "--verify", "--quiet", `refs/remotes/${PUSH_REMOTE}/${keep}`)).code === 0) return false;
+	if ((await git(repo, "remote", "get-url", PUSH_REMOTE)).code !== 0) return true;
+	const listed = await git(repo, "ls-remote", "--heads", PUSH_REMOTE, keep);
+	return listed.code === 0 && !listed.out.trim();
+}
+
+/** Makes a worktree on a free `fork/<name>` branch from the branch of the repository at `cwd`: the worktree provider's, or else a git worktree under `root`. With `own`, the worktree is on the branch `own.branch` from the ref `own.base`, or on a kept local branch that `own.base` contains, else after `backUp` renames the kept branch, and lands only by a push of that branch. A base on another remote is fetched from that remote first, and a failed fetch throws. A taken directory gives `<name>-2`. With `keep` free locally and on the push remote, the worktree is on `keep` instead of `fork/<name>`. An `own.base` equal to `own.branch` continues the kept local branch from its tip, and its commits land only once on the push remote, which a failed fetch leaves untrusted. Without `own.base`, a branch that exists on the push remote starts from its remote tip, else a new branch starts from the push remote's tip of the current branch or its default branch, never from local commits the remote lacks. Without `own`, the worktree leaves out the contribute copies on the branch, by `withoutCopies`, or else holds them and says why in `held`. */
+export async function createWorktree(cwd: string, root: string, name: string, own?: { base?: string; branch?: string }, keep?: string): Promise<Worktree> {
 	if (own?.base && !own.branch) throw new Error("base needs a branch name for the new branch");
 	const repo = await gitOut(cwd, "rev-parse", "--show-toplevel");
 	if (fs.realpathSync(repo) !== fs.realpathSync(cwd)) throw new Error(`Writers need the repository root as the directory, not ${cwd}.`);
 	const { own: ownRepo, note: behind } = await refreshOwnCheckout(repo, (installedValue("ownRepos") as string[] | undefined) ?? [], git);
 	const dirs = path.join(root, repoKey(repo));
 	const free = own?.branch ? name : await freeForkName(repo, dirs, name);
-	const branch = own?.branch ?? `fork/${free}`;
+	const branch = own?.branch ?? (keep && (await keepFree(repo, keep)) ? keep : `fork/${free}`);
 	let remoteTip: string | undefined;
 	let fetched = false;
 	if (own?.branch) {
@@ -316,7 +325,7 @@ export async function resumeWorktree(tree: Worktree, root: string, name: string)
 		}
 		await gitOut(tree.repo, "branch", "-D", tree.branch);
 	}
-	return createWorktree(tree.repo, root, name);
+	return createWorktree(tree.repo, root, name, undefined, tree.branch);
 }
 
 /** Continues a fork that landed by a push from `tip`, the push remote tip its landing accepted, or afresh once the upstream holds that work. Its landing removed its worktree and branch, so a path or branch of its name belongs to another fork, and it gets a new name then. */
