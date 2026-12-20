@@ -288,8 +288,8 @@ def validate_or_raise(nodes: Nodes, all_nodes: Nodes) -> None:
         raise FocusError(problems=problems)
 
 
-def compute_waves(nodes: Nodes, all_nodes: Nodes) -> dict[str, int]:
-    """Compute each node's wave number, spreading same-file nodes over spare waves."""
+def earliest_waves(nodes: Nodes, all_nodes: Nodes) -> dict[str, int]:
+    """Each node's earliest wave, by longest dependency path."""
     earliest: dict[str, int] = {}
 
     def earliest_wave(node_id: str) -> int:
@@ -311,6 +311,12 @@ def compute_waves(nodes: Nodes, all_nodes: Nodes) -> dict[str, int]:
 
     for node_id in nodes:
         earliest_wave(node_id)
+    return earliest
+
+
+def compute_waves(nodes: Nodes, all_nodes: Nodes) -> dict[str, int]:
+    """Compute each node's wave number, spreading same-file nodes over spare waves."""
+    earliest = earliest_waves(nodes, all_nodes)
     last = max(
         (earliest[node_id] for node_id in nodes if not nodes[node_id]["contract"]),
         default=0,
@@ -669,6 +675,45 @@ def unordered_consumers(nodes: Nodes, all_nodes: Nodes, prefix: str = "") -> lis
     ]
 
 
+def shared_file_edges(nodes: Nodes, all_nodes: Nodes, prefix: str = "") -> list[str]:
+    """Warn of dependencies held only by a shared file that delay a node's wave."""
+    earliest = earliest_waves(nodes, all_nodes)
+    return [
+        f"warning: {prefix}{node_id} depends on {prefix}{dep} only through shared file {file}, which holds it to wave {earliest[node_id]} instead of {without}: drop the edge unless {prefix}{node_id} needs {prefix}{dep}'s change"
+        for node_id, node in nodes.items()
+        for dep in node["depends"]
+        if (other := nodes.get(dep))
+        and dep.rpartition("/")[0] == node_id.rpartition("/")[0]
+        and not any(
+            i.rpartition("/")[2].startswith("interface-") for i in (dep, node_id)
+        )
+        and (
+            file := next(
+                (
+                    scope_file(x)
+                    for x in node["scope"]
+                    for y in other["scope"]
+                    if scope_overlaps(scope_file(x), scope_file(y))
+                ),
+                "",
+            )
+        )
+        and not (
+            set(node["inputs"]) & set(other["outputs"])
+            or set(node["deletes"]) & set(other["inputs"])
+            or set(other["deletes"]) & set(node["inputs"])
+        )
+        and (
+            without := 1
+            + max(
+                (earliest[d] for d in node["depends"] if d != dep and d in all_nodes),
+                default=0,
+            )
+        )
+        < earliest[node_id]
+    ]
+
+
 def cmd_join(base: Path, prefix: str = "") -> None:
     """Join outputs, inputs and deletes into interface nodes and ordering edges."""
     require_plan(base)
@@ -694,6 +739,7 @@ def cmd_join(base: Path, prefix: str = "") -> None:
         *unlinked_mentions(base, nodes, with_siblings(base, nodes), prefix),
         *join_warnings(base, prefix),
         *unordered_consumers(nodes, with_siblings(base, nodes), prefix),
+        *shared_file_edges(nodes, with_siblings(base, nodes), prefix),
         *code_warnings(
             base,
             nodes,

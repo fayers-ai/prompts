@@ -930,6 +930,65 @@ class TestJoinWarning:
         assert other_warnings(capsys.readouterr().err) == ""
 
 
+class TestJoinSharedFileWarning:
+    """Tests for join's warning of a dependency held only by a shared file."""
+
+    def _plan(
+        self, mod: ModuleType, tmp_path: Path, fake_subprocess: FakeSubprocess
+    ) -> Path:
+        base = tmp_path / "plan"
+        mod.cmd_init(base)
+        fake_subprocess.on("rev-parse", "--show-toplevel", stdout=f"{tmp_path}\n")
+        fake_subprocess.on("ls-files", stdout="a.py\nc.py\nd.py\n")
+        mod.cmd_add(base, "a", {"scope": ["a.py/x"], "outputs": ["Thing"]})
+        mod.cmd_add(base, "b", {"scope": ["a.py/y"], "depends": ["a"]})
+        return base
+
+    def test_join_warns_of_a_dependency_only_through_a_shared_file_that_delays_a_wave(
+        self,
+        mod: ModuleType,
+        tmp_path: Path,
+        fake_subprocess: FakeSubprocess,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        base = self._plan(mod, tmp_path, fake_subprocess)
+        capsys.readouterr()
+        mod.cmd_join(base)
+        captured = capsys.readouterr()
+        assert captured.out == "nothing to join\n"
+        assert other_warnings(captured.err) == (
+            "warning: b depends on a only through shared file a.py, which holds it to wave 2 instead of 1: drop the edge unless b needs a's change\n"
+        )
+
+    def test_join_does_not_warn_when_the_dependent_inputs_the_dependencys_output(
+        self,
+        mod: ModuleType,
+        tmp_path: Path,
+        fake_subprocess: FakeSubprocess,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        base = self._plan(mod, tmp_path, fake_subprocess)
+        mod.edit_links(base, "b", {"inputs": ["Thing"]}, add=True)
+        capsys.readouterr()
+        mod.cmd_join(base)
+        assert other_warnings(capsys.readouterr().err) == ""
+
+    def test_join_does_not_warn_of_a_shared_file_edge_that_delays_no_wave(
+        self,
+        mod: ModuleType,
+        tmp_path: Path,
+        fake_subprocess: FakeSubprocess,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        base = self._plan(mod, tmp_path, fake_subprocess)
+        mod.cmd_add(base, "d", {"scope": ["d.py/z"]})
+        mod.cmd_add(base, "c", {"scope": ["c.py/z"], "depends": ["d"]})
+        mod.edit_links(base, "b", {"depends": ["c"]}, add=True)
+        capsys.readouterr()
+        mod.cmd_join(base)
+        assert other_warnings(capsys.readouterr().err) == ""
+
+
 class TestJoinCodeWarnings:
     """Tests for join's warnings of a scope or test command that disagrees with the repo."""
 
