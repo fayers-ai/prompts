@@ -14,8 +14,7 @@ from land import (
     prs,
     wave as land_wave,
 )
-from verify import briefs
-from verify import triage
+from verify import briefs, triage
 
 if TYPE_CHECKING:
     import argparse

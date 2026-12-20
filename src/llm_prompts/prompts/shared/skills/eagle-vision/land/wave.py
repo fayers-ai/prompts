@@ -1,7 +1,8 @@
-"""The scout, setup, resume and scripts commands of focus.py: a wave's start."""
+"""The scout, setup, resume, scripts and lead commands of focus.py: a wave's start."""
 
 from __future__ import annotations
 
+from contextlib import chdir
 import os
 from pathlib import Path
 import re
@@ -142,6 +143,38 @@ def scripts(plan: Path) -> int:
     return 0
 
 
+def lead(run: Run, *, run_steps: bool) -> int:
+    """Run a lead node's steps with --run, then its check, printing the outcome."""
+    import focus
+
+    base = run.plan / run.dir
+    slug = run.slug
+    node_id = str(run.node_id)
+    focus.require_known_node(base, slug)
+    text = focus.find_node_path(base, slug).read_text()
+    if focus.front_value(text, "lead") is None:
+        raise SystemExit(f"'{node_id}' is not a lead node")
+    if run_steps:
+        done = run.bash('ev_lead "$@"', node_id, run.dir)
+        sys.stderr.write(done.stdout + done.stderr)
+        if done.returncode:
+            print(f"LEAD_FAIL {node_id} {done.returncode}")
+            return 0
+    if focus.require_known_node(base, slug)[slug]["stage"] != "done":
+        repo = run.value('ev_repo "$@"', run.dir)
+        if not repo:
+            raise SystemExit(f"no repo for {run.dir}")
+        try:
+            with chdir(repo):
+                focus.cmd_built(base, slug)
+                focus.cmd_check(base, slug)
+        except SystemExit:
+            print(f"LEAD_DUE {node_id} {run.dir}")
+            return 0
+    print(f"LEAD_DONE {node_id}")
+    return 0
+
+
 def add_parsers(add_cmd: Callable[[str, str], argparse.ArgumentParser]) -> None:
     """Add the scout, setup, resume and scripts commands to focus.py."""
     add_cmd("scripts", "Copy the build-plan child scripts into the plan's .ev dir")
@@ -149,12 +182,15 @@ def add_parsers(add_cmd: Callable[[str, str], argparse.ArgumentParser]) -> None:
         ("scout", "List a wave's nodes and check the earlier waves"),
         ("setup", "Create the worktree of a node"),
         ("resume", "Prepare the existing worktree of a node"),
+        ("lead", "Run a lead node's steps and check it"),
     ):
         parser = add_cmd(name, help_text)
         if name != "scout":
             parser.add_argument("node")
         parser.add_argument("--wave", type=int, default=0)
         parser.add_argument("--stamp", default="pi")
+        if name == "lead":
+            parser.add_argument("--run", action="store_true")
         if name == "resume":
             parser.add_argument("--done", action="store_true")
             parser.add_argument("--rebuild", action="store_true")
@@ -165,4 +201,5 @@ COMMANDS: dict[str, Callable[[argparse.Namespace], None]] = {
     "setup": lambda a: sys.exit(setup(node_run(a))),
     "resume": lambda a: sys.exit(resume(node_run(a), done=a.done, rebuild=a.rebuild)),
     "scripts": lambda a: sys.exit(scripts(a.dir.absolute())),
+    "lead": lambda a: sys.exit(lead(node_run(a), run_steps=a.run)),
 }

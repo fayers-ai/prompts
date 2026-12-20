@@ -21,7 +21,7 @@ ev_upstream_sync() { :; }
 ev_setup() { :; }
 # ev_teardown <name> <dir>: undo ev_setup when the probe checkout is removed
 ev_teardown() { :; }
-# ev_lead <dir>: run in the lead's checkout of plan dir <dir>
+# ev_lead <id> <dir>: run lead node <id>'s steps in the lead's checkout of plan dir <dir>
 ev_lead() { :; }
 # ev_build <name> <dir>: build the node checkout; non-zero fails
 ev_build() { :; }
