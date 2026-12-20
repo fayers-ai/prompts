@@ -8,19 +8,19 @@ description: "Review pending changes against the repo's review instructions, and
 ## Scope
 
 - MUST run `python3 "{{SKILL_DIR}}/filter_findings.py" --scope` alone, and read its output directly.
-  MUST review all of it: uncommitted changes, unpushed commits, the complete diff against the PR base and the default branch, and untracked paths.
+  MUST review all of it: uncommitted changes, unpushed commits, the diff against the PR base and the default branch, and untracked paths.
   MUST read every page (`--page N`).
   MUST NOT pipe, redirect or truncate it.
-- MUST read each untracked path, and review the PR title and body where given.
+- MUST read each untracked path and review the PR title and body where given.
 - MUST read each changed file in full, and the callers, consumers and config of each changed symbol or registry entry, as evidence.
 - MUST read each issue the PR closes or refs, and check its criteria.
 
 ## Rules
 
-- MUST read each review rule file in the repo that matches a changed path. Example: `.github/instructions/*.instructions.md` whose `applyTo` comma-separated globs match. MUST ignore `excludeAgent`.
-- MUST check every changed matching path against the rules in its file.
+- MUST read each repo review rule file matching a changed path, such as `.github/instructions/*.instructions.md` whose comma-separated `applyTo` globs match. MUST ignore `excludeAgent`.
+- MUST check each matching changed path against its file's rules.
 - MUST follow the rules for each changed language and the repo's own conventions.
-- MUST check a prompt change against the change checklist in the repo's AGENTS.md or CONTRIBUTING.md, where one exists.
+- MUST check a prompt change against the change checklist in the repo's AGENTS.md or CONTRIBUTING.md, if any.
 - MUST find the design docs and decision records that apply: the repo's own (README, AGENTS.md, rule files, design and ADR folders) and any it links.
   MUST read each from its source, check the diff against it, and report a break as a finding naming the principle or record.
   MUST check a diff that adds an enum member, capability or setting against their rules.
@@ -30,7 +30,7 @@ description: "Review pending changes against the repo's review instructions, and
 - MUST check an ADR's base cases, invariants and numbers.
 - MUST review as a senior developer: correctness, design, naming, edge cases, tests.
   Check the failure paths of side-effecting calls, reverse transitions (draft, dismissed, removed), and stale inputs before a write.
-- MUST flag code more specific than needed, and suggest the one generic form. Flag these cases:
+- MUST flag code more specific than needed, and suggest the one generic form, including:
   - A class or function that only wraps, specialises or renames a generic one.
   - A type or function named for where it is used.
   - A check on a frontend, provider, repo or model name that a capability or setting could replace.
@@ -46,7 +46,7 @@ description: "Review pending changes against the repo's review instructions, and
 
 ## Report
 
-- MUST give each finding a `severity`, a `likelihood` (`likely`, `rare`), `path:line`, and the rule file cited. A general finding cites no rule file.
+- MUST give each finding a `severity`, a `likelihood` (`likely`, `rare`), `path:line`, and its rule file, if any.
 - MUST NOT pass a `rare` finding that leaves no wrong persistent state, loses no data and exposes no secret. MUST list it on the `DEFERRED:` line, tagged `rare`.
 - MUST run `python3 "{{SKILL_DIR}}/filter_findings.py" --help` for the severity scale.
 - MUST pipe the findings as a JSON array through the script, and report only its output:
@@ -57,11 +57,13 @@ python3 "{{SKILL_DIR}}/filter_findings.py" <<'JSON'
 JSON
 ```
 
-- MUST pipe `[]` only after reviewing all the `--scope` output. A rebase that leaves the diff unchanged keeps the receipts. After a guard block, review the current diff again.
+- MUST pipe `[]` only after reviewing all `--scope` output. The pushing session's receipt does not count.
+  A rebase keeping the diff keeps the push receipts. Readying needs a clean review of the PR head, so review again after a rebase.
+  After a guard block, review the diff again.
 - MUST NOT pipe `[]` to hide findings. The filter refuses `[]` after findings until the diff changes. To decline one, pipe it again with a `"declined"` reason.
 - MUST, on declining a Copilot finding, change the repo's Copilot review instructions so it stops raising that class.
-  They live under `.github/instructions/` or in `.github/copilot-instructions.md`, in the repo or its shared CI repo.
-  Where you cannot, MUST file an issue for the change.
+  They live in `.github/instructions/` or `.github/copilot-instructions.md`, in the repo or its shared CI repo.
+  Else MUST file an issue for it.
 - MUST NOT report style a formatter or linter enforces.
 - MUST NOT report a finding without evidence in the diff, a new file, PR text, a file read under Scope, or a linked issue.
 - MUST NOT report a finding that contradicts the PR's stated intent.

@@ -118,6 +118,20 @@ def test_pr_create_needs_a_test_run(reviewed: Path) -> None:
     assert_blocked(run, "pass on the current files before gh pr create")
 
 
+def test_push_refuses_a_review_receipt_its_own_session_wrote(branch: Path) -> None:
+    record_review(branch, session="s")
+    run = shell_call("git push origin feature", branch)
+    assert_blocked(run, "a separate reviewer session")
+
+
+def test_pr_create_takes_a_review_receipt_another_session_wrote(
+    branch: Path,
+) -> None:
+    record_review(branch, session="reviewer")
+    run = shell_call(CREATE, branch, {"PI_CONTEXT_TEST_CMD": "just"})
+    assert_blocked(run, "pass on the current files before gh pr create")
+
+
 def test_pr_create_must_be_a_draft(tmp_path: Path) -> None:
     run = shell_call("gh pr create --fill --repo someone/prompts", tmp_path)
     assert_blocked(run, "MUST open the PR as a draft")

@@ -28,6 +28,7 @@ REVIEWED = "\0reviewed"
 REVIEW_SCOPED = "\0review scoped"
 REVIEW_FINDINGS = "\0review findings"
 REVIEW_DECLINED = "\0review declined"
+REVIEWED_BY = "\0reviewed by"
 REVIEW_RECEIPTS = {
     "scope": REVIEW_SCOPED,
     "clean": REVIEWED,
@@ -248,6 +249,19 @@ def add_review(
         ReceiptStore().update(review_store(toplevel), command, partial(_add_id, key))
 
 
+def add_clean_review(
+    toplevel: Path,
+    key: str,
+    by: dict[str, str],
+    commands: Iterable[str] = (REVIEW_SCOPED, REVIEWED),
+) -> None:
+    """Store the clean review key under each command, and ``by`` with the reviewed HEAD sha under `REVIEWED_BY`."""
+    add_review(toplevel, key, commands)
+    sha = (_git(toplevel, "rev-parse", "HEAD") or "").strip()
+    reviewer = partial(_add_by, key, {**by, "sha": sha})
+    ReceiptStore().update(review_store(toplevel), REVIEWED_BY, reviewer)
+
+
 def _drop_id(key: str, old: str | None) -> str:
     """Return the stored list of review keys without ``key``."""
     return json.dumps([id_ for id_ in json.loads(old or "[]") if id_ != key])
@@ -276,12 +290,37 @@ def record_review(directory: Path, command: str) -> int:
             review_store(top), REVIEW_FINDINGS, partial(_drop_id, key)
         )
         command = REVIEWED
-    add_review(top, key, [command])
+    if command == REVIEWED:
+        add_clean_review(top, key, {"session": shell_session()}, [command])
+    else:
+        add_review(top, key, [command])
     return 0
 
 
-def reviewed(toplevel: Path, rev: str = "HEAD") -> bool:
-    """Report whether the revision's diff against `origin/HEAD` is empty or has both a scope and a clean review receipt.
+def shell_session() -> str:
+    """Return the id of the pi session running this shell command, empty outside pi."""
+    return os.environ.get("PI_SESSION_ID", "")
+
+
+def _add_by(key: str, by: dict[str, str], old: str | None) -> str:
+    """Return the stored map of review keys to their clean review, with ``key`` last."""
+    reviews = {id_: was for id_, was in json.loads(old or "{}").items() if id_ != key}
+    return json.dumps(dict([*reviews.items(), (key, by)][-_REVIEWS_KEPT:]))
+
+
+def review_by(toplevel: Path, rev: str = "HEAD") -> dict[str, str]:
+    """Return the reviewer and sha of the clean review of the revision's diff, empty where none is stored."""
+    return _review_by(toplevel, review_key(toplevel, rev))
+
+
+def _review_by(toplevel: Path, key: str) -> dict[str, str]:
+    stored = ReceiptStore().stored(review_store(toplevel), REVIEWED_BY)
+    by: dict[str, str] = json.loads(stored or "{}").get(key, {})
+    return by
+
+
+def reviewed(toplevel: Path, rev: str = "HEAD", session: str = "") -> bool:
+    """Report whether the revision's diff against `origin/HEAD` is empty or has both a scope and a clean review receipt, the clean one from a session other than a given ``session``.
 
     shortcut: a repo without `origin/HEAD` counts as reviewed, upgrade when such a repo pushes PRs unreviewed.
     """
@@ -295,6 +334,7 @@ def reviewed(toplevel: Path, rev: str = "HEAD") -> bool:
             key in json.loads(receipts.stored(store, command) or "[]")
             for command in (REVIEW_SCOPED, REVIEWED)
         )
+        and not (session and _review_by(toplevel, key).get("session") == session)
     )
 
 

@@ -22,8 +22,9 @@ if TYPE_CHECKING:
 _RECORD = """\
 import sys
 from pathlib import Path
-from llm_prompts.guards.receipts import add_review, review_key
-add_review(Path(sys.argv[1]), review_key(Path(sys.argv[1])))
+from llm_prompts.guards.receipts import REVIEW_SCOPED, REVIEWED, record_review
+for command in (REVIEW_SCOPED, REVIEWED):
+    assert record_review(Path(sys.argv[1]), command) == 0
 """
 
 
@@ -203,9 +204,10 @@ def shell_call(
     return pi_call("bash", {"command": command}, cwd, env, real_process=real_process)
 
 
-def record_review(repo: Path) -> None:
-    """Store both pr-review receipts for the repo's diff."""
-    subprocess.run([sys.executable, "-c", _RECORD, str(repo)], check=True)
+def record_review(repo: Path, session: str = "") -> None:
+    """Store both pr-review receipts for the repo's diff, from the pi ``session``."""
+    env = {**os.environ, "PI_SESSION_ID": session} if session else None
+    subprocess.run([sys.executable, "-c", _RECORD, str(repo)], check=True, env=env)
 
 
 def assert_blocked(run: subprocess.CompletedProcess[str], reason: str) -> None:

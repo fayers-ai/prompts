@@ -97,11 +97,14 @@ def _review_block(repo: Path, branch: str) -> str | None:
     """Return why ``branch`` may not be pushed from a pi session while its diff has no clean review."""
     from ...guards.gate import guards_active
     from ...guards.push.review_block import review_block
-    from ...guards.receipts import gate_label, reviewed
+    from ...guards.receipts import gate_label, reviewed, shell_session
 
-    unreviewed = guards_active() and not reviewed(repo, branch)
+    session = shell_session()
+    unreviewed = guards_active() and not reviewed(repo, branch, session)
     return (
-        review_block("the push", gate_label(repo), repo, branch) if unreviewed else None
+        review_block("the push", gate_label(repo), repo, branch, session)
+        if unreviewed
+        else None
     )
 
 

@@ -13,7 +13,7 @@ from llm_prompts.config.settings import configured
 from llm_prompts.git.network import stderr_text, with_retries
 from llm_prompts.guards.gate import guards_active
 from llm_prompts.guards.push.review_block import review_block
-from llm_prompts.guards.receipts import gate_label, reviewed
+from llm_prompts.guards.receipts import gate_label, review_by, reviewed, shell_session
 from llm_prompts.watch.core.source import WatchError
 from llm_prompts.watch.sources.pr.reviews import unresolved_threads
 
@@ -39,6 +39,16 @@ LOCAL_REVIEW = {
     "description": "A clean pr-review covers this head's diff",
 }
 REVIEW_TIER_CONTEXT = "review-tier"
+
+
+def _local_review(by: dict[str, str]) -> dict[str, str]:
+    """Return the ``local-review`` status, naming the reviewer in ``by``."""
+    session = by.get("session")
+    reviewer = by.get("reviewer") or (f"session {session}" if session else "")
+    if not reviewer:
+        return LOCAL_REVIEW
+    description = f"A clean pr-review by {reviewer} covers {by['sha'][:12]}"
+    return {**LOCAL_REVIEW, "description": description[:140]}
 
 
 def _fetch(repo: Path, url: str, ref: str) -> str:
@@ -98,6 +108,47 @@ def post_local_review(
     return _review_head(repo, owner, name, number, head)
 
 
+def _uncovered(
+    repo: Path, number: int, sha: str, by: dict[str, str], *, strict: bool
+) -> list[str] | None:
+    """Return why no ``local-review`` status goes on head ``sha``.
+
+    Outside ``strict`` mode the reason is printed as a warning, and the list is empty.
+
+    Returns:
+        The reasons, or None where the clean review ``by`` covers ``sha``.
+    """
+    session = shell_session()
+    if not reviewed(repo, sha or "refs/pull/unfetched", session):
+        if strict and not sha:
+            return [
+                (
+                    f"#{number}: fetching its head failed, so no receipt can match it."
+                    " Retry the fetch first, then run the review."
+                )
+            ]
+        if strict:
+            return [
+                review_block("readying the PR", gate_label(repo), repo, sha, session)
+            ]
+        print(
+            f"#{number}: no clean pr-review covers head {sha[:7] or 'unfetched'},"
+            " so a review:agent PR needs a human",
+            file=sys.stderr,
+        )
+        return []
+    if not sha:
+        return ["its head could not be fetched, so no local-review status"] * strict
+    if by.get("sha", sha) == sha:
+        return None
+    stale = (
+        f"#{number}: the clean pr-review covers {by['sha'][:12]}, not head {sha[:12]}."
+    )
+    if not strict:
+        print(f"{stale} A review:agent PR then needs a human.", file=sys.stderr)
+    return [f"{stale} Re-run the independent review on the new head."] * strict
+
+
 def _review_head(
     repo: Path, owner: str, name: str, number: int, head: str = ""
 ) -> list[str]:
@@ -113,31 +164,16 @@ def _review_head(
     """
     strict = bool(guards_active() and configured("reviews.require_local_review"))
     sha = _fetch_head(repo, owner, name, number, head)
-    if not reviewed(repo, sha or "refs/pull/unfetched"):
-        if strict and not sha:
-            return [
-                (
-                    f"#{number}: fetching its head failed, so no receipt can match it."
-                    " Retry the fetch first, then run the review."
-                )
-            ]
-        if strict:
-            return [review_block("readying the PR", gate_label(repo), repo, sha)]
-        print(
-            f"#{number}: no clean pr-review covers head {sha[:7] or 'unfetched'},"
-            " so a review:agent PR needs a human",
-            file=sys.stderr,
-        )
-        return []
-    if not sha:
-        return ["its head could not be fetched, so no local-review status"] * strict
+    by = review_by(repo, sha) if sha else {}
+    if (blocks := _uncovered(repo, number, sha, by, strict=strict)) is not None:
+        return blocks
     try:
         with_retries(
             partial(
                 github_api.request,
                 "POST",
                 f"/repos/{owner}/{name}/statuses/{sha}",
-                LOCAL_REVIEW,
+                _local_review(by),
             )
         )
     except subprocess.CalledProcessError as error:
