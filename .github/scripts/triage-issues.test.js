@@ -316,6 +316,54 @@ test('a group of epics gets no parent, as a group never holds groups', (t) => {
   assert.doesNotMatch(fs.readFileSync(log, 'utf8'), /^issue create -R|--add-sub-issue/m);
 });
 
+const botParent = (number, total) => ({ number, title: `topic ${number}`, body: 'x\n<!-- triage-topic -->', labels: [], author: { is_bot: true }, subIssuesSummary: { total } });
+const child = (number, parent, extra = {}) => ({ number, title: `t${number}`, body: '', labels: [], parent: { url: url(parent) }, ...extra });
+const cleanupSetup = (t) => {
+  const listed = [botParent(10, 2), child(11, 10), child(12, 10, { subIssuesSummary: { total: 1 } }), botParent(30, 2), child(31, 30), child(32, 30), { number: 20, title: 'Dashboard', body: '', labels: [], author: { is_bot: true } }];
+  const ids = (ns) => ns.map((n) => `- org/a#${n} t: ok`).join('\n');
+  return fakeTools(t, `  *--search*) echo '[]' ;;
+  api*) echo org/a ;;
+  *--limit*) printf '%s\n' '${JSON.stringify(listed)}' ;;`, `## Duplicates\n## Gone\nGone.\n${ids([10, 11, 12])}\n## Kept\nKept.\n${ids([30, 31, 32])}`);
+};
+
+test('a bot-made topic parent with fewer than 2 open non-epic children is emptied and closed as not planned, and healthy parents stay', (t) => {
+  const log = cleanupSetup(t);
+  main({ ...repoEnv(), TRIAGE_MERGE: 'true' });
+  const calls = fs.readFileSync(log, 'utf8');
+  assert.match(calls, new RegExp(`^issue edit ${url(10)} --remove-sub-issue ${url(11)},${url(12)}$`, 'm'));
+  assert.match(calls, new RegExp(`^issue close ${url(10)} --reason not planned --comment \\[LLM\\] .+$`, 'm'));
+  assert.equal(calls.match(/^issue close/gm).length, 1);
+  assert.doesNotMatch(calls, /^issue create -R|--add-sub-issue/m);
+});
+
+test('a second run over a group already under a topic parent with commented members changes nothing', (t) => {
+  const done = { comments: [{ body: 'grouped <!-- triage-topic -->' }] };
+  const listed = [botParent(10, 2), child(11, 10, done), child(12, 10, done)];
+  const log = fakeTools(t, `  *--search*) echo '[{"number":9,"title":"Daily issue triage summary"}]' ;;
+  api*) echo org/a ;;
+  *view*) echo '{"state":"OPEN"}' ;;
+  *--limit*) printf '%s\n' '${JSON.stringify(listed)}' ;;`, '## Duplicates\n## Hooks\nHooks.\n- org/a#10 topic: p\n- org/a#11 t: a\n- org/a#12 t: b');
+  main({ ...repoEnv(), TRIAGE_MERGE: 'true' });
+  assert.doesNotMatch(fs.readFileSync(log, 'utf8'), /^issue (create|close|comment|edit [^\n]*--(add|remove)-sub-issue)/m);
+});
+
+test('a topic parent whose listed children are fewer than its open sub-issues is not closed', (t) => {
+  const log = fakeTools(t, `  *--search*) echo '[]' ;;
+  api*) echo org/a ;;
+  *--limit*) printf '%s\n' '${JSON.stringify([botParent(10, 3), child(11, 10)])}' ;;`, '## Duplicates\n- org/a#11 t: ok');
+  main({ ...repoEnv(), TRIAGE_MERGE: 'true' });
+  assert.doesNotMatch(fs.readFileSync(log, 'utf8'), /^issue close/m);
+});
+
+test('a dry run lists the topic parents it would dissolve and writes nothing', (t) => {
+  const log = cleanupSetup(t);
+  const out = [];
+  t.mock.method(console, 'log', (m) => out.push(m));
+  main({ ...repoEnv(), TRIAGE_MERGE: 'true', TRIAGE_DRY_RUN: 'true' });
+  assert.doesNotMatch(fs.readFileSync(log, 'utf8'), /^issue (close|edit|comment|create)/m);
+  assert.match(out.join('\n'), /## Planned topic parent cleanups\n- org\/a#10: .*org\/a#11, org\/a#12/);
+});
+
 test('an issue that merged PRs may cover gets one maybe-done comment and a summary line, and stays open', (t) => {
   const pr = `'{"url":"https://github.com/org/a/pull/5","title":"fix","body":""}'`;
   const listed = [{ number: 1, title: 'a', body: '', labels: [] }, { number: 2, title: 'b', body: '', labels: [], comments: [{ body: '<!-- triage-maybe-done -->' }] }];

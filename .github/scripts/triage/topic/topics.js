@@ -17,7 +17,8 @@ function parentIsOpen(issue, byUrl, views, run) {
 
 // Each group of two or more issues gets a home. An epic member, or the open parent of a member, that holds more than half of the members is reused,
 // and only the loose members (no parent, no sub-issues) join it. Otherwise 2+ loose members get a new parent in the repo holding most of them.
-function plannedTopics(groups, issues, closed, run) {
+function plannedTopics(groups, issues, closed, run, dissolved = []) {
+  const gone = new Set(dissolved.map((d) => urlOf(d.issue)));
   const byRef = new Map(issues.map((i) => [refOf(i), i]));
   const byUrl = new Map(issues.map((i) => [urlOf(i), i]));
   const views = new Map();
@@ -25,13 +26,14 @@ function plannedTopics(groups, issues, closed, run) {
   for (const g of groups) {
     const members = g.items.map((it) => ({ issue: byRef.get(it.ref), reason: it.reason })).filter((m) => m.issue && !closed.has(m.issue));
     if (members.length < 2) continue;
+    const kept = (issue) => issue.parent && !gone.has(issue.parent.url);
     const homes = new Map();
     const hold = (url) => homes.set(url, (homes.get(url) || 0) + 1);
     for (const { issue } of members) {
       if (isEpic(issue)) hold(urlOf(issue));
-      if (issue.parent && parentIsOpen(issue, byUrl, views, run)) hold(issue.parent.url);
+      if (kept(issue) && parentIsOpen(issue, byUrl, views, run)) hold(issue.parent.url);
     }
-    const loose = members.filter((m) => !m.issue.parent && !isEpic(m.issue));
+    const loose = members.filter((m) => !kept(m.issue) && !isEpic(m.issue));
     const [home, count] = [...homes].sort((a, b) => b[1] - a[1])[0] || [];
     const reuse = count > members.length / 2;
     if (!reuse && loose.length < 2) continue;
@@ -43,6 +45,27 @@ function plannedTopics(groups, issues, closed, run) {
     topics.push({ title: g.title, description: g.description.join(' '), members: joined, links, repo: repo && repo[0], parent: reuse ? home : null });
   }
   return topics;
+}
+
+// The topic parents (made by the triage, holding TOPIC_MARKER) with fewer than 2 open children that are not epics, each with its listed children.
+// The open count comes from the parent's own sub-issue summary, so children the listing drops still count.
+function plannedDissolves(issues) {
+  const children = new Map();
+  for (const i of issues) if (i.parent) children.set(i.parent.url, [...(children.get(i.parent.url) || []), i]);
+  return issues.filter((i) => (i.body || '').includes(TOPIC_MARKER)).map((issue) => ({ issue, children: children.get(urlOf(issue)) || [] }))
+    .filter((d) => {
+      const summary = d.issue.subIssuesSummary || {};
+      const open = Math.max((summary.total || 0) - (summary.completed || 0), d.children.length);
+      return open - d.children.filter(isEpic).length < 2;
+    });
+}
+
+// Removes the sub-issue links of each plan and closes the parent as not planned.
+function applyDissolves(plans, run) {
+  for (const { issue, children } of plans) {
+    if (children.length) run(['issue', 'edit', urlOf(issue), '--remove-sub-issue', children.map(urlOf).join(',')]);
+    run(['issue', 'close', urlOf(issue), '--reason', 'not planned', '--comment', '[LLM] The triage job closed this topic: it holds fewer than 2 open issues that are not epics. Its sub-issues stay open.']);
+  }
 }
 
 // Creates the missing parents, links each loose member once, and comments once on each issue the first time it joins a topic.
@@ -67,4 +90,4 @@ function applyTopics(topics, org, run) {
   }
 }
 
-module.exports = { TOPIC_MARKER, plannedTopics, applyTopics };
+module.exports = { TOPIC_MARKER, plannedTopics, applyTopics, plannedDissolves, applyDissolves };

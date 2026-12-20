@@ -16,7 +16,7 @@ const { tidyPrompt, plannedTidy, applyTidy, tidyNote } = require('./triage/tidy.
 const { splitPrompt, plannedSplit, applySplit, splitNote } = require('./triage/split.js');
 const { checkLines } = require('./triage/lines.js');
 const { refOf, urlOf, hasComment } = require('./triage/topic/refs.js');
-const { TOPIC_MARKER, plannedTopics, applyTopics } = require('./triage/topic/topics.js');
+const { TOPIC_MARKER, plannedTopics, applyTopics, plannedDissolves, applyDissolves } = require('./triage/topic/topics.js');
 const fs = require('node:fs');
 
 const SUMMARY_TITLE = 'Daily issue triage summary';
@@ -124,7 +124,7 @@ function listRepos(org) {
 function listIssues(repo) {
   const listed = JSON.parse(gh(['issue', 'list', '-R', repo, '--state', 'open', '--limit', String(ISSUE_LIMIT), '--json', 'number,title,body,labels,assignees,closedByPullRequestsReferences,projectItems,createdAt,subIssuesSummary,parent,comments,author']));
   if (listed.length >= ISSUE_LIMIT) throw new Error(`${repo} has ${ISSUE_LIMIT} or more open issues. The triage cannot read them all.`);
-  return listed.filter((i) => !(i.author && i.author.is_bot)).map((i) => ({ ...i, repo }));
+  return listed.filter((i) => !(i.author && i.author.is_bot) || (i.body || '').includes(TOPIC_MARKER)).map((i) => ({ ...i, repo }));
 }
 
 const REF = '((?:[\\w.-]+\\/[\\w.-]+)?#\\d+)';
@@ -237,11 +237,12 @@ function commentDone(done) {
   }
 }
 
-function planNote(plans, topics, done, dry) {
+function planNote(plans, topics, done, dry, dissolves) {
   const dups = plans.map((p) => `- ${refOf(p.close)} duplicate of ${refOf(p.keep)}: ${p.reason}`);
   const parents = topics.map((t) => `- ${t.title}: ${t.members.map((m) => refOf(m.issue)).join(', ')} -> ${t.parent || `new issue in ${t.repo}`}`);
+  const cleanups = dissolves.map((d) => `- ${refOf(d.issue)}: ${d.children.length ? d.children.map(refOf).join(', ') : 'no open children'}`);
   const maybe = done.map((d) => `- ${refOf(d.issue)}: ${d.reason} (${d.prs.map((p) => p.url).join(', ')})`);
-  return [[dry ? 'Planned duplicate closes' : 'Closed as duplicates', dups], [dry ? 'Planned topic parents' : 'Topic parents', parents], ['Maybe done', maybe]]
+  return [[dry ? 'Planned duplicate closes' : 'Closed as duplicates', dups], [dry ? 'Planned topic parent cleanups' : 'Topic parents closed', cleanups], [dry ? 'Planned topic parents' : 'Topic parents', parents], ['Maybe done', maybe]]
     .filter(([, lines]) => lines.length).map(([title, lines]) => `\n\n## ${title}\n${lines.join('\n')}`).join('');
 }
 
@@ -259,6 +260,7 @@ function main(env = process.env) {
   let body;
   let duplicates = [];
   let topics = [];
+  let dissolves = [];
   let done = [];
   let [tidy, split] = [[], null];
   if (!issues.length) {
@@ -271,8 +273,9 @@ function main(env = process.env) {
       const crossRepo = [];
       duplicates = plannedDuplicates(parsed.duplicates, issues, crossRepo);
       groupCrossRepo(parsed.groups, crossRepo);
-      const closed = new Set(duplicates.map((d) => d.close));
-      topics = plannedTopics(parsed.groups, issues, closed, gh);
+      dissolves = plannedDissolves(issues);
+      const closed = new Set([...duplicates.map((d) => d.close), ...dissolves.map((d) => d.issue)]);
+      topics = plannedTopics(parsed.groups, issues, closed, gh, dissolves);
       if (requests < MAX_REQUESTS) {
         try {
           done = maybeDone(issues, closed, (prompt) => askModel(model, prompt, env, { system: DONE_PROMPT }));
@@ -292,12 +295,13 @@ function main(env = process.env) {
     }
     if (!dry) {
       closeDuplicates(duplicates, issues);
+      applyDissolves(dissolves, gh);
       applyTopics(topics, org, gh);
       commentDone(done);
       applyTidy(tidy, gh);
       if (split) applySplit(split, gh);
     }
-    body = `${summary}${planNote(duplicates, topics, done, dry)}${tidyNote(tidy, dry)}${split ? splitNote(split, dry) : ''}\n\n---\nSummary of ${issues.length} open issues in ${repos.length} repos of \`${org}\` from \`${model}\`. The daily triage job rewrites this issue.\n`;
+    body = `${summary}${planNote(duplicates, topics, done, dry, dissolves)}${tidyNote(tidy, dry)}${split ? splitNote(split, dry) : ''}\n\n---\nSummary of ${issues.length} open issues in ${repos.length} repos of \`${org}\` from \`${model}\`. The daily triage job rewrites this issue.\n`;
   }
   if (usage.count()) {
     body += `\nUsage: ${usage.footer()}.\n`;
