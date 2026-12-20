@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import pty
 import shutil
@@ -226,3 +227,71 @@ def test_recipes_run_with_a_non_interactive_editor(
 
     assert ran.returncode == 0, ran.stderr
     assert ran.stdout == "true"
+
+
+def test_recipes_a_parallel_run_reaches_have_no_shebang() -> None:
+    """A shebang recipe execs its script file, so a sibling fork can cause ETXTBSY."""
+    just = shutil.which("just")
+    if not just:
+        pytest.skip("just is not on PATH")
+    dump = subprocess.run(
+        [just, "--justfile", str(JUSTFILE), "--dump", "--dump-format", "json"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    recipes = json.loads(dump)["recipes"]
+    todo = [n for n, r in recipes.items() if "parallel" in r["attributes"]]
+    seen: set[str] = set()
+    while todo:
+        name = todo.pop()
+        if name not in seen:
+            seen.add(name)
+            todo += [d["recipe"] for d in recipes[name]["dependencies"]]
+    assert (
+        sorted(
+            n
+            for n in seen
+            if recipes[n]["shebang"]
+            and not any(
+                isinstance(a, dict) and "script" in a for a in recipes[n]["attributes"]
+            )
+        )
+        == []
+    )
+
+
+def test_two_concurrent_runs_of_a_script_recipe_both_pass(tmp_path: Path) -> None:
+    just = shutil.which("just")
+    if not just:
+        pytest.skip("just is not on PATH")
+    (tmp_path / "justfile").write_text(
+        "[script('bash')]\n"
+        "work me other:\n"
+        "    set -eu\n"
+        "    touch {{me}}\n"
+        "    for _ in $(seq 100); do\n"
+        "        [ -e {{other}} ] && echo ok && exit 0\n"
+        "        sleep 0.1\n"
+        "    done\n"
+        "    echo 'timed out waiting for the other run' >&2\n"
+        "    exit 1\n",
+        encoding="utf-8",
+    )
+
+    procs = [
+        subprocess.Popen(
+            [just, "work", me, other],
+            cwd=tmp_path,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        for me, other in (("a", "b"), ("b", "a"))
+    ]
+    results = [(p.wait(timeout=60), *p.communicate()) for p in procs]
+
+    for code, out, err in results:
+        assert code == 0, err
+        assert out == "ok\n"
+        assert "Text file busy" not in err
