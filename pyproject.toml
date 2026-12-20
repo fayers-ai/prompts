@@ -220,6 +220,7 @@ ignore = [
 "src/llm_prompts/guards/quality_ruff.py" = ["unsorted-imports", "typing-only-standard-library-import", "relative-imports", "docstring-missing-returns", "line-too-long"]
 "src/llm_prompts/guards/quality_scope.py" = ["unsorted-imports", "relative-imports", "start-process-with-partial-path", "docstring-missing-returns", "line-too-long"]
 "src/llm_prompts/guards/receipts.py" = ["complex-structure", "unsorted-imports", "typing-only-standard-library-import", "relative-imports", "start-process-with-partial-path", "line-too-long", "docstring-missing-returns", "os-readlink", "doc-line-too-long"]
+"src/llm_prompts/guards/push/review_block.py" = ["line-too-long", "doc-line-too-long", "relative-imports", "typing-only-standard-library-import", "unsorted-imports"]
 "src/llm_prompts/guards/review_limit.py" = ["magic-value-comparison", "relative-imports", "line-too-long", "os-getcwd", "doc-line-too-long"]
 "src/llm_prompts/guards/shell_rules.py" = ["unsorted-imports", "typing-only-standard-library-import", "relative-imports", "hardcoded-sql-expression", "line-too-long", "docstring-missing-returns", "error-suffix-on-exception-name", "any-type", "docstring-missing-exception", "redefined-loop-name", "zip-without-explicit-strict", "doc-line-too-long"]
 "src/llm_prompts/home.py" = ["line-too-long", "unsorted-imports"]

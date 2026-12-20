@@ -11,7 +11,8 @@ from typing import TYPE_CHECKING
 from llm_prompts.config.settings import configured
 from llm_prompts.git.network import stderr_text, with_retries
 from llm_prompts.guards.gate import guards_active
-from llm_prompts.guards.receipts import gate_label, review_block, reviewed
+from llm_prompts.guards.push.review_block import review_block
+from llm_prompts.guards.receipts import gate_label, reviewed
 from llm_prompts.watch.core.source import WatchError
 from llm_prompts.watch.sources.pr.reviews import unresolved_threads
 
@@ -81,8 +82,15 @@ def post_local_review(
     sha = _fetch_head(repo, owner, name, number, head)
     strict = bool(guards_active() and configured("reviews.require_local_review"))
     if not reviewed(repo, sha or "refs/pull/unfetched"):
+        if strict and not sha:
+            return [
+                (
+                    f"#{number}: fetching its head failed, so no receipt can match it."
+                    " Retry the fetch first, then run the review."
+                )
+            ]
         if strict:
-            return [review_block("readying the PR", gate_label(repo))]
+            return [review_block("readying the PR", gate_label(repo), repo, sha)]
         print(
             f"#{number}: no clean pr-review covers head {sha[:7] or 'unfetched'},"
             " so a review:agent PR needs a human",
