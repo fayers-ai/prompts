@@ -84,3 +84,19 @@ export function savedRunsBefore(file: string): Run[] {
 		.sort((a, b) => a.mtimeMs - b.mtimeMs)
 		.flatMap(({ other }) => [...savedRunsIn(other).values()]);
 }
+
+type Entry = Parameters<typeof savedRuns>[0][number];
+const cachedEntries = new Map<string, { stamp: string; entries: Entry[] }>();
+
+/** The run records in session file `file`, parsed again only when its device, inode, size, modified time or changed time moved. A file that fails to stat or read gives none and is tried again on the next call. */
+export function cachedRunEntries(file: string): Entry[] {
+	try {
+		const stat = fs.statSync(file);
+		const stamp = [stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join(":");
+		if (cachedEntries.get(file)?.stamp !== stamp) cachedEntries.set(file, { stamp, entries: fs.readFileSync(file, "utf8").split("\n").filter((line) => line.includes(RUN_TYPE)).map((line) => JSON.parse(line)) });
+		return cachedEntries.get(file)?.entries ?? [];
+	} catch {
+		cachedEntries.delete(file);
+		return [];
+	}
+}
