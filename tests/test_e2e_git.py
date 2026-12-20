@@ -15,7 +15,7 @@ import pytest
 from conftest import load_skill_script, skill_script_path
 
 from llm_prompts import cli
-from llm_prompts.git import main_sync
+from llm_prompts.git import graceful, main_sync
 from llm_prompts.git.replay import rebuild
 from llm_prompts.git.sync import repo_state
 from llm_prompts.hooks import remedies
@@ -506,6 +506,127 @@ class TestPullLocalSourceE2E:
         git(clone, "pull", "-q")
 
         assert main_sync.saved_conflicts(clone) == []
+
+    def test_e2e_a_branch_whose_change_landed_under_another_subject_is_not_named(
+        self, clone: Path, other: Path
+    ) -> None:
+        commit_file(clone, "feature.txt", "one\n", "feat: one")
+        branch = "llm-prompts/conflict-abcdef123456"
+        git(clone, "branch", branch)
+        git(clone, "reset", "-q", "--hard", "HEAD~1")
+        (other / "extra.txt").write_text("extra\n")
+        git(other, "add", "extra.txt")
+        commit_file(other, "feature.txt", "one\n", "feat: other title (#4)")
+        commit_file(other, "feature.txt", "later\n", "fix: later edit (#6)")
+        git(other, "push", "-q", "origin", "main")
+        git(clone, "pull", "-q")
+
+        assert main_sync.saved_conflicts(clone) == []
+
+    def test_e2e_a_partly_landed_branch_is_reapplied_by_one_rebase_command(
+        self, clone: Path, other: Path
+    ) -> None:
+        commit_file(clone, "landed.txt", "one\n", "feat: landed")
+        commit_file(clone, "new.txt", "two\n", "feat: new")
+        branch = "llm-prompts/conflict-abcdef123456"
+        git(clone, "branch", branch)
+        git(clone, "reset", "-q", "--hard", "HEAD~2")
+        (other / "extra.txt").write_text("extra\n")
+        git(other, "add", "extra.txt")
+        commit_file(other, "landed.txt", "one\n", "feat: other title (#4)")
+        commit_file(other, "landed.txt", "later\n", "fix: later edit (#6)")
+        git(other, "push", "-q", "origin", "main")
+        git(clone, "pull", "-q")
+
+        [line] = main_sync.saved_conflicts(clone)
+        command = line.partition("reapply them with: ")[2]
+        assert "rebase main" in command
+        assert "cherry-pick" not in command
+        work = main_sync.resolve_worktree(clone).with_name(
+            "llm-prompts-reapply-abcdef123456"
+        )
+        subprocess.run(" && ".join(command.split(" && ")[:2]), shell=True, check=True)
+        subprocess.run(["git", "-C", str(work), "rebase", "main"], check=False)
+        subprocess.run(["git", "-C", str(work), "rebase", "--skip"], check=True)
+        subprocess.run(
+            f"git worktree remove {work}"
+            f" && git switch main && git merge --ff-only {branch}"
+            f" && git branch -d {branch}",
+            shell=True,
+            check=True,
+            cwd=clone,
+        )
+
+        assert git(clone, "show", "--format=%s", "--no-patch", "HEAD") == "feat: new"
+        assert git(clone, "branch", "--list", branch) == ""
+
+    def test_a_timeout_listing_the_files_leaves_the_commit_eligible_for_replay(
+        self, clone: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def hang(argv: list[str], **kwargs: Any) -> None:
+            raise subprocess.TimeoutExpired(argv, 1)
+
+        monkeypatch.setattr(graceful, "run", hang)
+
+        assert not main_sync._landed_as_change(clone, "HEAD", "HEAD", "HEAD")
+
+    @pytest.mark.skipif(
+        os.name != "posix" or sys.platform == "darwin",
+        reason="needs non-UTF-8 file names",
+    )
+    def test_e2e_a_rebuild_drops_a_commit_with_an_unusual_file_name_that_landed_and_was_edited(
+        self, clone: Path, other: Path
+    ) -> None:
+        name = "n\u00e4me \udcff\rwith space.txt"
+        commit_file(clone, name, "new\n", "feat: new file")
+        (other / "extra.txt").write_text("extra\n")
+        git(other, "add", "extra.txt")
+        commit_file(other, name, "new\n", "feat: other title")
+        commit_file(other, name, "later\n", "fix: later edit")
+        git(other, "push", "-q", "origin", "main")
+        git(clone, "fetch", "-q")
+
+        main_sync.sync_diverged(clone, "origin/main")
+
+        assert git(clone, "rev-parse", "HEAD") == git(clone, "rev-parse", "origin/main")
+        assert git(clone, "branch", "--list", "llm-prompts/conflict-*") == ""
+
+    def test_e2e_a_rebuild_keeps_a_commit_whose_change_only_a_discarded_side_branch_held(
+        self, clone: Path, other: Path
+    ) -> None:
+        commit_file(clone, "shared.txt", "base\n\nlocal\n", "ci: local copy")
+        git(other, "switch", "-q", "-c", "side")
+        (other / "extra.txt").write_text("extra\n")
+        git(other, "add", "extra.txt")
+        commit_file(other, "shared.txt", "base\n\nlocal\n", "ci: side copy")
+        git(other, "switch", "-q", "main")
+        commit_file(other, "shared.txt", "up\n", "fix: upstream edit")
+        git(other, "merge", "-s", "ours", "--no-commit", "side")
+        (other / "shared.txt").write_text("mixed\n")
+        git(other, "add", "shared.txt")
+        git(other, "commit", "-q", "-m", "merge side")
+        git(other, "push", "-q", "origin", "main")
+        git(clone, "fetch", "-q")
+
+        main_sync.sync_diverged(clone, "origin/main")
+
+        assert main_sync.saved_conflicts(clone) != []
+
+    def test_e2e_a_rebuild_drops_a_commit_whose_change_upstream_moved_to_another_file(
+        self, clone: Path, other: Path
+    ) -> None:
+        commit_file(clone, "new.txt", "new\n", "feat: new file")
+        (other / "extra.txt").write_text("extra\n")
+        git(other, "add", "extra.txt")
+        commit_file(other, "new.txt", "new\n", "feat: new file (#4)")
+        git(other, "mv", "new.txt", "moved.txt")
+        git(other, "commit", "-q", "-m", "refactor: move it")
+        git(other, "push", "-q", "origin", "main")
+        git(clone, "fetch", "-q")
+
+        main_sync.sync_diverged(clone, "origin/main")
+
+        assert git(clone, "rev-parse", "HEAD") == git(clone, "rev-parse", "origin/main")
 
     def test_e2e_the_reapply_command_targets_the_synced_branch(
         self, clone: Path, other: Path

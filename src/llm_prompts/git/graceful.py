@@ -41,6 +41,7 @@ def run(
         stderr=subprocess.PIPE,
         env=env,
         text=text,
+        errors="surrogateescape" if text else None,
         start_new_session=True,
     ) as process:
         try:

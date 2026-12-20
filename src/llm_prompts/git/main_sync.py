@@ -364,17 +364,13 @@ def _replays_a_merged_subject(repo: Path, upstream: str) -> bool:
         return False
 
 
-def _landed_by_squash(repo: Path, onto: str, branch: str) -> bool:
-    """Whether each commit of ``branch`` is on ``onto`` as a patch or by the subject of a squash merge."""
+def _all_landed(repo: Path, onto: str, branch: str) -> bool:
+    """Whether every commit of ``branch`` that is not on ``onto`` as a patch has landed there as a change."""
     try:
         merge_base = _read(repo, "merge-base", onto, branch).strip()
-        squashes = _merged_squashes(repo, merge_base, onto)
-        new = set(_cherry(repo, onto, branch, "+"))
-        log = _read(repo, "log", "--format=%H%x09%s", f"{onto}..{branch}")
         return all(
-            subject in squashes
-            for sha, _, subject in (line.partition("\t") for line in log.splitlines())
-            if sha in new
+            _landed_as_change(repo, merge_base, onto, sha)
+            for sha in _cherry(repo, onto, branch, "+")
         )
     except _Bail:
         return False
@@ -413,9 +409,7 @@ def saved_conflicts(repo: Path) -> list[str]:
                 "git switch --detach",
             )
         )
-        if _already_applied(repo, onto, branch) or _landed_by_squash(
-            repo, onto, branch
-        ):
+        if _already_applied(repo, onto, branch) or _all_landed(repo, onto, branch):
             continue
         work = shlex.quote(
             str(
@@ -425,8 +419,8 @@ def saved_conflicts(repo: Path) -> list[str]:
             )
         )
         lines.append(
-            f"local commits that a sync set aside are saved on branch {branch};"
-            f" reapply them with: {cd}git worktree add {work} {branch}"
+            f"local commits that a sync set aside are saved on branch {branch}"
+            f"; reapply them with: {cd}git worktree add {work} {branch}"
             f" && git -C {work} rebase {onto} && git worktree remove {work}"
             f" && {land} {branch} && git branch -d {branch}"
         )
@@ -949,6 +943,46 @@ def holds_changes(repo: Path, tip: str, sha: str) -> bool:
     return tree == _trees(repo, tip)[0]
 
 
+def _landed_as_change(repo: Path, base: str, tip: str, sha: str) -> bool:
+    """Return whether ``tip`` holds the changes of ``sha``, in itself or in a first-parent commit since ``base`` that touched its files."""
+    try:
+        listed = graceful.run(
+            [
+                "git",
+                "-C",
+                str(repo),
+                "diff",
+                "--name-only",
+                "--no-renames",
+                "-z",
+                f"{sha}^",
+                sha,
+            ],
+            timeout=GIT_TIMEOUT,
+        )
+        if listed.returncode != 0:
+            return False
+        paths = [os.fsdecode(path) for path in listed.stdout.split(b"\0")[:-1]]
+        return bool(paths) and (
+            holds_changes(repo, tip, sha)
+            or any(
+                holds_changes(repo, other, sha)
+                for other in _read(
+                    repo,
+                    "--literal-pathspecs",
+                    "log",
+                    "--format=%H",
+                    "--first-parent",
+                    f"{base}..{tip}",
+                    "--",
+                    *paths,
+                ).split()
+            )
+        )
+    except (_Bail, subprocess.TimeoutExpired):
+        return False
+
+
 def replays_to(
     repo: Path, parent: str, squash: Squash, result: str, reuse: bool = True
 ) -> bool:
@@ -1012,9 +1046,12 @@ def _replay_or_open_pr_version(
     commit: LocalCommit,
     open_pr_commits: Callable[[], dict[_Identity, list[_OpenPrCommit]]],
     merged_squashes: Mapping[str, list[str]],
+    landed: Callable[[str], bool],
 ) -> str:
     squashes = merged_squashes.get(commit.subject, ())
     reuse = not squashes
+    if landed(commit.sha):
+        return tip
     try:
         replayed = _replay(repo, tip, commit, reuse=reuse)
     except _ReplayConflict:
@@ -1102,6 +1139,7 @@ def _build_sync(repo: Path, upstream: str) -> SyncResult:
                 commit,
                 open_pr_commits if commit.sha in local_shas else dict,
                 merged_squashes,
+                lambda sha: _landed_as_change(repo, merge_base, upstream, sha),
             )
         except _ReplayConflict:
             conflicted = True
