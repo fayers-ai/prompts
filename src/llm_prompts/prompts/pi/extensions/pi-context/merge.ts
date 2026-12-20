@@ -31,6 +31,13 @@ const run = (command: string, args: string[], cwd: string, signal?: AbortSignal,
 /** Runs git, with each fetch under the repository's fetch lock. */
 const lockedGit = withFetchLock((cwd, args, signal) => run("git", args, cwd, signal), (cwd, argv, signal) => run(argv[0], argv.slice(1), cwd, signal));
 const git = (cwd: string, ...args: string[]) => lockedGit(cwd, args);
+const real = (file: string): string => {
+	try {
+		return fs.realpathSync(file);
+	} catch {
+		return path.resolve(file);
+	}
+};
 const CONFIG_LOCKED = /could not lock config file/;
 const CONFIG_TRIES = 5;
 const CONFIG_DELAY_MS = 100;
@@ -98,9 +105,9 @@ async function pausedBranch(dir: string): Promise<string | undefined> {
 	return paused === "BISECT_START" ? `refs/heads/${read(paused)}` : paused && read(paused);
 }
 
-/** Removes the kept fork worktree `dir` under `root` and returns true when it has no uncommitted changes and no fork or process works in it. The branch and its commits stay. */
+/** Removes the kept fork worktree `dir` under `root` and returns true, never for `repo` itself, when it has no uncommitted changes and no fork or process works in it. The branch and its commits stay. */
 async function removeKept(repo: string, dir: string, root: string): Promise<boolean> {
-	if (path.relative(fs.realpathSync(root), dir).startsWith("..") || (await git(dir, "status", "--porcelain")).out !== "" || inUse(dir)) return false;
+	if (real(dir) === real(repo) || path.relative(fs.realpathSync(root), dir).startsWith("..") || (await git(dir, "status", "--porcelain")).out !== "" || inUse(dir)) return false;
 	return (await git(repo, "worktree", "remove", dir)).code === 0;
 }
 
@@ -114,7 +121,8 @@ async function refuseHeld(repo: string, branch: string, root?: string): Promise<
 		if (kept && (await removeKept(repo, dir, root))) continue;
 		const owner = ownerOf(dir);
 		const dirty = kept && (await git(dir, "status", "--porcelain")).out !== "";
-		const remedy = owner ? `call fork_resume ${owner} with a task to continue it, or pick a new branch name` : dirty ? "commit or discard the changes there, then remove that worktree, or pick a new branch name" : "remove that worktree, or pick a new branch name";
+		const self = real(dir) === real(repo);
+		const remedy = self ? "pick a new branch name" : owner ? `call fork_resume ${owner} with a task to continue it, or pick a new branch name` : dirty ? "commit or discard the changes there, then remove that worktree, or pick a new branch name" : "remove that worktree, or pick a new branch name";
 		throw new Error(`the local branch ${branch} is checked out in ${dir}${dirty ? ", a kept fork worktree with uncommitted changes" : ""}${owner ? `, the worktree of fork ${owner}` : ""}: ${remedy}`);
 	}
 }
