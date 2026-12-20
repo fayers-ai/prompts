@@ -114,8 +114,13 @@ h1::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg
 #run:empty { display: none; }
 #run .runrow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-bottom: 4px; color: var(--muted); }
 #run .runhead { margin-right: 6px; color: var(--ink); letter-spacing: 0.06em; }
-.chip { padding: 1px 6px; border: 1px solid var(--muted); font-size: 10px; color: var(--muted); }
-.chip.running { color: var(--cyan); border-color: var(--cyan); animation: pulse 1.4s ease-in-out infinite; }
+.chip { position: relative; padding: 1px 6px; border: 1px solid var(--muted); font-size: 10px; color: var(--muted); }
+.chip.read, .chip.edit, .chip.exec, .chip.work { color: var(--cyan); border-color: var(--cyan); }
+.chip.read { background: linear-gradient(90deg, transparent 40%, rgba(95, 243, 255, 0.22) 50%, transparent 60%) 0 0 / 300% 100% no-repeat; animation: chip-scan 2.4s linear infinite; }
+.chip.edit { background: rgba(95, 243, 255, 0.1); animation: chip-breathe 2s ease-in-out infinite; }
+.chip.exec { border-left-width: 3px; animation: chip-caret 1.2s steps(2, jump-none) infinite; }
+.chip.quiet { color: var(--muted); border: 1px dashed rgba(95, 243, 255, 0.35); opacity: 0.6; }
+.chip.tick::after { content: ""; position: absolute; inset: -1px; border: 1px solid #fff; pointer-events: none; animation: chip-tick 0.7s ease-out forwards; }
 .chip.done { color: #04121a; background: var(--cyan); border-color: var(--cyan); }
 .chip.stopped { color: #ff5d6c; border-color: #ff5d6c; }
 #contracts { margin-top: 14px; }
@@ -148,6 +153,10 @@ h1::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg
 @keyframes sweep { 0% { transform: translateY(-160px); } 25%, 100% { transform: translateY(100vh); } }
 @keyframes pulse { 50% { opacity: 0.45; } }
 @keyframes act-pulse { 50% { --frame: rgba(95, 243, 255, 0.25); } }
+@keyframes chip-scan { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@keyframes chip-breathe { 50% { box-shadow: 0 0 8px rgba(95, 243, 255, 0.55); } }
+@keyframes chip-caret { 50% { border-left-color: transparent; } }
+@keyframes chip-tick { from { box-shadow: 0 0 8px var(--cyan); } to { opacity: 0; } }
 @keyframes slide-in { from { opacity: 0; transform: translateX(24px); } }
 @keyframes glitch {
   0% { opacity: 0.15; transform: translateX(-4px); }
@@ -180,6 +189,7 @@ const HIGHLIGHTS = [["sel", "selected"], ["dep", "dependency"], ["dnt", "depende
 let data = null, nodes = {}, ids = [], dependents = {}, els = {};
 const NO_PLANNING = { sources: [], agents: [], nodes: {} }, FRESH_MS = 15 * 60 * 1000;
 let act = { runs: [], nodes: {}, planning: NO_PLANNING }, actRaw = "";
+let seenTools = {}, tickAt = {};
 let hovered = null, transitive = true, selected = decodeURIComponent(location.hash.slice(1)) || null, raw = "";
 
 const ACT_STATES = [["act-running", "agent running"], ["act-done", "agent done"], ["act-stopped", "agent stopped"]];
@@ -317,6 +327,34 @@ function planning(id) {
   return frag;
 }
 
+// chip-state:start
+const QUIET_MS = 120000;
+const DOING = { edit: ["edit", "write", "multiedit", "notebookedit"], read: ["read", "grep", "glob", "ls", "find", "lsp", "webfetch", "websearch"], exec: ["bash", "repl"] };
+function chipState(a, now) {
+  if (a.state !== "running") return a.state;
+  if (!(now - Date.parse(a.updated) < QUIET_MS)) return "quiet";
+  const tool = String(a.last || "").split(":")[0].trim().toLowerCase();
+  const hit = Object.keys(DOING).find(k => DOING[k].includes(tool));
+  return hit || "work";
+}
+function chipDelay(name, now) {
+  let h = 0;
+  for (const c of String(name)) h = (h * 31 + c.charCodeAt(0)) | 0;
+  return "-" + ((now + (h >>> 0)) % 60000) + "ms";
+}
+// chip-state:end
+
+const STATE_WORD = { read: "reading", edit: "editing", exec: "running a command", work: "working", quiet: "quiet" };
+const tickKey = a => (a.name || a.label) + "@" + a.started;
+
+function chipFor(a, text, title) {
+  const now = Date.now(), st = chipState(a, now), ticking = now - (tickAt[tickKey(a)] || 0) < 700;
+  const chip = el("span", "chip " + st + (ticking ? " tick" : ""), text);
+  chip.title = (STATE_WORD[st] ? STATE_WORD[st] + " - " : "") + title;
+  if (STATE_WORD[st]) chip.style.animationDelay = chipDelay(a.name || a.label, now);
+  return chip;
+}
+
 const short = (s, n) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 
 function renderPlan() {
@@ -324,12 +362,17 @@ function renderPlan() {
   const planned = ids.filter(i => !planOf(i).missing.length).length;
   row.append(el("span", "planhead", "planning - layer " + (data && data.layer ? data.layer : "complete") + " - " + planned + "/" + ids.length + " nodes planned"));
   if (!pl.sources.length) row.append(el("span", "", "no agent activity source"));
+  const quiet = [], now = Date.now();
   pl.agents.filter(a => a.state === "running" && (a.node || a.scope || a.touched.length)).forEach(a => {
     const target = a.node || a.scope || a.touched[a.touched.length - 1];
-    const chip = el("span", "chip running", short(a.name, 22) + " -> " + short(target, 22));
-    chip.title = a.name + " (" + a.type + ")\nlast: " + a.last;
-    row.append(chip);
+    if (chipState(a, now) === "quiet") { quiet.push(a.name + " -> " + target); return; }
+    row.append(chipFor(a, short(a.name, 22) + " -> " + short(target, 22), a.name + " (" + a.type + ")\nlast: " + a.last));
   });
+  if (quiet.length) {
+    const chip = el("span", "chip quiet", quiet.length + " quiet");
+    chip.title = quiet.join("\n");
+    row.append(chip);
+  }
   bar.replaceChildren(row);
 }
 
@@ -342,7 +385,7 @@ function renderRun() {
   bar.replaceChildren(...act.runs.map(r => {
     const row = el("div", "runrow"), k = r.agents.filter(a => a.state === "running").length + (active[r.id] || 0);
     row.append(el("span", "runhead", "run " + r.stamp + " - wave " + r.wave + " - " + (r.finished ? "finished" : "running") + " - " + k + " active"));
-    r.agents.forEach(a => { const chip = el("span", "chip " + a.state, a.label); chip.title = a.label + "\n" + detail(a); row.append(chip); });
+    r.agents.forEach(a => row.append(chipFor(a, a.label, a.label + "\n" + detail(a))));
     return row;
   }));
 }
@@ -412,6 +455,11 @@ async function pollActivity() {
     if (text === actRaw) return;
     act = JSON.parse(text);
     act.planning = act.planning || NO_PLANNING;
+    [...act.planning.agents, ...act.runs.flatMap(r => r.agents)].forEach(a => {
+      const k = tickKey(a);
+      if (seenTools[k] !== undefined && a.tools > seenTools[k]) tickAt[k] = Date.now();
+      seenTools[k] = a.tools;
+    });
     actRaw = text;
     renderRun();
     if (data) refresh();
