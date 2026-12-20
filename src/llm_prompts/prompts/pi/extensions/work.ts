@@ -22,7 +22,7 @@ import { sendNote } from "./pi-context/wake.ts";
 import { duplicateOf, idleWaiting } from "./pi-context/work/stale/rows.ts";
 import { staleMessage, type StaleAsk } from "./pi-context/work/stale/note.ts";
 import { applyStates, pinnedFor, checkLink, closingIssue, firstUnread, issuesWaitable, linkBadge, linkMarkdown, linkReason, LINK_REFRESH_MS, type Link, openPrs, linksLanded, prsReady, prsUnread, prsWaitable, readStates, refLinks, resolveLink, streamed, streamStates, useLinkSources } from "./pi-context/work/links.ts";
-import { watchedPrs } from "./pi-context/work/watch/watched.ts";
+import { useWatched } from "./pi-context/work/watch/watched.ts";
 import { active, askOf, counted, type Fork, keysOf, ownForks, shownStatus, workGroups } from "./pi-context/work/rows.ts";
 import { addDiscovered } from "./pi-context/work/discover/add.ts";
 import { fileOf, readFile, writeFile, type WorkRow } from "./pi-context/work/store.ts";
@@ -180,7 +180,7 @@ export default function (pi: ExtensionAPI) {
 	useIssueNotes(pi, sessionWork);
 	useOpenLinks(pi, (ctx) => detach(refreshLinks)(ctx, { force: true }));
 	expanded = registerWorkCollapse(pi, refresh);
-	const dropWatched = watchedPrs(pi);
+	const dropWatched = useWatched(pi);
 	let offered = false, dropped = new Set<string>(); // dropped: the ask keys dropped this session
 	/** The sorted stale ask keys last told per call site, so each tells the lead only when its stale set changes. */
 	const told = { turn: "", reply: "" };
