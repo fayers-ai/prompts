@@ -296,6 +296,12 @@ describe("a branch held by a kept fork worktree", () => {
 		});
 	}
 
+	test("still refuses by name when its directory was deleted but not pruned", async () => {
+		const { repo, kept } = await heldBy("held-deleted", true);
+		fs.rmSync(kept.path, { recursive: true, force: true });
+		await assert.rejects(second(repo, "next-held-deleted"), { message: /is checked out in/ });
+	});
+
 	test("is taken over with its unpushed commits when it is clean and no process works in it", async () => {
 		const { repo, kept } = await heldBy("held-unpushed", false);
 		const tip = git(kept.path, "rev-parse", "HEAD");
@@ -382,5 +388,15 @@ describe("a writer whose base is a ref of another remote", () => {
 		git(repo, "branch", "upstream/release");
 		const tree = await createWorktree(repo, path.join(scratch, "worktrees"), "own-local-upstream", { base: "upstream/release", branch: "feature/own-local-upstream" });
 		assert.equal(git(tree.path, "rev-parse", "HEAD"), git(repo, "rev-parse", "upstream/release"));
+	});
+});
+
+describe("a writer started from a linked worktree", () => {
+	test("never removes that worktree when it holds the branch", async () => {
+		const repo = originRepo("linked-target");
+		const root = path.join(scratch, "worktrees");
+		const linked = await createWorktree(repo, root, "linked-a");
+		await assert.rejects(createWorktree(linked.path, root, "linked-b", { branch: linked.branch }), /: pick a new branch name$/);
+		assert.ok(fs.existsSync(linked.path));
 	});
 });
