@@ -8,11 +8,17 @@ import math
 from operator import itemgetter
 import os
 from pathlib import Path
+import statistics
 from typing import Any
 
 CHECKPOINTS = (0, 5, 10, 20, 40, 80, 160, 320)
 WINDOW = 50
 MIN_RUNS = 5
+PRIOR_RUNS = MIN_RUNS
+MINUTE_STEPS = 9
+MINUTE_CHECKPOINTS = tuple(2**i for i in range(MINUTE_STEPS))
+MIN_SIZE_SLOPE = 0
+MAX_SIZE_SLOPE = 1
 
 
 def actuals_file() -> Path:
@@ -37,20 +43,96 @@ def _remaining(
     return row["wallMs"] / 60000 * left, turns - checkpoint, tokens * left
 
 
-def _entry(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
-    at: dict[str, Any] = {}
-    for checkpoint in CHECKPOINTS:
-        left = [v for row in rows if (v := _remaining(row, checkpoint))]
-        if len(left) < MIN_RUNS:
-            continue
-        at[str(checkpoint)] = {
-            name: {
-                "p50": _percentile(sorted(v[i] for v in left), 0.5),
-                "p80": _percentile(sorted(v[i] for v in left), 0.8),
-            }
-            for i, name in enumerate(("minutes", "turns", "tokens"))
+def _remaining_after(
+    row: dict[str, Any], minutes: int
+) -> tuple[float, float, float] | None:
+    """Return the minutes, turns and tokens left at ``minutes``, or None if ended."""
+    wall = row["wallMs"] / 60000
+    if wall <= minutes:
+        return None
+    left = 1 - minutes / wall
+    return wall - minutes, row["turns"] * left, sum(row["tokens"].values()) * left
+
+
+def _spread(left: list[tuple[float, float, float]]) -> dict[str, Any]:
+    return {
+        name: {
+            "p50": _percentile(sorted(v[i] for v in left), 0.5),
+            "p80": _percentile(sorted(v[i] for v in left), 0.8),
         }
-    return {"runs": len(rows), "at": at} if at else None
+        for i, name in enumerate(("minutes", "turns", "tokens"))
+    }
+
+
+def _shrink(raw: float, count: int, parent: float) -> float:
+    if raw <= 0 or parent <= 0:
+        return parent if raw <= 0 else raw
+    return round(
+        math.exp(
+            (count * math.log(raw) + PRIOR_RUNS * math.log(parent))
+            / (count + PRIOR_RUNS)
+        ),
+        2,
+    )
+
+
+def _shrunk(raw: dict[str, Any], count: int, parent: dict[str, Any]) -> dict[str, Any]:
+    return {
+        name: {q: _shrink(raw[name][q], count, parent[name][q]) for q in ("p50", "p80")}
+        for name in raw
+    }
+
+
+def _entry(
+    rows: list[dict[str, Any]],
+    parent: dict[str, Any] | None = None,
+    *,
+    legacy: bool = False,
+) -> dict[str, Any] | None:
+    grids = (("at", CHECKPOINTS, _remaining),) + (
+        () if legacy else (("after", MINUTE_CHECKPOINTS, _remaining_after),)
+    )
+    entry: dict[str, Any] = {"runs": len(rows)}
+    for name, grid, remaining in grids:
+        found: dict[str, Any] = {}
+        for point in grid:
+            left = [v for row in rows if (v := remaining(row, point))]
+            above = parent.get(name, {}).get(str(point)) if parent else None
+            if legacy or parent is None:
+                if len(left) < MIN_RUNS:
+                    continue
+                found[str(point)] = _spread(left)
+            elif left and above:
+                found[str(point)] = _shrunk(_spread(left), len(left), above)
+        if found:
+            entry[name] = found
+    if "at" not in entry:
+        return None
+    sized = [row["taskChars"] for row in rows if row.get("taskChars", 0) > 0]
+    if not legacy and sized:
+        entry["chars"] = statistics.median(sized)
+    return entry
+
+
+def _size_slope(rows: list[dict[str, Any]]) -> float | None:
+    sized = [r for r in rows if r.get("taskChars", 0) > 0 and r["wallMs"] > 0]
+    if len(sized) < MIN_RUNS:
+        return None
+    by_type: dict[str, list[tuple[float, float]]] = defaultdict(list)
+    for row in sized:
+        by_type[row["key"]["type"]].append(
+            (math.log(row["taskChars"]), math.log(row["wallMs"]))
+        )
+    cross = square = 0.0
+    for points in by_type.values():
+        mx = sum(x for x, _ in points) / len(points)
+        my = sum(y for _, y in points) / len(points)
+        cross += sum((x - mx) * (y - my) for x, y in points)
+        square += sum((x - mx) ** 2 for x, _ in points)
+    if not square:
+        return None
+    shrunk = cross / square * len(sized) / (len(sized) + PRIOR_RUNS)
+    return round(min(MAX_SIZE_SLOPE, max(MIN_SIZE_SLOPE, shrunk)), 4)
 
 
 def _ids(key: dict[str, Any]) -> list[str]:
@@ -65,12 +147,38 @@ def _ids(key: dict[str, Any]) -> list[str]:
     return [json.dumps(level, separators=(",", ":")) for level in levels]
 
 
-def build_table(rows: list[dict[str, Any]]) -> dict[str, Any]:
-    """Return the table for the last `WINDOW` rows of each key in ``rows``."""
+def _levels(
+    groups: dict[str, list[dict[str, Any]]],
+    parents: dict[str, str | None],
+    *,
+    legacy: bool,
+) -> dict[str, Any]:
+    table: dict[str, Any] = {}
+    for level in ("role", "type", "model", "key"):
+        for id_, group in sorted(groups.items()):
+            if json.loads(id_)[0] != level:
+                continue
+            parent = table.get(parents[id_] or "")
+            if legacy or level == "role":
+                entry = _entry(group, legacy=legacy)
+            else:
+                entry = _entry(group, parent) if parent else None
+            if entry:
+                table[id_] = entry
+    return table
+
+
+def build_table(rows: list[dict[str, Any]], *, legacy: bool = False) -> dict[str, Any]:
+    """Return the table for the last `WINDOW` rows of each key in ``rows``.
+
+    ``legacy`` leaves out what the table gained after version 1 began: the
+    shrinkage, the task sizes and the minute checkpoints.
+    """
     by_key: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for row in sorted(rows, key=itemgetter("ts")):
         by_key[_ids(row["key"])[0]].append(row)
     groups: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    parents: dict[str, str | None] = {}
     calls: dict[str, list[int]] = defaultdict(list)
     for kept in by_key.values():
         for row in kept[-WINDOW:]:
@@ -79,15 +187,15 @@ def build_table(rows: list[dict[str, Any]]) -> dict[str, Any]:
                     [row["key"]["role"], row["key"]["model"]], separators=(",", ":")
                 )
                 calls[id_].append(row["turns"])
-            for id_ in _ids(row["key"]):
+            ids = _ids(row["key"])
+            for id_, parent in zip(ids, [*ids[1:], None], strict=True):
                 groups[id_].append(row)
-    table = {
-        id_: entry for id_, group in sorted(groups.items()) if (entry := _entry(group))
-    }
-    return {
+                parents[id_] = parent
+    table = _levels(groups, parents, legacy=legacy)
+    result: dict[str, Any] = {
         "version": 1,
         "checkpoints": list(CHECKPOINTS),
-        "rows": table,
+        "rows": dict(sorted(table.items())),
         "calls": {
             id_: {
                 "runs": len(turns),
@@ -98,6 +206,18 @@ def build_table(rows: list[dict[str, Any]]) -> dict[str, Any]:
             if len(turns) >= MIN_RUNS
         },
     }
+    if not legacy:
+        result["minuteCheckpoints"] = list(MINUTE_CHECKPOINTS)
+        slopes = {
+            role: slope
+            for id_, group in groups.items()
+            if json.loads(id_)[0] == "role"
+            and (slope := _size_slope(group)) is not None
+            for role in [json.loads(id_)[1]]
+        }
+        if slopes:
+            result["sizeSlope"] = dict(sorted(slopes.items()))
+    return result
 
 
 _MIN_START_MS = 1_577_836_800_000  # 2020-01-01
