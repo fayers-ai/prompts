@@ -137,6 +137,9 @@ def test_a_pi_session_readies_only_a_reviewed_pr_head_and_posts_local_review(
 ) -> None:
     monkeypatch.delenv("CLINE_HOOKS_FRONTEND", raising=False)
     monkeypatch.setenv(pi_env, "pi")
+    monkeypatch.setattr(
+        "llm_prompts.github.api.base_repo", lambda _repo: ("octo", "widgets")
+    )
     repo, head = _pr_clone(tmp_path, pull_ref=True)
 
     def ready() -> int:
@@ -180,6 +183,9 @@ def test_ready_fetches_the_api_head_before_github_makes_the_pull_ref(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("PI_CODING_AGENT", "pi")
+    monkeypatch.setattr(
+        "llm_prompts.github.api.base_repo", lambda _repo: ("octo", "widgets")
+    )
     repo, head = _pr_clone(tmp_path, pull_ref=False)
     add_review(repo, review_key(repo, head))
     with patch(
@@ -365,3 +371,26 @@ def test_a_push_re_ready_posts_the_tier_status_for_the_new_head_before_labelling
         assert labelled.mark_ready_labelled(tmp_path, 7, "human", False) is True
 
     assert order == [f"status {('o', 'r', 7, 'newsha', 'human')}", "label"]
+
+
+@pytest.mark.real_io
+@pytest.mark.parametrize("with_origin_head", [False, True])
+def test_a_pi_session_blocks_readying_from_a_checkout_of_another_repo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, with_origin_head: bool
+) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git(repo, "init", "-q", "-b", "main")
+    git(repo, "commit", "-q", "--allow-empty", "-m", "base")
+    git(repo, "remote", "add", "origin", "https://github.com/other/thing.git")
+    if with_origin_head:
+        git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+        git(
+            repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"
+        )
+    monkeypatch.setattr(ready_wait, "guards_active", lambda: True)
+    monkeypatch.setattr(ready_wait, "configured", lambda _key: True)
+    monkeypatch.setattr(ready_wait, "_fetch_head", lambda *_args: "a" * 40)
+    blocks = ready_wait.post_local_review(repo, "fayers-ai", "ci", 556)
+    assert len(blocks) == 1
+    assert "from a checkout of fayers-ai/ci" in blocks[0]
