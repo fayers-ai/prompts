@@ -5,7 +5,7 @@ export default defineConfig({
 	test: {
 		include: ["tests/ts/**/*.test.ts"],
 		pool: "forks",
-		setupFiles: ["./tests/ts/clean-env.ts"],
+		setupFiles: ["./tests/ts/clean-env.ts", "./tests/ts/setup/no-systemd.ts"],
 		testTimeout: Number(process.env.TS_TEST_CASE_TIMEOUT_MS ?? 60_000),
 		hookTimeout: Number(process.env.TS_TEST_CASE_TIMEOUT_MS ?? 60_000),
 		globals: false,

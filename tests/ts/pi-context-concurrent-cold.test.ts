@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { tempDir } from "./helpers.ts";
 import { runDelegate } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/delegate.ts";
+import { RpcChild } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/runner.ts";
 import { ROLES } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/roles.ts";
 
 /** A stand-in for a pi child: it takes a prompt, then streams one assistant message and settles. */
@@ -51,4 +52,23 @@ test("two cold delegates started at once in different directories share one warm
 	assert.equal(fs.realpathSync(rb.text), path.join(work, "b"), "delegate b keeps its own directory");
 	const waited = [a.waits, b.waits].filter((waits) => waits.includes(true));
 	assert.equal(waited.length, 1, "exactly one of the two waits for the other's warm-up");
+});
+
+test("a delegate passes the fork settings' total quota and thread count to its child", async () => {
+	const work = fs.realpathSync(tempDir("fork-limits"));
+	const script = path.join(work, "child.cjs");
+	fs.writeFileSync(script, CHILD);
+	const settings = { llmPrompts: { forks: { totalCpuQuota: "700%", threads: 3 } } };
+	const pi = { getThinkingLevel: () => "off", getAllTools: () => [], getActiveTools: () => [], getSettings: () => settings, events: { emit: () => undefined } };
+	const ctx = { model: { provider: "p", id: "m" }, cwd: work, hasUI: false, getSystemPrompt: () => "", sessionManager: { getHeader: () => undefined, getSessionId: () => "s", getSessionFile: () => undefined } };
+	const start = vi.spyOn(RpcChild, "start");
+	try {
+		await runDelegate(pi as never, ctx as never, { role: ROLES.reader, mode: "cold", name: "limits", message: "hi", command: [process.execPath, script], model: "p/m", cwd: work, files: path.join(work, "files") } as never);
+		const options = start.mock.calls[0][0] as { limits: { totalCpuQuota?: string }; env: Record<string, string> };
+		assert.equal(options.limits.totalCpuQuota, "700%");
+		expect(options.env.OMP_NUM_THREADS).toBe(process.env.OMP_NUM_THREADS ?? "3");
+		expect(options.env.MKL_NUM_THREADS).toBe(process.env.MKL_NUM_THREADS ?? "3");
+	} finally {
+		start.mockRestore();
+	}
 });
