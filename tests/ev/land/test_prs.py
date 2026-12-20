@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import subprocess
+import sys
 from typing import TYPE_CHECKING
 
-from conftest import load_skill_script
+from conftest import load_skill_script, skill_script_path
 import pytest
 
 if TYPE_CHECKING:
@@ -327,3 +329,29 @@ class TestJoinHint:
                 "only because no lead: release node depends on it"
             )
         ]
+
+
+class TestCli:
+    """Tests for prs run as focus.py's main script."""
+
+    @pytest.mark.real_io
+    def test_a_focus_error_from_a_helper_prints_its_message_and_exits_1(
+        self, mod: ModuleType, tmp_path: Path
+    ) -> None:
+        base = plan_dir(mod, tmp_path)
+        node(mod, base, "x")
+        (base / "nodes" / "x.md").write_text("no front matter\n")
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(skill_script_path("eagle-vision", "focus.py")),
+                "prs",
+                str(base),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert result.returncode == 1
+        assert "missing front matter" in result.stderr
+        assert "Traceback" not in result.stderr

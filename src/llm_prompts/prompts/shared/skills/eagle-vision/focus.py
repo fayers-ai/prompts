@@ -1450,4 +1450,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    sys.modules["focus"] = sys.modules[__name__]
     main()
