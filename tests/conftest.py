@@ -287,9 +287,17 @@ def fake_subprocess(monkeypatch: pytest.MonkeyPatch) -> FakeSubprocess:
 
     def graceful_run(
         argv: list[str], *, stdin_text: str | None = None, **kwargs: Any
-    ) -> subprocess.CompletedProcess[str]:
-        return fake.run(
+    ) -> subprocess.CompletedProcess[Any]:
+        result = fake.run(
             argv, input=stdin_text, capture_output=True, check=False, **kwargs
+        )
+        if kwargs.get("text"):
+            return result
+        return subprocess.CompletedProcess(
+            argv,
+            result.returncode,
+            os.fsencode(result.stdout),
+            os.fsencode(result.stderr),
         )
 
     monkeypatch.setattr(graceful, "run", graceful_run)
