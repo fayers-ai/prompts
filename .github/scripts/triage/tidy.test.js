@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { tidyPrompt, plannedTidy, applyTidy, tidyNote } = require('./tidy.js');
+const { tidyPrompt, plannedTidy, applyTidy, scoreTidied, tidyNote } = require('./tidy.js');
 
 const ORG_FIELDS = [
   { name: 'Priority flags', id: 'F1', options: [{ name: 'Breaks feature', id: 'o1' }, { name: 'Every session', id: 'o2' }, { name: 'Technical debt', id: 'o3' }] },
@@ -140,4 +140,17 @@ test('the state query selects field names inside each value type, not on the uni
   for (const type of ['Date', 'MultiSelect', 'Number', 'SingleSelect', 'Text']) {
     assert.match(nodes, new RegExp(`\\.\\.\\. on IssueField${type}Value \\{[^}]*field \\{ \\.\\.\\. on IssueFieldCommon \\{ name \\}`));
   }
+});
+
+test('a failed score call logs a warning and the later issues are still scored', (t) => {
+  const out = [];
+  t.mock.method(console, 'log', (m) => out.push(m));
+  const scored = [];
+  const plans = [1, 2].map((number) => ({ issue: { repo: 'org/a', number }, fields: ['x'] }));
+  scoreTidied(plans, (args) => {
+    scored.push(args[args.length - 1]);
+    if (args[args.length - 1] === '1') throw new Error('boom');
+  });
+  assert.deepEqual(scored, ['1', '2']);
+  assert.match(out.join('\n'), /::warning::Could not score org\/a#1: boom/);
 });

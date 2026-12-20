@@ -56,13 +56,14 @@ test('a run never sends more than the free 20 requests per minute', () => {
 
 const piEvent = (text) => JSON.stringify({ type: 'message_end', message: { role: 'assistant', content: [{ type: 'text', text }], usage: { input: 3, output: 4, cost: { total: 0.002 } } } });
 
-// Puts fake gh and pi programs first on PATH. Returns the gh call log path.
-function fakeTools(t, ghCases, piOutput) {
+// Puts fake gh and pi programs first on PATH. pi answers the tidy request with tidyOutput and any other with piOutput. Returns the gh call log path.
+function fakeTools(t, ghCases, piOutput, tidyOutput = piOutput) {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'triage-test-'));
   const log = path.join(bin, 'gh.log');
   const cases = ghCases.includes('timeline') ? ghCases : `  *timeline*) ;;\n${ghCases}`;
   fs.writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\necho "$*" >> '${log}'\ncase "$*" in\n${cases}\nesac\n`, { mode: 0o755 });
-  fs.writeFileSync(path.join(bin, 'pi'), `#!/bin/sh\ncat >/dev/null\ncat <<'EOF'\n${piEvent(piOutput)}\nEOF\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'uv'), `#!/bin/sh\necho "$*" >> '${path.join(bin, 'uv.log')}'\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'pi'), `#!/bin/sh\nif cat | grep -q 'Label these issues'; then cat <<'EOF'\n${piEvent(tidyOutput)}\nEOF\nelse cat <<'EOF'\n${piEvent(piOutput)}\nEOF\nfi\n`, { mode: 0o755 });
   const oldPath = process.env.PATH;
   process.env.PATH = `${bin}:${oldPath}`;
   t.after(() => {
@@ -259,6 +260,18 @@ test('an open issue with no type or flags gets them, an in-progress one too, and
   assert.match(calls, /## Set type and flags\n- org\/a#1: type Bug, flags Breaks feature/);
 });
 
+test('each issue that got flags is scored with the issue score command, and an issue that already has flags is not', (t) => {
+  const bare = { number: 1, id: 'I1', issueType: null, issueFieldValues: { nodes: [] } };
+  const log = fakeTools(t, tidyCases(bare, tidyListed), tidyOut);
+  const uvLog = path.join(path.dirname(log), 'uv.log');
+  main({ ...repoEnv(), TRIAGE_MERGE: 'true' });
+  assert.equal(fs.readFileSync(uvLog, 'utf8'), 'run fai-prompts issue score --write -R org/a 1\n');
+  const held = { ...bare, issueType: { name: 'Bug' }, issueFieldValues: { nodes: [{ __typename: 'IssueFieldMultiSelectValue', field: { name: 'Priority flags' }, options: [{ name: 'Breaks feature' }] }] } };
+  const again = fakeTools(t, tidyCases(held, tidyListed), tidyOut);
+  main({ ...repoEnv(), TRIAGE_MERGE: 'true' });
+  assert.equal(fs.existsSync(path.join(path.dirname(again), 'uv.log')), false);
+});
+
 test('an issue that already has a type and flags is written nothing, and a dry run writes nothing', (t) => {
   const set = { number: 1, id: 'I1', issueType: { name: 'Bug' }, issueFieldValues: { nodes: [{ field: { name: 'Priority flags' }, options: [{ name: 'Harm' }] }] } };
   const log = fakeTools(t, tidyCases(set, tidyListed), tidyOut);
@@ -270,16 +283,17 @@ test('an issue that already has a type and flags is written nothing, and a dry r
   assert.doesNotMatch(fs.readFileSync(dryLog, 'utf8'), /mutation|issue (create|edit|pin)/);
 });
 
-test('a topic group links its open issues as sub-issues of a new parent in the repo holding most of them, and comments on each issue once', (t) => {
+test('a topic group makes a new parent over its loose issues in the repo holding most of them, with no member list, and comments on each issue once', (t) => {
   const issue = (number, extra = {}) => ({ number, title: `t${number}`, body: '', labels: [], ...extra });
   const log = fakeTools(t, `  *--search*) echo '[]' ;;
   api*) printf 'org/a\\norg/b\\n' ;;
   "issue create"*) echo ${url(9, 'org/b')} ;;
-  *"-R org/a"*) echo '${JSON.stringify([issue(1)])}' ;;
-  *"-R org/b"*) echo '${JSON.stringify([issue(2), issue(3, { comments: [{ body: 'grouped <!-- triage-topic -->' }] })])}' ;;`, '## Duplicates\n## Hooks\nHook runs fail.\n- org/a#1 t1: crash one\n- org/b#2 t2: crash two\n- org/b#3 t3: crash three');
+  *"view ${url(7, 'org/z')}"*) echo '{"state":"OPEN"}' ;;
+  *"-R org/a"*) echo '${JSON.stringify([issue(1), issue(4, { parent: { url: url(7, 'org/z') } })])}' ;;
+  *"-R org/b"*) echo '${JSON.stringify([issue(2), issue(3, { comments: [{ body: 'grouped <!-- triage-topic -->' }] })])}' ;;`, '## Duplicates\n## Hooks\nHook runs fail.\n- org/a#1 t1: crash one\n- org/b#2 t2: crash two\n- org/b#3 t3: crash three\n- org/a#4 t4: crash four');
   main({ ...repoEnv(), TRIAGE_MERGE: 'true' });
   const calls = fs.readFileSync(log, 'utf8');
-  assert.match(calls, /^issue create -R org\/b --title Hooks --body \[LLM\] Hook runs fail\.\n\n- org\/a#1: crash one\n- org\/b#2: crash two\n- org\/b#3: crash three\n\n<!-- triage-topic -->$/m);
+  assert.match(calls, /^issue create -R org\/b --title Hooks --body \[LLM\] Hook runs fail\.\n\n<!-- triage-topic -->$/m);
   assert.match(calls, new RegExp(`^project item-add 1 --owner org --url ${url(9, 'org/b')}$`, 'm'));
   assert.match(calls, new RegExp(`^issue edit ${url(9, 'org/b')} --add-sub-issue ${url(1)},${url(2, 'org/b')},${url(3, 'org/b')}$`, 'm'));
   assert.match(calls, new RegExp(`^issue comment ${url(1)} --body \\[LLM\\] .*${url(9, 'org/b')}: crash one$`, 'm'));
@@ -288,21 +302,98 @@ test('a topic group links its open issues as sub-issues of a new parent in the r
   assert.doesNotMatch(calls, /^issue close/m);
 });
 
-test('a group mostly under one open epic reuses it, and an issue with another parent links its top-level ancestor unless that is another topic parent', (t) => {
+test('a group mostly in one open epic reuses it and links only its loose issues, never moving an issue that has a parent', (t) => {
   const under = (n, parent) => ({ number: n, title: `t${n}`, body: '', labels: [], parent: { url: parent } });
-  const listed = [{ number: 1, title: 'epic', body: '', labels: [], subIssuesSummary: { total: 2 } }, under(2, url(1)), under(3, url(1)), under(4, url(7, 'org/z')), under(5, url(6, 'org/z'))];
+  const loose = { number: 4, title: 't4', body: '', labels: [] };
+  const listed = [{ ...under(1, url(8, 'org/z')), subIssuesSummary: { total: 2 } }, under(2, url(1)), under(3, url(1)), loose, under(5, url(6, 'org/z'))];
   const log = fakeTools(t, `  *--search*) echo '[]' ;;
   api*) echo org/a ;;
-  *"view ${url(7, 'org/z')}"*) echo '{"parent":{"url":"${url(8, 'org/z')}"},"state":"OPEN"}' ;;
-  *"view ${url(8, 'org/z')}"*) echo '{"parent":null,"state":"OPEN"}' ;;
-  *"view ${url(6, 'org/z')}"*) echo '{"parent":null,"state":"OPEN","body":"<!-- triage-topic -->"}' ;;
+  *"view ${url(8, 'org/z')}"*) echo '{"state":"OPEN"}' ;;
+  *"view ${url(6, 'org/z')}"*) echo '{"state":"OPEN"}' ;;
   *--limit*) echo '${JSON.stringify(listed)}' ;;`, '## Duplicates\n## Hooks\nHooks.\n- org/a#1 epic: all\n- org/a#2 t2: a\n- org/a#3 t3: b\n- org/a#4 t4: c\n- org/a#5 t5: d');
   main({ ...repoEnv(), TRIAGE_MERGE: 'true' });
   const calls = fs.readFileSync(log, 'utf8');
   assert.doesNotMatch(calls, /^issue create -R/m);
-  assert.match(calls, new RegExp(`^issue edit ${url(1)} --add-sub-issue ${url(8, 'org/z')}$`, 'm'));
-  assert.doesNotMatch(calls, new RegExp(`^issue comment ${url(1)} `, 'm'));
-  assert.match(calls, new RegExp(`^issue comment ${url(4)} --body .*${url(1)}: c$`, 'm'));
+  assert.match(calls, new RegExp(`^issue edit ${url(1)} --add-sub-issue ${url(4)}$`, 'm'));
+  assert.equal(calls.match(/--add-sub-issue/g).length, 1);
+  assert.doesNotMatch(calls, new RegExp(`^issue comment ${url(5)} `, 'm'));
+  assert.match(calls, new RegExp(`^issue comment ${url(4)} `, 'm'));
+});
+
+test('a group of epics gets no parent, as a group never holds groups', (t) => {
+  const epic = (n) => ({ number: n, title: `t${n}`, body: '', labels: [], subIssuesSummary: { total: 1 } });
+  const log = fakeTools(t, `  *--search*) echo '[]' ;;
+  api*) echo org/a ;;
+  *--limit*) echo '${JSON.stringify([epic(1), epic(2)])}' ;;`, '## Duplicates\n## Hooks\nHooks.\n- org/a#1 e1: a\n- org/a#2 e2: b');
+  main({ ...repoEnv(), TRIAGE_MERGE: 'true' });
+  assert.doesNotMatch(fs.readFileSync(log, 'utf8'), /^issue create -R|--add-sub-issue/m);
+});
+
+const botParent = (number, total) => ({ number, title: `topic ${number}`, body: 'x\n<!-- triage-topic -->', labels: [], author: { is_bot: true }, subIssuesSummary: { total } });
+const child = (number, parent, extra = {}) => ({ number, title: `t${number}`, body: '', labels: [], parent: { url: url(parent) }, ...extra });
+const cleanupSetup = (t) => {
+  const listed = [botParent(10, 2), child(11, 10), child(12, 10, { subIssuesSummary: { total: 1 } }), botParent(30, 2), child(31, 30), child(32, 30), { number: 20, title: 'Dashboard', body: '', labels: [], author: { is_bot: true } }];
+  const ids = (ns) => ns.map((n) => `- org/a#${n} t: ok`).join('\n');
+  return fakeTools(t, `  *--search*) echo '[]' ;;
+  api*) echo org/a ;;
+  *--limit*) printf '%s\n' '${JSON.stringify(listed)}' ;;`, `## Duplicates\n## Gone\nGone.\n${ids([10, 11, 12])}\n## Kept\nKept.\n${ids([30, 31, 32])}`);
+};
+
+test('a bot-made topic parent with fewer than 2 open non-epic children is emptied and closed as not planned, and healthy parents stay', (t) => {
+  const log = cleanupSetup(t);
+  main({ ...repoEnv(), TRIAGE_MERGE: 'true' });
+  const calls = fs.readFileSync(log, 'utf8');
+  assert.match(calls, new RegExp(`^issue edit ${url(10)} --remove-sub-issue ${url(11)},${url(12)}$`, 'm'));
+  assert.match(calls, new RegExp(`^issue close ${url(10)} --reason not planned --comment \\[LLM\\] .+$`, 'm'));
+  assert.equal(calls.match(/^issue close/gm).length, 1);
+  assert.doesNotMatch(calls, /^issue create -R|--add-sub-issue/m);
+});
+
+test('a second run over a group already under a topic parent with commented members changes nothing', (t) => {
+  const done = { comments: [{ body: 'grouped <!-- triage-topic -->' }] };
+  const listed = [botParent(10, 2), child(11, 10, done), child(12, 10, done)];
+  const log = fakeTools(t, `  *--search*) echo '[{"number":9,"title":"Daily issue triage summary"}]' ;;
+  api*) echo org/a ;;
+  *view*) echo '{"state":"OPEN"}' ;;
+  *--limit*) printf '%s\n' '${JSON.stringify(listed)}' ;;`, '## Duplicates\n## Hooks\nHooks.\n- org/a#10 topic: p\n- org/a#11 t: a\n- org/a#12 t: b');
+  main({ ...repoEnv(), TRIAGE_MERGE: 'true' });
+  assert.doesNotMatch(fs.readFileSync(log, 'utf8'), /^issue (create|close|comment|edit [^\n]*--(add|remove)-sub-issue)/m);
+});
+
+test('a topic parent whose listed children are fewer than its open sub-issues is not closed', (t) => {
+  const log = fakeTools(t, `  *--search*) echo '[]' ;;
+  api*) echo org/a ;;
+  *--limit*) printf '%s\n' '${JSON.stringify([botParent(10, 3), child(11, 10)])}' ;;`, '## Duplicates\n- org/a#11 t: ok');
+  main({ ...repoEnv(), TRIAGE_MERGE: 'true' });
+  assert.doesNotMatch(fs.readFileSync(log, 'utf8'), /^issue close/m);
+});
+
+test('a dry run lists the topic parents it would dissolve and writes nothing', (t) => {
+  const log = cleanupSetup(t);
+  const out = [];
+  t.mock.method(console, 'log', (m) => out.push(m));
+  main({ ...repoEnv(), TRIAGE_MERGE: 'true', TRIAGE_DRY_RUN: 'true' });
+  assert.doesNotMatch(fs.readFileSync(log, 'utf8'), /^issue (close|edit|comment|create)/m);
+  assert.match(out.join('\n'), /## Planned topic parent cleanups\n- org\/a#10: .*org\/a#11, org\/a#12/);
+});
+
+test('a new topic parent gets the Epic type in the same tidy pass, after the topics are written, and issues that have a type keep it', (t) => {
+  const state = (n, type) => ({ number: n, id: `I${n}`, issueType: type && { name: type }, issueFieldValues: { nodes: [{ __typename: 'IssueFieldMultiSelectValue', field: { name: 'Priority flags' }, options: [{ name: 'x' }] }] } });
+  const listed = [1, 2].map((n) => ({ number: n, title: `t${n}`, body: '', labels: [] }));
+  const log = fakeTools(t, `  *--search*) echo '[]' ;;
+  *mutation*) ;;
+  *issueFields*) echo '[{"name":"Priority flags","id":"F1","options":[{"name":"Breaks feature","id":"o1"}]},{"name":"Effort flags","id":"F2","options":[]},{"name":"Est lines","id":"F3"}]' ;;
+  *issueTypes*) echo '{"types":[{"name":"Epic","id":"TE"}],"issues":${JSON.stringify([state(1, 'Bug'), state(2, 'Bug'), { ...state(9, null), issueFieldValues: { nodes: [] } }])}}' ;;
+  "issue create"*) echo ${url(9)} ;;
+  api*) echo org/a ;;
+  *--limit*) echo '${JSON.stringify(listed)}' ;;`, '## Duplicates\n## Hooks\nHooks.\n- org/a#1 t1: a\n- org/a#2 t2: b', '- org/a#9: type=Bug; flags=Breaks feature; effort=none; lines=50');
+  main({ ...repoEnv(), TRIAGE_MERGE: 'true' });
+  const calls = fs.readFileSync(log, 'utf8').split('\n');
+  const typed = calls.findIndex((c) => /updateIssue\(input: \{id: "I9", issueTypeId: "TE"\}\)/.test(c));
+  assert.ok(typed > calls.findIndex((c) => c.startsWith('issue edit') && c.includes('--add-sub-issue')));
+  assert.equal(calls.filter((c) => /updateIssue/.test(c)).length, 1);
+  assert.ok(calls.some((c) => /setIssueFieldValue\(input: \{issueId: "I9", issueFields: \[\{fieldId: "F1", multiSelectOptionIds: \["o1"\]\}/.test(c)));
+  assert.equal(fs.readFileSync(path.join(path.dirname(log), 'uv.log'), 'utf8'), 'run fai-prompts issue score --write -R org/a 9\n');
 });
 
 test('an issue that merged PRs may cover gets one maybe-done comment and a summary line, and stays open', (t) => {
