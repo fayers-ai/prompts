@@ -58,3 +58,14 @@ def test_set_many_waits_and_retries_on_both_secondary_limit_messages(
     writes.set_many([("a", [{"fieldId": "f"}])], sleep=pauses.append)
     assert len(fake_github.graphql_variables("mutation")) == 3
     assert pauses == [60, 120, writes.PACE_SECONDS]
+
+
+def test_set_many_does_not_pace_until_a_rate_limit_is_seen(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(api, "graphql", lambda _q, _v: {})
+    pauses: list[float] = []
+    writes.set_many(
+        [(f"id{n}", [{"fieldId": "f"}]) for n in range(60)], sleep=pauses.append
+    )
+    assert pauses == []

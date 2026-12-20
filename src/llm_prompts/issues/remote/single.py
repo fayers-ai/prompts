@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING, Any
 
 from llm_prompts.github import api
@@ -28,6 +29,8 @@ from llm_prompts.issues.remote.values import (
 
 if TYPE_CHECKING:
     from datetime import date
+
+MAX_READERS = 8
 
 _PROJECT_ITEM = """
             project { number owner { ... on Organization { login } } }
@@ -134,6 +137,12 @@ def read_stored(repo: str) -> list[Item]:
         after = page["pageInfo"]["endCursor"]
 
 
+def read_stored_many(repos: list[str]) -> list[Item]:
+    """Return the stored-score issues of ``repos``, reading them in parallel."""
+    with ThreadPoolExecutor(max_workers=min(MAX_READERS, len(repos) or 1)) as pool:
+        return [item for items in pool.map(read_stored, repos) for item in items]
+
+
 def _line(item: Item) -> str:
     return (
         f"{item.repo}#{item.number} score={item.result.value:.1f}"
@@ -174,8 +183,7 @@ def run_one(
                     one,
                     *(
                         i
-                        for r in repos
-                        for i in read_stored(r)
+                        for i in read_stored_many(repos)
                         if (i.repo, i.number) != (repo, number)
                     ),
                 ]

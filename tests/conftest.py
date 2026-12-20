@@ -777,6 +777,16 @@ def no_active_protocol(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def fresh_org_nodes() -> Iterator[None]:
+    """Query the issue fields of each org anew in each test."""
+    from llm_prompts.issues.org import nodes as org_nodes
+
+    org_nodes.issue_field_nodes.cache_clear()
+    yield
+    org_nodes.issue_field_nodes.cache_clear()
+
+
+@pytest.fixture(autouse=True)
 def stub_ready_body_check(
     request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
 ) -> None:
