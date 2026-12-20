@@ -304,11 +304,16 @@ def push_order(gate: str) -> str:
 
 
 def filter_script() -> str:
-    """Return the installed pr-review `filter_findings.py` path, else a phrase naming where it is."""
+    """Return the installed pr-review `filter_findings.py` path, else a phrase naming where it is.
+
+    The session's frontend comes first.
+    """
     from ..install import _get_dirs, _skills_dir
+    from .gate import session_frontend
 
     dirs = _get_dirs()
-    for agent in dirs:
+    frontend = session_frontend()
+    for agent in sorted(dirs, key=lambda name: name != frontend):
         script = _skills_dir(dirs, agent) / "pr-review" / "filter_findings.py"
         if script.is_file():
             return str(script)

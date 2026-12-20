@@ -109,6 +109,21 @@ def test_a_review_block_names_the_installed_filter_script(
     assert f"{script} --scope, then {script} printing []" in block
 
 
+def test_a_review_block_names_the_session_frontends_filter_script(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dirs = {}
+    for agent in ("other", "session"):
+        script = tmp_path / agent / "pr-review" / "filter_findings.py"
+        script.parent.mkdir(parents=True)
+        script.write_text("", encoding="utf-8")
+        dirs[agent] = {"rules": tmp_path / "rules", "skills": tmp_path / agent}
+    monkeypatch.setattr("llm_prompts.install._get_dirs", lambda: dirs)
+    monkeypatch.setattr("llm_prompts.guards.gate.session_frontend", lambda: "session")
+    block = review_block("git push", "`just`")
+    assert f"{tmp_path / 'session'}/pr-review/filter_findings.py --scope" in block
+
+
 def test_a_review_block_without_an_installed_script_names_the_skill_directory(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
