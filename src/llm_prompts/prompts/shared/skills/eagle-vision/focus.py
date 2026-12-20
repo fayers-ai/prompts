@@ -23,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ev_cli
 from ev_run import UNOWNED_EXIT
 from land.prs import join_warnings, subject_type
+from live.activity import plan_activity
 from verify.scope import code_warnings, report_outside
 
 SECTION_ORDER = [
@@ -1335,7 +1336,7 @@ def load_children(plans: list[Path]) -> Nodes:
     return nodes
 
 
-def view_data(base: Path) -> dict[str, object]:
+def view_data(base: Path) -> dict[str, Any]:
     """The plan graph for the view page: repos, wave count and nodes."""
     plans = child_plans(base)
     if plans:
@@ -1381,9 +1382,16 @@ class ViewHandler(BaseHTTPRequestHandler):
         """Answer the page, or the plan graph as JSON."""
         if self.path == "/":
             body, content_type = VIEW_PAGE.read_bytes(), "text/html; charset=utf-8"
-        elif self.path == "/data.json":
-            body = json.dumps(view_data(self.base)).encode()
-            content_type = "application/json"
+        elif self.path in ("/data.json", "/activity.json"):
+            data = view_data(self.base)
+            body, content_type = (
+                json.dumps(
+                    data
+                    if self.path == "/data.json"
+                    else plan_activity(self.base, {n["id"] for n in data["nodes"]})
+                ).encode(),
+                "application/json",
+            )
         else:
             self.send_error(404)
             return

@@ -2,6 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><title>Plan view</title>
 <style>
 * { box-sizing: border-box; }
+@property --frame { syntax: "<color>"; inherits: true; initial-value: transparent; }
 :root {
   --bg: #060b14; --ink: #dfeaf5; --muted: #7f95ad; --cyan: #5ff3ff;
   --line: rgba(95, 243, 255, 0.3); --faint: rgba(95, 243, 255, 0.12);
@@ -96,7 +97,24 @@ h1::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg
 .box.sel { --bw: 3px; --frame: #fff; --glow: rgba(255, 255, 255, 0.55); }
 .box.dep { --bw: 3px; --frame: #39ff88; --glow: rgba(57, 255, 136, 0.6); }
 .box.dnt { --bw: 3px; --frame: #ff4fb0; --glow: rgba(255, 79, 176, 0.6); }
+.box.act-running:not(.sel):not(.dep):not(.dnt) { --bw: 3px; --frame: var(--cyan); animation: act-pulse 1.4s ease-in-out infinite; }
+.box.act-done:not(.sel):not(.dep):not(.dnt) { --bw: 3px; --frame: #ffd84a; }
+.box.act-stopped:not(.sel):not(.dep):not(.dnt) { --bw: 3px; --frame: #ff3b4e; }
+.box .act { display: block; margin-top: 2px; font-size: 10px; color: #9fd8e3; }
+.box .act:empty { display: none; }
 .dim { opacity: 0.5; filter: saturate(0.6); }
+#run { margin: 0 0 12px; font-size: 11px; }
+#run:empty { display: none; }
+#run .runrow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-bottom: 4px; color: var(--muted); }
+#run .runhead { margin-right: 6px; color: var(--ink); letter-spacing: 0.06em; }
+.chip { padding: 1px 6px; border: 1px solid var(--muted); font-size: 10px; color: var(--muted); }
+.chip.running { color: var(--cyan); border-color: var(--cyan); animation: pulse 1.4s ease-in-out infinite; }
+.chip.done { color: #04121a; background: var(--cyan); border-color: var(--cyan); }
+.chip.stopped { color: #ff5d6c; border-color: #ff5d6c; }
+#contracts { margin-top: 14px; }
+#contracts[hidden] { display: none; }
+#contracts summary { cursor: pointer; font-size: 11px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--cyan); }
+#contracts .cell { width: max-content; max-width: 100%; margin-top: 6px; }
 #legend .box { --cut: 4px; width: 20px; height: 12px; padding: 0; cursor: default; }
 #legend .box:hover { filter: none; }
 .mark {
@@ -116,8 +134,13 @@ h1::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg
 #panel li { overflow-wrap: anywhere; cursor: pointer; }
 #panel li:hover { color: #006c8a; text-decoration: underline; }
 #panel .meta { color: #3d5266; }
+#panel .agent { margin: 0 0 8px; }
+#panel .agent .head { font-weight: bold; }
+#panel .agent.running .head { color: #006c8a; }
+#panel .agent.stopped .head { color: #b3202f; }
 @keyframes sweep { 0% { transform: translateY(-160px); } 25%, 100% { transform: translateY(100vh); } }
 @keyframes pulse { 50% { opacity: 0.45; } }
+@keyframes act-pulse { 50% { --frame: rgba(95, 243, 255, 0.25); } }
 @keyframes slide-in { from { opacity: 0; transform: translateX(24px); } }
 @keyframes glitch {
   0% { opacity: 0.15; transform: translateX(-4px); }
@@ -134,8 +157,10 @@ h1::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg
 <div id="hud"></div>
 <div id="main">
 <h1>Plan view<span id="status"></span></h1>
+<div id="run"></div>
 <div id="legend"></div>
 <div id="grid"></div>
+<details id="contracts" hidden><summary></summary><div class="cell"></div></details>
 </div>
 <div id="panel" hidden></div>
 <script>
@@ -145,7 +170,15 @@ const KINDS = [["fix", "fix-"], ["rec", "rec-"], ["sec", "sec-"], ["onc", "onc-"
 const STAGE_TEXT = { done: "done", testing: "test", building: "build", todo: "todo" };
 const HIGHLIGHTS = [["sel", "selected"], ["dep", "dependency"], ["dnt", "dependent"]];
 let data = null, nodes = {}, ids = [], dependents = {}, els = {};
+let act = { runs: [], nodes: {} }, actRaw = "";
 let hovered = null, transitive = true, selected = decodeURIComponent(location.hash.slice(1)) || null, raw = "";
+
+const ACT_STATES = [["act-running", "agent running"], ["act-done", "agent done"], ["act-stopped", "agent stopped"]];
+const newest = i => (act.nodes[i] || [])[0];
+const detail = a => "last: " + a.last + (a.result ? "\nresult: " + a.result : "");
+const tip = (i, head) => { const a = newest(i); return a ? head + "\n" + detail(a) : head; };
+const clock = t => (Date.parse(t) ? new Date(t).toTimeString().slice(0, 8) : "--:--:--");
+const span = ms => { const s = Math.round(ms / 1000); return !isFinite(s) ? "-" : s >= 60 ? Math.floor(s / 60) + "m" + String(s % 60).padStart(2, "0") + "s" : Math.max(0, s) + "s"; };
 
 const kindOf = label => { const k = label.split("-")[0]; return KINDS.some(x => x[0] === k) ? k : "other"; };
 
@@ -165,9 +198,24 @@ function buildLegend() {
   HIGHLIGHTS.forEach(([cls, name]) => {
     const i = el("span", "item"); i.append(el("span", "sw box other " + cls), el("span", "", name)); lg.append(i);
   });
+  ACT_STATES.forEach(([cls, name]) => {
+    const i = el("span", "item"); i.append(el("span", "sw box other " + cls), el("span", "", name)); lg.append(i);
+  });
   const lab = el("label", "item"); const cb = el("input"); cb.type = "checkbox"; cb.checked = true;
   cb.onchange = () => { transitive = cb.checked; refresh(); };
   lab.append(cb, el("span", "", "transitive")); lg.append(lab);
+}
+
+function makeBox(i) {
+  const n = nodes[i];
+  const box = el("div", "box " + kindOf(n.label));
+  box.title = i;
+  box.append(el("span", "mark " + n.stage, STAGE_TEXT[n.stage]), document.createTextNode(n.label), el("span", "act"));
+  box.onclick = () => { select(selected === i ? null : i); if (selected) els[i].scrollIntoView({ block: "nearest", inline: "nearest" }); };
+  box.onmouseenter = () => { hovered = i; refresh(); };
+  box.onmouseleave = () => { hovered = null; refresh(); };
+  els[i] = box;
+  return box;
 }
 
 function buildGrid() {
@@ -180,20 +228,14 @@ function buildGrid() {
     cells.push(el("div", "repo", repo));
     for (let w = 1; w <= data.waves; w++) {
       const cell = el("div", "cell");
-      ids.filter(i => nodes[i].repo === repo && nodes[i].wave === w).forEach(i => {
-        const n = nodes[i];
-        const box = el("div", "box " + kindOf(n.label));
-        box.title = i;
-        box.append(el("span", "mark " + n.stage, STAGE_TEXT[n.stage]), document.createTextNode(n.label));
-        box.onclick = () => { select(selected === i ? null : i); if (selected) els[i].scrollIntoView({ block: "nearest", inline: "nearest" }); };
-        box.onmouseenter = () => { hovered = i; refresh(); };
-        box.onmouseleave = () => { hovered = null; refresh(); };
-        els[i] = box;
-        cell.append(box);
-      });
+      ids.filter(i => nodes[i].repo === repo && nodes[i].wave === w).forEach(i => cell.append(makeBox(i)));
       cells.push(cell);
     }
   });
+  const group = document.getElementById("contracts"), zero = ids.filter(i => nodes[i].wave === 0);
+  group.hidden = !zero.length;
+  group.firstElementChild.textContent = "contracts (" + zero.length + ")";
+  group.lastElementChild.replaceChildren(...zero.map(makeBox));
   grid.replaceChildren(...cells);
   grid.classList.remove("glitch");
   void grid.offsetWidth;
@@ -234,15 +276,48 @@ function list(title, items) {
   return frag;
 }
 
+function activity(id) {
+  const agents = act.nodes[id] || [], frag = document.createDocumentFragment();
+  frag.append(el("h3", "", "Activity (" + agents.length + ")"));
+  if (!agents.length) frag.append(el("pre", "", "(none)"));
+  agents.forEach(a => {
+    const block = el("div", "agent " + a.state), end = a.state === "running" ? Date.now() : Date.parse(a.updated);
+    block.append(el("div", "head", [a.role, a.type, a.state, clock(a.started) + " start", span(end - Date.parse(a.started)), "tools " + a.tools].join("  ")));
+    block.append(el("pre", "", "last: " + a.last));
+    if (a.result) block.append(el("pre", "", "result: " + a.result));
+    frag.append(block);
+  });
+  return frag;
+}
+
+function renderRun() {
+  const bar = document.getElementById("run"), active = {};
+  Object.values(act.nodes).flat().filter(a => a.state === "running").forEach(a => {
+    const run = act.runs.find(r => r.started <= a.started);
+    if (run) active[run.id] = (active[run.id] || 0) + 1;
+  });
+  bar.replaceChildren(...act.runs.map(r => {
+    const row = el("div", "runrow"), k = r.agents.filter(a => a.state === "running").length + (active[r.id] || 0);
+    row.append(el("span", "runhead", "run " + r.stamp + " - wave " + r.wave + " - " + (r.finished ? "finished" : "running") + " - " + k + " active"));
+    r.agents.forEach(a => { const chip = el("span", "chip " + a.state, a.label); chip.title = a.label + "\n" + detail(a); row.append(chip); });
+    return row;
+  }));
+}
+
 function refresh() {
   const panel = document.getElementById("panel");
-  ids.forEach(i => { els[i].className = "box " + kindOf(nodes[i].label); });
+  ids.forEach(i => {
+    const a = newest(i);
+    els[i].className = "box " + kindOf(nodes[i].label) + (a ? " act-" + a.state : "");
+    els[i].lastChild.textContent = a ? a.role + " - " + a.state : "";
+    els[i].title = tip(i, i);
+  });
   panel.hidden = !selected || !nodes[selected];
   const focus = nodes[hovered] ? hovered : nodes[selected] ? selected : null;
   if (!focus) return;
   const deps = closure(focus, i => nodes[i].depends);
   const dnts = closure(focus, i => dependents[i]);
-  els[focus].title = focus + "\ndepends: " + deps.size + "   dependents: " + dnts.size;
+  els[focus].title = tip(focus, focus + "\ndepends: " + deps.size + "   dependents: " + dnts.size);
   ids.forEach(i => {
     const c = els[i].classList;
     if (i === focus) c.add("sel");
@@ -252,10 +327,11 @@ function refresh() {
   });
   if (panel.hidden || focus !== selected) return;
   const n = nodes[selected];
-  const mode = transitive ? "transitive" : "direct";
+  const mode = transitive ? "transitive" : "direct", top = panel.scrollTop;
   panel.replaceChildren(el("h2", "", selected), el("div", "meta", "repo: " + n.repo + "   wave: " + n.wave + "   stage: " + n.stage));
-  panel.append(list("Depends - " + mode, [...deps]), list("Dependents - " + mode, [...dnts]));
+  panel.append(list("Depends - " + mode, [...deps]), list("Dependents - " + mode, [...dnts]), activity(selected));
   Object.entries(n.sections).forEach(([name, text]) => { panel.append(el("h3", "", name), el("pre", "", text || "(none)")); });
+  panel.scrollTop = top;
 }
 
 function load(text) {
@@ -281,7 +357,26 @@ async function poll() {
   }
 }
 
+async function pollActivity() {
+  try {
+    const res = await fetch("activity.json", { cache: "no-store" });
+    if (!res.ok) return;
+    const text = await res.text();
+    if (text === actRaw) return;
+    act = JSON.parse(text);
+    actRaw = text;
+    renderRun();
+    if (data) refresh();
+  } catch (e) { /* no activity source: keep the last state */ }
+}
+
+async function pollActivityLoop() {
+  await pollActivity();
+  setTimeout(pollActivityLoop, POLL_MS);
+}
+
 buildLegend();
 poll();
+pollActivityLoop();
 setInterval(poll, POLL_MS);
 </script></body></html>

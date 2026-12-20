@@ -153,12 +153,12 @@ class Project:
         assert output["errors"] == []
         return output
 
+
 def merged(out: dict[str, Any]) -> list[str]:
     """The node ids the last land-wave call was told were merged."""
     land = [w for w in out["workflows"] if w["script"] == "land-wave.js"]
     ids: list[str] = land[-1]["args"]["merged"] if land else []
     return ids
-
 
 
 _GIT_ENV = {
