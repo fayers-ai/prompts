@@ -83,7 +83,9 @@ def _queue_one(open_prs: MagicMock, graphql: str | None) -> None:
     def run(args: list[str], **kwargs: object) -> MagicMock:
         if args[2] != "graphql":
             return cast("MagicMock", rest(args, **kwargs))
-        return MagicMock(returncode=0 if graphql is not None else 1, stdout=graphql)
+        return MagicMock(
+            returncode=0 if graphql is not None else 1, stdout=graphql, stderr=""
+        )
 
     open_prs.side_effect = run
 
@@ -105,7 +107,20 @@ def test_a_failed_queue_lookup_at_the_limit_does_not_block(
     open_prs: MagicMock,
 ) -> None:
     _queue_one(open_prs, None)
-    assert _guard("gh pr create --fill") is None
+    result = _guard("gh pr create --fill")
+    assert result is not None and result.block is None
+
+
+def test_a_failed_gh_read_warns_with_stderr_and_does_not_block(
+    open_prs: MagicMock,
+) -> None:
+    open_prs.side_effect = lambda args, **_: MagicMock(
+        returncode=1, stdout="", stderr="HTTP 401: Bad credentials\nmore"
+    )
+    result = _guard("gh pr create --repo acme/widgets --fill")
+    assert result is not None and result.block is None
+    assert any("HTTP 401: Bad credentials" in note for note in result.notes)
+    assert not any("more" in note for note in result.notes)
 
 
 def test_counts_a_repo_named_with_its_host_on_that_host(open_prs: MagicMock) -> None:

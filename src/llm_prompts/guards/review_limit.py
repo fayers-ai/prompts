@@ -39,8 +39,26 @@ QUEUED_PRS_ROWS = (
 )
 
 
+GH_FAILURES: list[str] = []
+"""First stderr line of each `gh api` call that failed since the last `reset_failures`."""
+
+
+def reset_failures() -> None:
+    """Forget the recorded `gh` failures."""
+    GH_FAILURES.clear()
+
+
+def failure_note() -> str | None:
+    """Return a warning naming the recorded `gh` failures, or None when there were none."""
+    if not GH_FAILURES:
+        return None
+    return "The review limit could not be checked, so it did not apply: " + "; ".join(
+        dict.fromkeys(GH_FAILURES)
+    )
+
+
 def _gh(cwd: str, args: list[str], host: str = "") -> str | None:
-    """Return the output of a `gh api` call in the directory, or None when it fails."""
+    """Return the output of a `gh api` call in the directory, or None when it fails, recording why."""
     try:
         ran = subprocess.run(
             ["gh", "api", *args] + (["--hostname", host] if host else []),
@@ -50,9 +68,14 @@ def _gh(cwd: str, args: list[str], host: str = "") -> str | None:
             check=False,
             cwd=cwd,
         )
-    except (OSError, subprocess.TimeoutExpired):
+    except (OSError, subprocess.TimeoutExpired) as error:
+        GH_FAILURES.append(f"gh api failed: {error}")
         return None
-    return ran.stdout.strip() if ran.returncode == 0 else None
+    if ran.returncode != 0:
+        lines = (ran.stderr or "").strip().splitlines()
+        GH_FAILURES.append(lines[0] if lines else f"gh api exited {ran.returncode}")
+        return None
+    return ran.stdout.strip()
 
 
 def _split_host(scope: str) -> tuple[str, str]:
@@ -259,7 +282,8 @@ class ReviewLimitGuard(GatePlugin):
     def on_hook(
         self, hook_name: str, *, logger: logging.Logger, **kwargs: object
     ) -> HookResult | None:
-        """Return a block for a new review at the limit on PreShell."""
+        """Return a block for a new review at the limit on PreShell, else a warning where a `gh` read failed."""
+        reset_failures()
         for cmd, cwd in pre_shell_commands(hook_name, kwargs):
             for scope, count in collect_contributions(
                 OpenReviewsSpec.open_reviews, tuple, command=cmd, cwd=cwd
@@ -267,4 +291,5 @@ class ReviewLimitGuard(GatePlugin):
                 block = limit_block(scope, cwd, count) or total_block(scope, cwd)
                 if block:
                     return HookResult(block=block)
-        return None
+        note = failure_note()
+        return HookResult(notes=[note]) if note else None
