@@ -62,6 +62,17 @@ describe("staffEta", () => {
 		assert.match(staffEta(table, rows[0], rows, forks, 0), /^eta ~/);
 	});
 
+	test("keeps the overdue warning over a positive ETA, and ranks by unrounded minutes", () => {
+		const staff: any[] = [forks[1], { ...forks[1], name: "late", startedAt: -21 * 60_000 }];
+		assert.equal(staffEta(table, rows[0], rows, staff, 0), "eta over p80");
+		assert.equal(staffEta(table, rows[0], rows, [...staff].reverse(), 0), "eta over p80");
+		const close: EtaTable = { ...table, rows: { ...table.rows, '["role","reader"]': { runs: 9, at: { "0": { minutes: { p50: 12.45, p80: 20 }, turns: { p50: 5, p80: 9 }, tokens: { p50: 100_000, p80: 200_000 } } } } } };
+		const reader = { key: { type: "reader", typeSource: "role" as const, role: "reader", agent: null, model: null }, p80Minutes: 20 };
+		const pair: any[] = [{ ...forks[1], name: "q", eta: reader }, forks[1]];
+		assert.equal(staffEta(close, rows[0], rows, pair, 0), etaText(close, reader, 0, 0));
+		assert.equal(staffEta(close, rows[0], rows, [...pair].reverse(), 0), etaText(close, reader, 0, 0));
+	});
+
 	test("is empty when no live fork staffs the ask", () => {
 		assert.equal(staffEta(table, rows[0], rows, [forks[0], forks[2]], 0), "");
 	});

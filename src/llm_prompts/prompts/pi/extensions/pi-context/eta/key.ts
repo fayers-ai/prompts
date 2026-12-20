@@ -36,21 +36,24 @@ export function startEta(run: Parameters<typeof etaKeyOf>[0], askType: string | 
 	return { key, ...(left && { minutes: left.minutes.p50, p80Minutes: left.minutes.p80 }) };
 }
 
+const OVERDUE = "eta over p80";
+
 /** `eta ~12m ~1.2M` for what is left after `turns` turns, `eta over p80` once the fork has run past the p80 minutes of its start estimate, else "". */
 export function etaText(table: EtaTable | undefined, eta: RunEta | undefined, turns: number, elapsedMs: number): string {
 	if (!table || !eta) return "";
-	if (eta.p80Minutes !== undefined && elapsedMs > eta.p80Minutes * 60_000) return "eta over p80";
+	if (eta.p80Minutes !== undefined && elapsedMs > eta.p80Minutes * 60_000) return OVERDUE;
 	const left = lookupEta(table, eta.key, turns);
 	return left ? `eta ~${Math.round(left.minutes.p50)}m ~${tokens(left.tokens.p50)}` : "";
 }
 
 type Staffer = Pick<Run, "name" | "task" | "work" | "state" | "startedAt" | "turnsUsed" | "eta">;
 
-/** The ETA words of the live fork that staffs `row`, else "". */
+/** The ETA words of the live fork that staffs `row`: `eta over p80` where any is past its p80 minutes, else the one with the most minutes left, else "". */
 export function staffEta(table: EtaTable | undefined, row: WorkRow, rows: WorkRow[], forks: Staffer[], now: number): string {
-	for (const fork of ownForks(row, rows, forks).filter((own) => own.state === "running")) {
-		const text = etaText(table, fork.eta, fork.turnsUsed ?? 0, now - fork.startedAt);
-		if (text) return text;
-	}
-	return "";
+	const staff = ownForks(row, rows, forks).filter((own) => own.state === "running");
+	const overdue = staff.find((fork) => fork.eta && etaText(table, fork.eta, 0, now - fork.startedAt) === OVERDUE);
+	if (overdue) return OVERDUE;
+	const left = (fork: Staffer) => (table && fork.eta ? lookupEta(table, fork.eta.key, fork.turnsUsed ?? 0)?.minutes.p50 : undefined) ?? -1;
+	const longest = staff.reduce<Staffer | undefined>((most, fork) => (!most || left(fork) > left(most) ? fork : most), undefined);
+	return longest ? etaText(table, longest.eta, longest.turnsUsed ?? 0, now - longest.startedAt) : "";
 }
