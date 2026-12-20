@@ -11,12 +11,11 @@ from typing import TYPE_CHECKING
 
 from llm_prompts import names, telemetry_core
 from llm_prompts.config.settings import configured_list
-from llm_prompts.config.values.repos import is_own
 from llm_prompts.github import api
 from llm_prompts.issues import discover, fields, score
 from llm_prompts.issues.remote import batch, enforce
 from llm_prompts.issues.remote.plan import dates_only
-from llm_prompts.tools.repos import OWNER
+from llm_prompts.tools.repos import OWNER, is_fai_repo
 
 if TYPE_CHECKING:
     import argparse
@@ -91,8 +90,11 @@ def _tags(args: argparse.Namespace, body: str) -> enforce.Tags:
 
 
 def _create(args: argparse.Namespace) -> None:
-    if not is_own(args.repo, configured_list(OWN_REPOS)):
-        raise ValueError(f"{args.repo} does not match the `{OWN_REPOS}` setting.")
+    if not is_fai_repo(args.repo):
+        raise ValueError(
+            f"{args.repo} is not a fai repo: `issue create` is only for the fai repos."
+            " Use plain `gh issue create`."
+        )
     body = (
         sys.stdin.read()
         if args.body_file == "-"

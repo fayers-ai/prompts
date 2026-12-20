@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import re
 from typing import Any
 
 _REGISTRY = json.loads((Path(__file__).parent.parent / "repos.json").read_text("utf-8"))
@@ -29,6 +30,28 @@ def tool_packages(registry: dict[str, Any]) -> tuple[str, ...]:
 
 TOOLS = tool_packages(_REGISTRY)
 REPO_NAMES = (*_REPOS.values(), CI)
+
+
+def normalize_repo(repo: str) -> str:
+    """Return ``repo`` as ``owner/name``, without a scheme, a ``github.com/`` prefix, ``.git`` or trailing ``/``."""
+    text = re.sub(
+        r"^(https?://)?(www\.)?github\.com/", "", repo.strip(), flags=re.IGNORECASE
+    )
+    text = re.sub(r"^https?://", "", text, flags=re.IGNORECASE).removesuffix("/")
+    return re.sub(r"\.git$", "", text, flags=re.IGNORECASE).removesuffix("/")
+
+
+def is_fai_repo(repo: str) -> bool:
+    """Report whether ``repo`` is one of the fai repos, in any common written form.
+
+    The fai repos are the registry's repos, its CI repo and its shared repo.
+
+    Returns:
+        True for a repo of the registry's owner whose name the registry lists.
+    """
+    owner, _, name = normalize_repo(repo).partition("/")
+    names = {n.lower() for n in (*REPO_NAMES, _REGISTRY["shared"])}
+    return owner.lower() == OWNER.lower() and name.lower() in names
 
 
 def repo_url(package: str) -> str:

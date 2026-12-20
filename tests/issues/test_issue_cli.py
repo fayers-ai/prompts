@@ -15,6 +15,7 @@ from llm_prompts.issues import fields
 from llm_prompts.issues.remote import batch, enforce
 from llm_prompts.issues.remote.plan import dates_only
 from llm_prompts.issues.score import Facts, Score, score
+from llm_prompts.tools.repos import normalize_repo
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -30,7 +31,7 @@ def _run(monkeypatch: pytest.MonkeyPatch, *args: str) -> int | str | None:
 @pytest.fixture
 def owners(isolated_config_dir: Path) -> None:
     (isolated_config_dir / "config.toml").write_text(
-        '[work]\nown_repos = ["github.com/acme/*"]\n', encoding="utf-8"
+        '[work]\nown_repos = ["github.com/fayers-ai/*"]\n', encoding="utf-8"
     )
 
 
@@ -45,7 +46,7 @@ def created(monkeypatch: pytest.MonkeyPatch) -> list[tuple[Any, ...]]:
 
     def create_issue(repo: str, issue: fields.NewIssue) -> str:
         calls.append((repo, issue))
-        return "https://github.com/acme/app/issues/7"
+        return "https://github.com/fayers-ai/prompts/issues/7"
 
     monkeypatch.setattr(fields, "create_issue", create_issue)
     monkeypatch.setattr(enforce, "duplicates", lambda *_args: [])
@@ -65,19 +66,19 @@ def test_issue_create_prints_the_score_then_the_url(
     monkeypatch.setattr(sys, "stdin", io.StringIO("Body"))
     code = _run(
         monkeypatch,
-        *("create", "-R", "acme/app", "--title", "T", "--body-file", "-"),
+        *("create", "-R", "fayers-ai/prompts", "--title", "T", "--body-file", "-"),
         *("--flag", "Costly", "--flag", "Every session", "--label", "bug"),
         *("--lines", "250", "--effort-flag", "Agent only"),
     )
     assert code in (0, None)
     lines = capsys.readouterr().out.splitlines()
-    assert lines[0] == "https://github.com/acme/app/issues/7"
+    assert lines[0] == "https://github.com/fayers-ai/prompts/issues/7"
     assert not any(line.startswith(("Priority:", "Effort:")) for line in lines)
     assert "scoring workflow" in lines[1]
     assert lines[-1] == "Status: Backlog"
     assert created == [
         (
-            "acme/app",
+            "fayers-ai/prompts",
             fields.NewIssue(
                 "T",
                 "Body",
@@ -92,12 +93,42 @@ def test_issue_create_prints_the_score_then_the_url(
     ]
 
 
+FAI_FORMS = [
+    "github.com/fayers-ai/prompts",
+    "https://github.com/fayers-ai/prompts",
+    "fayers-ai/prompts.git",
+    "https://github.com/fayers-ai/prompts.git/",
+    "fayers-ai/Prompts",
+    "fayers-ai/.github",
+    "GitHub.com/fayers-ai/prompts",
+    "HTTPS://www.GitHub.com/fayers-ai/prompts",
+    "fayers-ai/prompts.GIT",
+]
+
+
+@pytest.mark.usefixtures("owners")
+@pytest.mark.parametrize("repo", FAI_FORMS)
+def test_issue_create_accepts_other_forms_of_a_fai_repo(
+    monkeypatch: pytest.MonkeyPatch,
+    created: list[tuple[Any, ...]],
+    repo: str,
+) -> None:
+    monkeypatch.setattr(sys, "stdin", io.StringIO("Body"))
+    _run(
+        monkeypatch,
+        *("create", "-R", repo, "--title", "T", "--body-file", "-"),
+        *("--no-flags", *EFFORT),
+    )
+    assert [call[0].lower() for call in created] == [normalize_repo(repo).lower()]
+
+
 @pytest.mark.usefixtures("owners")
 @pytest.mark.parametrize(
     ("arguments", "message"),
     [
-        (["-R", "other/app", "--no-flags", *EFFORT], "work.own_repos"),
-        (["-R", "acme/app", "--flag", "Every session", *EFFORT], "kind flag"),
+        (["-R", "other/app", "--no-flags", *EFFORT], "only for the fai repos"),
+        (["-R", "fayers-ai/other", "--no-flags", *EFFORT], "only for the fai repos"),
+        (["-R", "fayers-ai/prompts", "--flag", "Every session", *EFFORT], "kind flag"),
     ],
 )
 def test_issue_create_rejects_bad_input_before_any_write(
@@ -120,7 +151,8 @@ def test_issue_create_without_flags_refuses(
 ) -> None:
     monkeypatch.setattr(sys, "stdin", io.StringIO("Body"))
     code = _run(
-        monkeypatch, *("create", "-R", "acme/app", "--title", "T", "--body-file", "-")
+        monkeypatch,
+        *("create", "-R", "fayers-ai/prompts", "--title", "T", "--body-file", "-"),
     )
     assert code == 1
     assert "No tagger flags" in capsys.readouterr().err
