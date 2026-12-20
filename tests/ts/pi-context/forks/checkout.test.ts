@@ -46,3 +46,13 @@ test("refuses a writer whose target is a linked worktree with uncommitted work, 
 	assert.equal(await checkoutOf(tree, false), tree);
 	assert.equal(await checkoutOf(tree, false, true), tree);
 });
+
+test("refuses a writer whose target is the update resolve worktree, naming fai-prompts update as its owner", async () => {
+	const repo = fs.realpathSync(tempDir("fork-resolve-repo"));
+	execFileSync("git", ["init", "-q", repo]);
+	execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init"]);
+	const tree = path.join(repo, ".git", "llm-prompts-resolve");
+	execFileSync("git", ["-C", repo, "worktree", "add", "-q", "-b", "resolve", tree]);
+	fs.writeFileSync(path.join(tree, "work.txt"), "x");
+	await assert.rejects(checkoutOf(tree, true, true), (error: Error) => /fai-prompts update/.test(error.message) && /git add/.test(error.message) && !/commit them there|git apply/.test(error.message));
+});
