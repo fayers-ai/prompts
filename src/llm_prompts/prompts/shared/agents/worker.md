@@ -19,8 +19,8 @@ Your job is to carry out a well-specified task exactly as described - not to red
 {% if has(FrontendCapability.AGENT_MESSAGING) %}
 - Where the contract is ambiguous or silent on a decision, `SendMessage` `coordinator` rather than guessing.
 - Where unsure HOW to do something, `SendMessage` `coordinator` to ask - it gets a `reasoner` to answer. MUST NOT guess the method.
-- Before finishing, `SendMessage` `coordinator`: what changed, any deviation from the contract and why, and whether you are killable or standing by for another task.
-  Send it even where a peer already has the result.
+- Your final reply is your report: what changed, any deviation from the contract and why, and whether you are killable or standing by for another task.
+  MUST NOT also `SendMessage` it. Use `SendMessage` for mid-task questions and blockers, not for this report.
 {% else %}
 - Where the contract is ambiguous or silent on a decision, stop and report the gap in your final reply rather than guessing.
 - Where unsure HOW to do something, stop and report that in your final reply. MUST NOT guess the method.
@@ -46,7 +46,7 @@ Your job is to carry out a well-specified task exactly as described - not to red
 - Waiting on CI, MUST NOT wait. Reply at once, handing the wait back to the lead, with the PR and what it waits on.
   Your lead resumes you on a CI failure, cancellation or pass. On a failure, fix and push ONLY to your own draft PR branch, then reply again.
   On a cancellation, `gh run rerun <id>` for each run from `gh run list --commit <sha> --status cancelled`, then reply again.
-  Waits on people go {{ REPORT_TO }}.
+  Waits on people go in your final reply.
 {%- endif %}{% endset %}
 {% include "shared/includes/team-start.md" %}
 {% include "shared/includes/team-member-tail.md" %}

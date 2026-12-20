@@ -154,6 +154,11 @@ class TestSubstituteVariables:
                 "skills/handoff/live.md",
                 "`SendMessage`, not `herdr agent prompt`",
             ),
+            (
+                FrontendCapability.AGENT_MESSAGING,
+                "includes/team-start.md",
+                "first `SendMessage` the lead one short report",
+            ),
         ],
     )
     def test_shared_prompt_text_follows_capability(
