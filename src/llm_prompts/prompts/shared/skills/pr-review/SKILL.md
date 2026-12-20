@@ -7,10 +7,10 @@ description: "Review pending changes against the repo's review instructions, and
 
 ## Scope
 
-- MUST run `python3 "{{SKILL_DIR}}/filter_findings.py" --scope`, and review all of its output: uncommitted changes, unpushed commits, the complete diff against the PR base and the default branch,
-  and untracked paths.
+- MUST run `python3 "{{SKILL_DIR}}/filter_findings.py" --scope` alone, and read its output directly.
+  MUST review all of it: uncommitted changes, unpushed commits, the complete diff against the PR base and the default branch, and untracked paths.
   MUST read every page (`--page N`).
-- MUST NOT redirect or truncate the `--scope` output (`>/dev/null`, `| head`).
+  MUST NOT pipe, redirect or truncate it.
 - MUST read each untracked path, and review the PR title and body where given.
 - MUST read each changed file in full, and the callers, consumers and config of each changed symbol or registry entry, as evidence.
 - MUST read each issue the PR closes or refs, and check its criteria.
