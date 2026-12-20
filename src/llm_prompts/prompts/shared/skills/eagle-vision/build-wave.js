@@ -31,12 +31,7 @@ const MAX_TEST_ATTEMPTS = 2
 const DEFAULT_BUILD_CAP = 4
 const IDLE_LOW = 10
 const IDLE_HIGH = 30
-const WAIT_SECONDS = 540
-const POLL_SECONDS = 1
-const MAX_DETAILS = 15
 const RUNNER = 'eagle-vision-runner-haiku-low'
-const ERR_RE = '^(FAIL|FAILED|ERROR)[ :]|: error:|Error:|error TS[0-9]+'
-const TEST_PATH_RE = '[ /](tests?|tst|__tests__)/|[ /]test_[^/ ]+[.]py|_test[.](py|go)$|[.](test|spec)[.][jt]sx?$'
 const NODE_RE = /^([a-z0-9-]+\/)?[a-z0-9-]+$/
 const nextBuildCap = (idle, cap, max) => !/^\d+$/.test(idle) ? cap : idle < IDLE_LOW ? Math.max(1, cap - 1) : idle > IDLE_HIGH ? Math.min(max, cap + 1) : cap
 
@@ -55,36 +50,6 @@ const makeNode = id => {
   return { id, dir, slug, name: dir === '.' ? `ev${WAVE}-${slug}` : `ev${WAVE}-${dir}-${slug}` }
 }
 const probeOf = dir => ({ dir, name: dir === '.' ? 'ev-probe' : `ev-probe-${dir}` })
-const nodeFile = (n, stage = '') => `${PLAN}/${n.dir}/nodes/${stage && `${stage}/`}${n.slug}.md`
-const pkgDirOf = n => `$(ev_pkg ${n.name} ${n.dir})`
-
-// ---- Shell prelude: the hooks a plan's build.sh may override, then shared functions ----
-
-const HOOKS = [
-  `EV_PLAN="${PLAN}"; EV_ROOT="${ROOT}"`,
-  '# EV_TARGET: the branch nodes merge onto, in every repo',
-  'EV_TARGET=main',
-  '# ev_repo <dir>: print the main checkout path of plan dir <dir> (. for a bare node id)',
-  'ev_repo() { ( cd "$EV_PLAN/$1" && git rev-parse --show-toplevel ); }',
-  '# ev_worktree_add <name> <dir>: create the node worktree at $EV_TARGET unless it exists',
-  'ev_worktree_add() { local r; r=$(ev_repo "$2") || return 1; [ -d "$r-ev/$1" ] || ( cd "$r" && git worktree add -q -b "ev/$1" "$r-ev/$1" "$EV_TARGET" ); }',
-  '# ev_worktree_paths <name> <dir>: print one "<label> <path>" line per checkout, the node\'s own first',
-  'ev_worktree_paths() { echo "$2 $(ev_repo "$2")-ev/$1"; }',
-  '# ev_worktree_remove <name> <dir>: remove the node worktree and its branch',
-  'ev_worktree_remove() { local r; r=$(ev_repo "$2") || return 1; ( cd "$r" && git worktree remove "$r-ev/$1" && git branch -d "ev/$1" ); }',
-  '# ev_subject <id>: print the commit subject of node <id>',
-  'ev_subject() { local t=feat; case "${1##*/}" in fix-*) t=fix ;; esac; case "$1" in */*) echo "$t(${1%%/*}): ${1##*/}" ;; *) echo "$t: $1" ;; esac; }',
-]
-
-const FUNCS = [
-  'ev_pkg() { ev_worktree_paths "$1" "$2" | { read -r _ p; echo "$p"; }; }',
-  'ev_node_subject() { local d=. s="$1" f v=; case "$1" in */*) d="${1%%/*}"; s="${1#*/}" ;; esac; for f in "$EV_PLAN/$d"/nodes/{,building/,testing/,done/}"$s.md"; do [ -f "$f" ] && { v=$(sed -n \'2,/^---$/s/^subject: //p\' "$f" | head -n 1); break; }; done; [ -n "$v" ] && echo "$v" || ev_subject "$1"; }',
-  'ev_sync() { local l p; while read -r l p; do ( cd "$p" || { echo "SYNC_FAIL $l missing $p"; exit 0; }; git merge-base --is-ancestor "$EV_TARGET" HEAD && exit 0; if git merge-base --is-ancestor HEAD "$EV_TARGET"; then git merge -q --ff-only "$EV_TARGET" > /dev/null 2>&1 || echo "SYNC_FAIL $l local changes overlap $EV_TARGET"; else echo "SYNC_SKIP $l has node commits"; fi ) < /dev/null; done < <(ev_worktree_paths "$1" "$2"); }',
-  'ev_rows() { local l p b; while read -r l p; do ( cd "$p" 2> /dev/null && b=$(git branch --show-current) && echo "ROW $1 $l $p ${b:--} $(git rev-parse HEAD) $(git rev-parse "$EV_TARGET") $(git rev-list --count "$EV_TARGET"..HEAD) $(git status --porcelain | wc -l | tr -d " ")" || echo "ROW_MISSING $1 $l" ); done < <(ev_worktree_paths "$1" "$2"); }',
-  'ev_keep() { local l p; while read -r l p; do cd "$p" 2> /dev/null || { echo "nocd $l"; return; }; [ -z "$(git status --porcelain)" ] || { echo "dirty $l"; return; }; git merge-base --is-ancestor HEAD "$EV_TARGET" || { echo "notontarget $l"; return; }; done < <(ev_worktree_paths "$1" "$2"); }',
-]
-
-const PRELUDE = [...HOOKS, `[ -f "${PLAN}/build.sh" ] && . "${PLAN}/build.sh"`, ...FUNCS]
 
 // ---- Prompt builders, one per role ----
 
@@ -97,16 +62,6 @@ const COMMON = [
 
 const readStep = (file, prefixes) => `3. Even when a command exited non-zero or timed out, Read ${file}.log. Return in lines every line that starts with ${prefixes.map(p => `"${p}"`).join(' or ')}, verbatim and in order. Do not interpret, fix or retry anything.`
 
-const scriptPrompt = (task, file, steps, prefixes, script) => `${COMMON}
-
-Your task: ${task}. Edit no file except ${file}.sh.
-1. Write the script below verbatim to ${file}.sh with the Write tool.
-2. Run these commands in order, one per shell call (timeout 600000 ms). Stop running commands after the first one that exits non-zero or times out; never re-run one.
-${steps.map((s, i) => `   cd ${ROOT} && bash ${file}.sh${s ? ` ${s}` : ''} ${i ? '>>' : '>'} ${file}.log 2>&1`).join('\n')}
-${readStep(file, prefixes)}
-
-${[...PRELUDE, ...script].join('\n')}`
-
 // Runs focus.py subcommands, which hold the shell and print the markers
 const focusPrompt = (task, file, cmds, prefixes) => `${COMMON}
 
@@ -115,92 +70,13 @@ Run these commands in order, one per shell call (timeout 600000 ms). Stop runnin
 ${cmds.map((c, i) => `   cd ${ROOT} && mkdir -p ${LOGS} && ${c} ${i ? '>>' : '>'} ${file}.log 2>&1`).join('\n')}
 ${readStep(file, prefixes)}`
 
-// Case statement over steps: each step needs the one before it; long steps run in the background and are collected by "wait"
-const steppedScript = (prefix, L, steps, isLong, arm, head = []) => {
-  const S = `${L}.state`
-  const state = msg => `{ echo "${prefix}_STATE ${msg}"; exit 1; }`
-  return [
-    ...head,
-    'case "$1" in',
-    ...steps.flatMap((s, i) => {
-      const guard = i ? `  grep -qx ${steps[i - 1]} "${S}" || ${state(`step ${steps[i - 1]} did not finish`)}` : `  : > "${S}"`
-      const done = `  echo ${s} >> "${S}"; echo "${prefix}_STEP ${s}" ;;`
-      return isLong(s) ? [
-        `${s})`,
-        guard,
-        `  echo ${s} > "${L}.step"`,
-        `  nohup bash "$0" run-${s} > "${L}.out" 2>&1 < /dev/null &`,
-        `  echo $! > "${L}.pid"`,
-        `  echo "${prefix}_LAUNCH ${s}" ;;`,
-        `run-${s})`,
-        ...arm(s, state),
-        done,
-      ] : [`${s})`, guard, ...arm(s, state), done]
-    }),
-    ...(steps.some(isLong) ? [
-      'wait)',
-      `  [ -f "${L}.pid" ] || ${state('wait before any step was launched')}`,
-      `  pid=$(cat "${L}.pid")`,
-      '  waited=0',
-      `  while kill -0 "$pid" 2> /dev/null && [ "$waited" -lt ${WAIT_SECONDS} ]; do sleep ${POLL_SECONDS}; waited=$((waited + ${POLL_SECONDS})); done`,
-      `  step=$(cat "${L}.step")`,
-      `  if kill -0 "$pid" 2> /dev/null; then echo "${prefix}_WAIT $step"; exit 0; fi`,
-      `  cat "${L}.out"`,
-      `  grep -qx "${prefix}_STEP $step" "${L}.out" && exit 0`,
-      `  grep -Eq '^${prefix}_(FAIL|STATE) ' "${L}.out" || echo "${prefix}_STATE $step ended without a result ${L}.out"`,
-      '  exit 1 ;;',
-    ] : []),
-    `  *) ${state('unknown step $1')} ;;`,
-    'esac',
-  ]
-}
-
-const scoutScript = () => [
-  `mkdir -p "${LOGS}" || { echo "SCOUT_FAIL mkdir"; exit 1; }`,
-  `cd "${PLAN}" || { echo "SCOUT_FAIL nocd"; exit 1; }`,
-  `${FOCUS} waves "${PLAN}" > "${LOGS}/waves.txt" 2>&1 || { echo "SCOUT_FAIL waves ${LOGS}/waves.txt"; exit 1; }`,
-  `awk '/^### Wave /{w=$3; next} /^- \\[/{id=$0; sub(/^- \\[.\\] /, "", id); sub(/ .*/, "", id); print w, id}' "${LOGS}/waves.txt" > "${LOGS}/ids.txt" || { echo "SCOUT_FAIL awk"; exit 1; }`,
-  'while read -r w id; do',
-  '  case "$id" in */*) dir="${id%%/*}"; slug="${id#*/}" ;; *) dir=.; slug="$id" ;; esac',
-  '  if [ -f "$EV_PLAN/$dir/nodes/done/$slug.md" ]; then state=done; else state=todo; fi',
-  `  if [ "$w" -lt ${WAVE} ]; then`,
-  '    [ "$state" = done ] || continue',
-  '    repo=$(ev_repo "$dir") || { echo "PRE_MISSING $id nocd"; continue; }',
-  '    subject=$(ev_node_subject "$id")',
-  '    if (cd "$repo" && git log --format=%s "$EV_TARGET" < /dev/null | grep -Fxq -- "$subject"); then echo "PRE_OK $id"; else echo "PRE_MISSING $id"; fi',
-  `  elif [ "$w" -eq ${WAVE} ]; then`,
-  `    if ${FOCUS} ready "${PLAN}" "$id" < /dev/null > /dev/null 2>&1; then r=ready; else r=notready; fi`,
-  '    echo "NODE $id $r $state"',
-  '  fi',
-  `done < "${LOGS}/ids.txt"`,
-  'echo "SCOUT_CPUS $(getconf _NPROCESSORS_ONLN)"',
-  `echo "SCOUT_DIRS $(awk '{ d = "."; if (index($2, "/")) d = substr($2, 1, index($2, "/") - 1); print d }' "${LOGS}/ids.txt" | sort -u | tr '\\n' ' ')"`,
-  `[ "$(awk '$1 > m { m = $1 } END { print m + 0 }' "${LOGS}/ids.txt")" -le ${WAVE} ] && echo SCOUT_LAST`,
-  'echo SCOUT_END',
-]
-
-const scoutPrompt = () => scriptPrompt(`list the nodes of wave ${WAVE} and preflight the earlier waves (run ${STAMP})`, `${LOGS}/scout`, [''], ['NODE ', 'PRE_', 'SCOUT_'], scoutScript())
-
-const setupScript = n => [
-  `ev_worktree_add ${n.name} ${n.dir} < /dev/null || echo "SETUP_FAIL ${n.name} add"`,
-  `ev_sync ${n.name} ${n.dir}`,
-  `if [ -f "${nodeFile(n)}" ]; then cd "${PLAN}" && ${FOCUS} start "${PLAN}" ${n.id} < /dev/null || echo "SETUP_FAIL ${n.name} start"; fi`,
-  `ev_rows ${n.name} ${n.dir}`,
-]
+const scoutPrompt = () => focusPrompt(`list the nodes of wave ${WAVE} and preflight the earlier waves (run ${STAMP})`, `${LOGS}/scout`, [`${FOCUS} scout "${PLAN}" --wave ${WAVE} --stamp ${STAMP}`], ['NODE ', 'PRE_', 'SCOUT_'])
 
 const SETUP_MARKS = ['ROW ', 'ROW_MISSING ', 'SETUP_FAIL ', 'NO_WORKTREE ', 'SYNC_FAIL ']
 
-const setupPrompt = n => scriptPrompt(`create the isolated git worktree for plan node ${n.id}`, `${LOGS}/setup-${n.name}`, [''], SETUP_MARKS, setupScript(n))
+const setupPrompt = n => focusPrompt(`create the isolated git worktree for plan node ${n.id}`, `${LOGS}/setup-${n.name}`, [`${FOCUS} setup "${PLAN}" ${n.id} --wave ${WAVE} --stamp ${STAMP}`], SETUP_MARKS)
 
-const resumeScript = n => [
-  `[ -d "${pkgDirOf(n)}" ] || { echo "NO_WORKTREE ${n.name}"; exit 0; }`,
-  `ev_sync ${n.name} ${n.dir}`,
-  n.done ? `cd "${pkgDirOf(n)}" && if [ -n "$(git status --porcelain)" ]; then git add -A && git commit -q -m "$(ev_node_subject ${n.id})" || echo "SETUP_FAIL ${n.name} commit"; fi`
-    : REBUILD.includes(n.id) ? '' : `cd "${pkgDirOf(n)}" && if [ -f "${nodeFile(n)}" ] || [ -f "${nodeFile(n, 'building')}" ]; then ${FOCUS} built "${PLAN}" ${n.id} || echo "SETUP_FAIL ${n.name} built"; fi`,
-  `ev_rows ${n.name} ${n.dir}`,
-].filter(Boolean)
-
-const resumePrompt = n => scriptPrompt(`prepare the existing git worktree of plan node ${n.id} for a resumed build`, `${LOGS}/resume-${n.name}`, [''], SETUP_MARKS, resumeScript(n))
+const resumePrompt = n => focusPrompt(`prepare the existing git worktree of plan node ${n.id} for a resumed build`, `${LOGS}/resume-${n.name}`, [`${FOCUS} resume "${PLAN}" ${n.id} --wave ${WAVE} --stamp ${STAMP}${n.done ? ' --done' : ''}${REBUILD.includes(n.id) ? ' --rebuild' : ''}`], SETUP_MARKS)
 
 const testWriterPrompt = (n, retry) => `${COMMON}
 
@@ -226,59 +102,9 @@ const fixerPrompt = (n, g, round) => `${COMMON}
 
 Your task: fix plan node ${n.id} in ${n.pkgDir}; its gate failed (fix round ${round} of ${MAX_FIX_ROUNDS}). Failure: ${g.reason}. Full log: ${g.log} (search it, don't read it whole). Run "cd ${n.pkgDir} && ${FOCUS} show ${PLAN} ${n.id}" once for the plan, the brief and its dependencies' outputs. Fix the cause in code; change a test only where it contradicts its criterion's text, and say so. If the failure is "outside scope: <files>", undo this node's changes to those files rather than widen scope. ${implRules(" and the node's own test command, which show prints")}`
 
-const mergeBase = d => `${LOGS}/merge-base-${d}`
-
-const mergeScript = (passed, byId, touched, tag) => {
-  const L = `${LOGS}/merge-${tag}`
-  const J = `${LOGS}/join.txt`
-  const joinArm = state => [
-    `  if [ ! -f "${J}" ]; then`,
-    `    cd "${PLAN}" || ${state(`nocd ${PLAN}`)}`,
-    `    ${FOCUS} join "${PLAN}" > "${J}.tmp" 2> "${J}.err" < /dev/null || ${state(`focus.py join failed ${J}.err`)}`,
-    `    mv "${J}.tmp" "${J}" || ${state(`mv ${J}.tmp failed`)}`,
-    '  fi',
-    `  if [ "$(cat "${J}")" != 'nothing to join' ]; then sed 's/^/MERGE_JOIN /' "${J}"; exit 1; fi`,
-  ]
-  const nodeArm = (r, state) => {
-    const n = byId[r.id]
-    const log = `${L}-${n.name}`
-    return [
-      `  if git merge-base --is-ancestor "${r.branch}" "$EV_TARGET" < /dev/null; then`,
-      `    echo "MERGED ${n.id} $(git rev-parse "${r.branch}")"`,
-      '  else',
-      `    cd "${n.pkgDir}" || ${state(`nocd ${n.pkgDir}`)}`,
-      `    [ "$(git branch --show-current)" = "${r.branch}" ] || ${state(`${n.id} worktree not on ${r.branch}`)}`,
-      `    [ ! -e "$(git rev-parse --git-path rebase-merge)" ] && [ ! -e "$(git rev-parse --git-path rebase-apply)" ] || ${state(`${n.id} rebase already in progress in ${n.pkgDir}`)}`,
-      `    st=$(git status --porcelain) || ${state(`${n.id} git status failed`)}`,
-      `    [ -z "$st" ] || ${state(`${n.id} worktree not clean`)}`,
-      `    if git rebase "$EV_TARGET" > "${log}-rebase.log" 2>&1 < /dev/null; then`,
-      `      cd "$repo" || ${state('nocd $repo')}`,
-      `      git merge --ff-only "${r.branch}" > "${log}-ff.log" 2>&1 < /dev/null || ${state(`${n.id} fast-forward failed ${log}-ff.log`)}`,
-      `      echo "MERGED ${n.id} $(git rev-parse HEAD)"`,
-      '    else',
-      `      files=$(git diff --name-only --diff-filter=U | tr '\\n' ' ')`,
-      `      git rebase --abort > /dev/null 2>&1 < /dev/null || ${state(`${n.id} rebase --abort failed in ${n.pkgDir}`)}`,
-      `      [ -n "$files" ] || ${state(`${n.id} rebase failed without conflicts ${log}-rebase.log`)}`,
-      `      echo "MERGE_CONFLICT ${n.id} $files"`,
-      `      cd "$repo" || ${state('nocd $repo')}`,
-      '    fi',
-      '  fi',
-    ]
-  }
-  const pkgArm = (d, state) => [
-    `  repo=$(ev_repo ${d}) || ${state(`no repo for ${d}`)}`,
-    `  cd "$repo" || ${state('nocd $repo')}`,
-    '  echo "MERGE_TARGET $EV_TARGET"',
-    `  [ "$(git branch --show-current)" = "$EV_TARGET" ] || ${state(`${d} repo not on $EV_TARGET`)}`,
-    `  st=$(git status --porcelain) || ${state(`${d} git status failed`)}`,
-    `  [ -z "$st" ] || ${state(`${d} repo not clean`)}`,
-    `  [ -f "${mergeBase(d)}" ] || git rev-parse "$EV_TARGET" > "${mergeBase(d)}" || ${state(`${d} base not recorded`)}`,
-    ...passed.filter(r => byId[r.id].dir === d).flatMap(r => nodeArm(r, state)),
-  ]
-  return steppedScript('MERGE', L, mergeSteps(touched), () => false, (s, state) => s === 'join' ? joinArm(state) : pkgArm(s.slice(4), state))
-}
-
 const mergeSteps = touched => ['join', ...touched.map(d => `pkg-${d}`)]
+
+const mergePrompt = (passed, touched, tag) => focusPrompt(`merge wave ${WAVE}'s passed nodes onto the target branch (pass ${tag})`, `${LOGS}/merge-${tag}`, mergeSteps(touched).map(s => `${FOCUS} merge "${PLAN}" ${s} --wave ${WAVE} --stamp ${STAMP} --tag ${tag} --touched ${touched.join(',')} --nodes ${passed.map(r => `${r.id}=${r.branch}`).join(' ')}`), ['MERGE'])
 
 const resolvePrompt = (n, branch, files, target) => `${COMMON}
 
@@ -289,22 +115,7 @@ Your task: rebase branch ${branch} of plan node ${n.id} onto ${target} in ${n.pk
 4. When the rebase finishes, check "cd ${n.pkgDir} && git status --porcelain" prints nothing, and return status "resolved" with the files you edited.
 Never use --ours, --theirs, -X, --skip, reset, or checkout of a file.`
 
-const cleanupScript = ns => [
-  'case "$1" in',
-  ...ns.flatMap(n => [
-    `${n.name})`,
-    `  keep=$(ev_keep ${n.name} ${n.dir})`,
-    `  if [ -n "$keep" ]; then echo "KEEP ${n.name} $keep"; else`,
-    `    echo "REMOVE ${n.name}"`,
-    `    ev_worktree_remove ${n.name} ${n.dir} > "${LOGS}/remove-${n.name}.log" 2>&1 < /dev/null || echo "REMOVE_FAIL ${n.name} ${LOGS}/remove-${n.name}.log"`,
-    '  fi',
-    `  echo "CLEANUP_STEP ${n.name}" ;;`,
-  ]),
-  '  *) echo "CLEANUP_STATE unknown step $1"; exit 1 ;;',
-  'esac',
-]
-
-const cleanupPrompt = (ns, tag, what) => scriptPrompt(`remove the ${what} where safe`, `${LOGS}/cleanup-${tag}`, ns.map(n => n.name), ['REMOVE', 'KEEP ', 'CLEANUP_'], cleanupScript(ns))
+const cleanupPrompt = (ns, tag, what, probes = false) => focusPrompt(`remove the ${what} where safe`, `${LOGS}/cleanup-${tag}`, ns.map(n => `${FOCUS} cleanup "${PLAN}" ${probes ? n.dir : n.id} --wave ${WAVE} --stamp ${STAMP}${probes ? ' --probes' : ''}`), ['REMOVE', 'KEEP ', 'CLEANUP_'])
 
 const triagePrompt = (red, mergedIds, unmerged) => `${COMMON}
 
@@ -344,9 +155,9 @@ const mergeMarks = r => ({
   conflicts: marks(r, 'MERGE_CONFLICT').map(l => l.trim().split(' ')).map(([id, ...files]) => ({ id, files })),
 })
 
-const mergePass = async (passed, byId, touched, tag) => {
+const mergePass = async (passed, touched, tag) => {
   const steps = mergeSteps(touched)
-  const r = await call(scriptPrompt(`merge wave ${WAVE}'s passed nodes onto the target branch (pass ${tag})`, `${LOGS}/merge-${tag}`, steps, ['MERGE'], mergeScript(passed, byId, touched, tag)), { label: `merge${tag}:wave-${WAVE}`, phase: 'Merge', agentType: RUNNER, schema: MARKERS })
+  const r = await call(mergePrompt(passed, touched, tag), { label: `merge${tag}:wave-${WAVE}`, phase: 'Merge', agentType: RUNNER, schema: MARKERS })
   if (!r || r.denied) return { merged: [], conflicts: [], stopped: r ? `denied: ${r.denied}` : 'merge returned nothing' }
   const m = mergeMarks(r)
   const unreported = passed.map(p => p.id).filter(id => ![...m.merged, ...m.conflicts].some(x => x.id === id))
@@ -463,6 +274,8 @@ const scout = await call(scoutPrompt(), { label: `scout:wave-${WAVE}`, phase: 'S
 const stop = (what, reason) => ({ wave: WAVE, escalations: [{ what, reason }], nextWaveSafe: false })
 if (!scout || scout.denied) return stop('scout', scout ? `denied: ${scout.denied}` : 'scout returned nothing')
 if (!scout.lines.includes('SCOUT_END')) return stop('scout', `scout script did not finish: ${marks(scout, 'SCOUT_FAIL').join('; ') || 'no SCOUT_END'}`)
+const syncFailed = marks(scout, 'PRE_FAIL')
+if (syncFailed.length) return stop('preflight', `upstream sync failed in: ${syncFailed.join(', ')}`)
 const missing = marks(scout, 'PRE_MISSING')
 if (missing.length) return stop('preflight', `done nodes of earlier waves without their commit on the target branch: ${missing.join(', ')}`)
 const nodeLines = marks(scout, 'NODE')
@@ -538,13 +351,13 @@ phase('Merge')
 const byId = Object.fromEntries(nodes.map(n => [n.id, n]))
 const touched = [...new Set(passed.map(r => byId[r.id].dir))].sort()
 let pass = 1
-let merge = await mergePass(passed, byId, touched, pass)
+let merge = await mergePass(passed, touched, pass)
 const resolverNotes = {}
 for (const c of merge.stopped ? [] : merge.conflicts) {
   const f = await call(resolvePrompt(byId[c.id], passed.find(r => r.id === c.id).branch, c.files, merge.target), { label: `resolve:${c.id}`, phase: 'Merge', agentType: 'worker-sonnet-medium', schema: RESOLVE })
   if (!f || f.denied) { merge = { ...merge, stopped: `conflict resolver for ${c.id}: ${f ? `denied: ${f.denied}` : 'returned nothing'}` }; break }
   resolverNotes[c.id] = f.note
-  merge = await mergePass(passed, byId, touched, ++pass)
+  merge = await mergePass(passed, touched, ++pass)
   if (merge.stopped) break
 }
 if (merge.stopped) {
@@ -577,7 +390,7 @@ if (red.length) {
 
 if (!escalations.length && !notReady.length && scout.lines.includes('SCOUT_LAST')) {
   const probes = (marks(scout, 'SCOUT_DIRS')[0] || '').split(' ').filter(Boolean).map(probeOf)
-  const probeCleanup = await call(cleanupPrompt(probes, 'probes', 'probe worktrees'), { label: `cleanup-probes:wave-${WAVE}`, phase: 'Triage', agentType: RUNNER, schema: MARKERS })
+  const probeCleanup = await call(cleanupPrompt(probes, 'probes', 'probe worktrees', true), { label: `cleanup-probes:wave-${WAVE}`, phase: 'Triage', agentType: RUNNER, schema: MARKERS })
   if (!probeCleanup || probeCleanup.denied) escalations.push({ what: 'cleanup', reason: !probeCleanup ? 'probe cleanup returned nothing' : `denied: ${probeCleanup.denied}` })
   else marks(probeCleanup, 'REMOVE_FAIL').forEach(k => escalations.push({ what: 'cleanup', reason: `probe worktree kept: ${k}` }))
 }

@@ -10,7 +10,6 @@ import subprocess
 from contextlib import redirect_stdout
 from dataclasses import dataclass
 from functools import cache
-from itertools import takewhile
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -286,27 +285,12 @@ def scripted_shell(
     return {"shell": shell | replies}
 
 
-def _runner_script(prompt: str) -> str:
-    """The shell script a runner prompt tells the runner to write."""
-    return prompt[prompt.index("\n\n", prompt.index("3. Even when")) + 2 :]
-
-
-def _prelude_output(project: Project, tmp_path: Path, script: str) -> list[str]:
-    """Run `script` in bash after the shell prelude of a wave's setup runner, returning its lines."""
-    out = project.run(scripted_shell(project, "alpha"))
-    assert out["result"]["escalations"] == []
-    assert out["result"]["nextWaveSafe"] is True
-    (gate,) = [c for c in out["calls"] if c["label"] == "setup:alpha"]
-    prelude = "\n".join(
-        takewhile(
-            lambda l: not l.startswith("ev_keep()"),
-            _runner_script(gate["prompt"]).splitlines(),
-        )
-    )
-    (tmp_path / "prelude.sh").write_text(prelude)
+def _hooks_output(project: Project, script: str) -> list[str]:
+    """Run `script` in bash after the build hooks, returning its lines."""
+    env = {**project.env, "EV_PLAN": str(project.plan), "EV_ROOT": str(project.root)}
     return subprocess.run(
-        ["bash", "-c", script],
-        cwd=tmp_path,
+        ["bash", "-c", f'. "{_SKILL}/hooks.sh"; {script}'],
+        env=env,
         check=True,
         capture_output=True,
         text=True,
@@ -417,12 +401,11 @@ class TestBuildWave:
         assert out["result"]["passed"] == []
 
     def test_default_target_is_main_and_default_subject_is_a_conventional_commit(
-        self, bare: Project, tmp_path: Path
+        self, bare: Project
     ) -> None:
-        subjects = _prelude_output(
+        subjects = _hooks_output(
             bare,
-            tmp_path,
-            '. prelude.sh; echo "$EV_TARGET"; ev_subject alpha; ev_subject fix-x; ev_subject pkg/fix-y; ev_subject pkg/z',
+            'echo "$EV_TARGET"; ev_subject alpha; ev_subject fix-x; ev_subject pkg/fix-y; ev_subject pkg/z',
         )
         assert subjects == [
             "main",
@@ -433,7 +416,7 @@ class TestBuildWave:
         ]
 
     def test_node_subject_is_the_stored_subject_else_the_ev_subject_fallback(
-        self, bare: Project, tmp_path: Path
+        self, bare: Project
     ) -> None:
         for stage, name, subject in (
             ("", "alpha", "feat(ui): add alpha, beta"),
@@ -444,10 +427,9 @@ class TestBuildWave:
             path.parent.mkdir(parents=True)
             path.write_text(f"---\nsubject: {subject}\n---\n# {slug}\n")
         bare.build_sh('ev_subject() { echo "chore: custom $1"; }\n')
-        subjects = _prelude_output(
+        subjects = _hooks_output(
             bare,
-            tmp_path,
-            ". prelude.sh; ev_node_subject alpha; ev_node_subject pkg/gamma; ev_node_subject delta; ev_node_subject pkg/fix-y",
+            "ev_node_subject alpha; ev_node_subject pkg/gamma; ev_node_subject delta; ev_node_subject pkg/fix-y",
         )
         assert subjects == [
             "feat(ui): add alpha, beta",
@@ -589,8 +571,8 @@ class TestBuildWave:
         (cleanup,) = [
             c for c in second["calls"] if c["label"].startswith("cleanup-probes")
         ]
-        assert "ev_worktree_remove" in cleanup["prompt"]
-        assert "ev-probe)" in cleanup["prompt"]
+        assert f'cleanup "{bare.plan}" . ' in cleanup["prompt"]
+        assert "--probes" in cleanup["prompt"]
 
     @pytest.mark.parametrize("missing", ["plan", "skill", "stamp"])
     def test_missing_plan_skill_or_stamp_throws(

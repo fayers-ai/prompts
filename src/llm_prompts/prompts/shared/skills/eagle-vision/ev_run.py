@@ -43,6 +43,11 @@ def run_logged(
         )
 
 
+def plan_dir(node_id: str) -> str:
+    """The plan dir of a node id."""
+    return node_id.partition("/")[0] if "/" in node_id else "."
+
+
 class Run:
     """One node, or the probe of a plan dir, in one build wave."""
 
