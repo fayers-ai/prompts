@@ -192,8 +192,14 @@ def test_run_taggers_rejects_unknown_flag(monkeypatch: pytest.MonkeyPatch) -> No
         REAL_TAGGERS("T", "B")
 
 
-def test_finish_prefers_backlog_and_links_parent(
+@pytest.mark.parametrize(
+    ("set_status", "printed"), [(None, "Status: Backlog"), ({"name": "Backlog"}, "")]
+)
+def test_create_sets_a_status_only_where_none_is_set(
     monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    set_status: dict[str, str] | None,
+    printed: str,
 ) -> None:
     calls: list[object] = []
 
@@ -204,13 +210,21 @@ def test_finish_prefers_backlog_and_links_parent(
             return {"repository": {"planningStatuses": {"nodes": nodes}}}
         if "setIssueStatus" in query:
             return {}
-        return {"repository": {"issue": {"id": "I", "databaseId": 99}}}
+        issue = {"id": "I", "databaseId": 99, "status": set_status}
+        return {"repository": {"issue": issue}}
 
     posted: list[object] = []
+    monkeypatch.setattr(enforce, "finish", REAL_FINISH)
     monkeypatch.setattr(api, "graphql", graphql)
     monkeypatch.setattr(api, "request", lambda *a: posted.append(a))
-    assert REAL_FINISH("acme/app", 7, 3) == "Backlog"
-    assert {"i": "I", "s": "B"} in calls
+    code = _run(
+        monkeypatch,
+        *ARGS,
+        *("--body-file", "-", "--run-taggers", "--parent", "3"),
+    )
+    assert code in (0, None)
+    assert ({"i": "I", "s": "B"} in calls) == (not set_status)
+    assert ("Status: Backlog" in capsys.readouterr().out) == bool(printed)
     assert posted == [
         ("POST", "/repos/acme/app/issues/3/sub_issues", {"sub_issue_id": 99})
     ]

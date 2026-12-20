@@ -6,11 +6,11 @@ MUST NOT change `work.own_repos`.
 
 ## Content
 
-- An issue MUST hold everything anyone needs to pick it up and finish it, without asking, including each step only the user can do (a manual step, a secret, a login).
+- An issue MUST hold everything anyone needs to finish it without asking, including each step only the user can do (a manual step, a secret, a login).
   A design-needed issue MUST state the core idea to design from.
 - MUST keep it short.
 - MUST end with `## Success criteria`: checkable bullets that say when it is done.
-  Each bullet MUST state an outcome. MUST NOT name a solution that still needs design, such as a setting or a UI field.
+  Each bullet MUST state an outcome. MUST NOT name a solution that needs design, such as a setting or UI field.
   Put candidate designs in their own `## Ideas` section, before `## Success criteria`.
 - MUST link related issues as `#<n>` in the body.
 - A pure idea without research MUST get the `idea` label (`gh label create idea -R <owner/name>` if missing).
@@ -18,8 +18,8 @@ MUST NOT change `work.own_repos`.
 ## Links
 
 - Before filing, MUST search open issues for a parent the new issue fits under, and file it as that parent's sub-issue.
-  Where open issues share a topic with no parent, MUST draft a parent for the user's approval.
-- A PR that is part of a plan or larger work MUST link its issue with `Refs #<n>`. With no issue, MUST file one first.
+  Where open issues share a topic with no parent, MUST draft one for the user's approval.
+- A PR for a plan or larger work MUST link its issue with `Refs #<n>`. With no issue, MUST file one first.
 
 Numeric id: `gh api repos/<owner>/<repo>/issues/<n> --jq .id`. Node id: same call, `--jq .node_id`. After filing:
 
@@ -42,24 +42,24 @@ Numeric id: `gh api repos/<owner>/<repo>/issues/<n> --jq .id`. Node id: same cal
   with `<V>` as `singleSelectOptionId:"<option id>"` or `dateValue:"YYYY-MM-DD"`.
 - Where the org has them, MUST set `Priority flags`, `Est lines` and `Effort flags` on each new issue by the `file-issue` rules.
   MUST NOT set a score, `Priority` or `Effort`: the issue-scoring workflow sets them.
-  MUST set `Start date` when work starts.
-- Where the org has `Target date`, MUST set it on each `Todo` issue to the day its work should finish.
+  MUST set `Start date` when work starts, unless a workflow does.
+- Where the org has `Target date`, MUST set it on each `Todo` issue to its finish day, unless a workflow does.
 
 ## Status
 
 - Status ids: `gh api graphql -f query='{repository(owner:"<owner>",name:"<repo>"){planningStatuses(first:20){nodes{id name}}}}'`.
 - Set it: `gh api graphql -f query='mutation($i:ID!,$s:ID!){setIssueStatus(input:{issueId:$i,statusId:$s}){issue{status{name}}}}' -f i=<node id> -f s=<status id>`.
   MUST NOT use `updateIssue` for it.
-- MUST set a real status: the mutation cannot clear one.
-- MUST set `Todo` on an issue picked for now, else `Backlog`.
+- MUST set a real status: it cannot clear one.
+- MUST set `Todo` on an issue picked for now, else `Backlog`. At filing, keep a workflow's Status.
 - MUST start `Todo` issues in `Target date` order, earliest first, unless the earlier one is blocked or waits on the user.
-- On starting work on an issue this part covers, MUST set `In progress` with the `setIssueStatus` call, unless it already is or the issue is closed.
+- On starting work on an issue this part covers, MUST set `In progress` with the `setIssueStatus` call, unless it is or the issue is closed.
 - MUST set `Done` when it closes as completed, and `Not planned` when it closes as dropped.
 - On a closed issue, MUST set only `Done` or `Not planned`. Check `gh api repos/<owner>/<repo>/issues/<n> --jq .state` first.
 - MUST NOT pick an issue where `gh api repos/<owner>/<repo>/issues/<n> --jq '.status.category, .assignees[].login'` shows category `started` or an assignee,
   or where an open PR links it. Our own linked PR sets `In progress`, so MUST check before opening it.
 - On starting, MUST claim in the same step: `gh issue comment <n> -R <owner>/<repo> --body "claim: <session>"`,
   then read `gh api repos/<owner>/<repo>/issues/<n>/comments`. The first claim wins. Else pick another.
-- MUST rerun this check right before each push or PR creation for the issue. List its open linked PRs with
+- MUST rerun this check before each push or PR creation for the issue. List its open linked PRs with
   `gh api repos/<owner>/<repo>/issues/<n>/timeline --paginate --jq '.[] | select(.event == "cross-referenced") | .source.issue | select(.pull_request and .state == "open") | .html_url'`.
-  Where an open PR covers the change, MUST NOT push. MUST report that PR instead.
+  Where an open PR covers the change, MUST NOT push and MUST report that PR.
