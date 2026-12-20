@@ -8,7 +8,7 @@
       "modelLabel": "name",
       "styles": {
         "starship": {
-          "format": "$cwd( on $git_branch)( $git_status)$fill$model($sep$context)($sep$tree_context)($sep$tree_cost)",
+          "format": "$cwd( on $git_branch)( $git_status)$fill$model($sep$context)($sep$tree_context)($sep$tokens)($sep$tree_cost)",
           "compactFormat": "$cwd$wrap(on $git_branch)$wrap_sep$model$wrap_sep($context)$wrap_sep($tree_context)$wrap_sep($tree_cost)$wrap_sep$extensions",
           "compactMaxLines": 3,
           "separator": "dot",
@@ -17,7 +17,8 @@
             "tree_cost": "llm-prompts/context-total:cost"
           },
           "extensionStatuses": {
-            "colorModes": { "context-total": "zentui" }
+            "placements": { "lsp": "left" },
+            "colorModes": { "lsp": "zentui", "context-total": "zentui" }
           }
         }
       }
