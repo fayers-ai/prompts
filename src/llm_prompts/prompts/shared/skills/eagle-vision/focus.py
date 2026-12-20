@@ -22,6 +22,7 @@ from typing import Any, NoReturn, TypedDict
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ev_cli
 from ev_run import UNOWNED_EXIT
+from land.prs import join_warnings
 from verify.scope import code_warnings, report_outside
 
 SECTION_ORDER = [
@@ -691,6 +692,7 @@ def cmd_join(base: Path, prefix: str = "") -> None:
     print("\n".join(lines) or "nothing to join")
     for warning in [
         *unlinked_mentions(base, nodes, with_siblings(base, nodes), prefix),
+        *join_warnings(base, prefix),
         *unordered_consumers(nodes, with_siblings(base, nodes), prefix),
         *code_warnings(
             base,

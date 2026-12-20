@@ -11,6 +11,7 @@ from ev_gate import ACTIONS, EXITED_RE, MAX_ROUNDS, OWN_CHECKOUT, STEPS
 from ev_run import MAX_DETAILS, HaltError, Run
 from land import (
     merge as land_merge,
+    prs,
     wave as land_wave,
 )
 
@@ -199,11 +200,13 @@ def add_parsers(add_cmd: Callable[[str, str], argparse.ArgumentParser]) -> None:
             parser.add_argument("--attempt", default="")
         if name == "tests":
             parser.add_argument("--commit", default="")
+    prs.add_parsers(add_cmd)
     land_wave.add_parsers(add_cmd)
     land_merge.add_parsers(add_cmd)
 
 
 COMMANDS: dict[str, Callable[[argparse.Namespace], None]] = {
+    **prs.COMMANDS,
     "reset": lambda a: print(
         f"reset {a.node}: {reset_rounds(a.dir.absolute(), a.node)} round files"
     ),
