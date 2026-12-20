@@ -23,7 +23,7 @@ NO_COMMIT = "-"
 UNBUILT_RE = re.compile(r"ModuleNotFoundError|ImportError|Cannot find module")
 STEPS = {
     "GATE": ["sync", "deps", "build", "lint", "check", "commit"],
-    "PROBE": ["add", "sync", "deps", "build", "smoke", "baseline"],
+    "PROBE": ["add", "sync", "deps", "setup", "build", "smoke", "baseline"],
     "TESTS": ["files", "build", "collect"],
 }
 OWN_CHECKOUT = ("add", "sync")
@@ -57,6 +57,13 @@ def deps(run: Run) -> None:
     if run.hook("ev_deps", log).returncode:
         raise run.state(f"dependencies failed {log}")
     marker.write_text(f"{run.fingerprint}\n")
+
+
+def setup(run: Run) -> None:
+    """Run the build's setup."""
+    log = Path(f"{run.stem}-setup.log")
+    if run.hook("ev_setup", log).returncode:
+        raise run.failed("setup failed", log)
 
 
 def build(run: Run) -> None:
@@ -273,6 +280,7 @@ ACTIONS: dict[str, dict[str, Callable[[Run], None]]] = {
         "add": worktree_add,
         "sync": sync,
         "deps": deps,
+        "setup": setup,
         "build": build,
         "smoke": smoke,
         "baseline": baseline,

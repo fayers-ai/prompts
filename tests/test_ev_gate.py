@@ -23,6 +23,7 @@ HOOKS = """\
 ev_deps() { echo "$1" >> "$EV_PLAN/deps.count"; }
 ev_build() { [ ! -f "$EV_PLAN/build.fail" ]; }
 ev_smoke() { [ ! -f "$EV_PLAN/smoke.fail" ]; }
+ev_setup() { echo "$1" >> "$EV_PLAN/setup.count"; }
 ev_lint() { cat "$EV_PLAN/lint.out"; [ ! -s "$EV_PLAN/lint.out" ]; }
 ev_wave_build() {
   echo "$@" > "$EV_PLAN/wave-build.args"
@@ -413,6 +414,10 @@ class TestProbe:
         assert code == 1
         assert out.startswith("GATE_FAIL smoke failed ")
         assert not list((plan.root / "lint-base").glob("*"))
+
+    def test_the_probe_runs_the_build_setup(self, plan: Plan) -> None:
+        assert plan.probe()[0] == 0
+        assert (plan.plan / "setup.count").read_text() == "ev-probe\n"
 
     def test_a_probe_records_its_round(self, plan: Plan) -> None:
         assert plan.probe(".") == (0, "")

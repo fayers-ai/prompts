@@ -15,6 +15,14 @@ ev_worktree_paths() { echo "$2 $(ev_repo "$2")-ev/$1"; }
 ev_worktree_remove() { local r; r=$(ev_repo "$2") || return 1; ( cd "$r" && git worktree remove "$r-ev/$1" && git branch -d "ev/$1" ); }
 # ev_deps <name> <dir>: install the node checkout's dependencies; non-zero fails
 ev_deps() { :; }
+# ev_upstream_sync <dir>: bring the repo of plan dir <dir> up to date with its upstream before nodes branch
+ev_upstream_sync() { :; }
+# ev_setup <name> <dir>: prepare the probe checkout after the dependencies, before the build; non-zero fails
+ev_setup() { :; }
+# ev_teardown <name> <dir>: undo ev_setup when the probe checkout is removed
+ev_teardown() { :; }
+# ev_lead <dir>: run in the lead's checkout of plan dir <dir>
+ev_lead() { :; }
 # ev_build <name> <dir>: build the node checkout; non-zero fails
 ev_build() { :; }
 # ev_smoke <name> <dir>: smoke-test the built probe checkout, e.g. collect its tests; non-zero fails
