@@ -839,11 +839,11 @@ class TestSameFileWaves:
 
 
 def other_warnings(err: str) -> str:
-    """The warnings in `err` that are not about a missing commit subject."""
+    """The warnings in `err` that are not about a missing commit subject or a contract node."""
     return "".join(
         line
         for line in err.splitlines(keepends=True)
-        if "no commit subject" not in line
+        if "no commit subject" not in line and "is a contract node" not in line
     )
 
 
@@ -1299,6 +1299,7 @@ class TestJoin:
         self, mod: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
         base = self._plan(mod, tmp_path)
+        mod.edit_links(base, "user", {"depends": ["maker"]}, add=True)
         mod.cmd_add(base, "shipped", {})
         mod.cmd_set_test(base, "shipped", "true")
         mod.cmd_built(base, "shipped")
@@ -1356,6 +1357,77 @@ class TestJoin:
         with pytest.raises(mod.FocusError) as exc_info:
             mod.cmd_join(base)
         assert any("dependency cycle" in p for p in exc_info.value.problems)
+
+
+class TestContractNodes:
+    """Tests for nodes with no scope, no depends and no test command."""
+
+    def _plan(
+        self, mod: ModuleType, tmp_path: Path, user_depends: list[str] | None = None
+    ) -> Path:
+        base = tmp_path / "plan"
+        mod.cmd_init(base)
+        plan = mod.plan_path(base)
+        sections = mod.parse_sections(plan.read_text())
+        sections["Checks"] = "- true"
+        plan.write_text(mod.render_plan(base.name, sections))
+        mod.cmd_add(base, "maker", {"outputs": ["Thing"]})
+        mod.cmd_add(base, "user", {"inputs": ["Thing"], "depends": user_depends or []})
+        mod.cmd_join(base)
+        return base
+
+    def test_a_dependent_of_a_contract_node_is_ready(
+        self, mod: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        base = self._plan(mod, tmp_path)
+        mod.cmd_set_test(base, "maker", "true")
+        capsys.readouterr()
+        mod.cmd_ready(base, "maker")
+        assert capsys.readouterr().out == "ready\n"
+
+    def test_waves_leave_out_contract_nodes_and_start_their_dependents_in_wave_1(
+        self, mod: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        base = self._plan(mod, tmp_path)
+        mod.cmd_set_test(base, "maker", "true")
+        capsys.readouterr()
+        mod.cmd_waves(base)
+        assert capsys.readouterr().out == (
+            "### Wave 1\n- [ ] maker (ready)\n- [ ] user (ready)\n"
+        )
+
+    def test_an_interface_node_with_a_test_command_is_built(
+        self, mod: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        base = self._plan(mod, tmp_path)
+        mod.cmd_set_test(base, "maker", "true")
+        mod.cmd_set_test(base, "interface-thing", "true")
+        capsys.readouterr()
+        mod.cmd_waves(base)
+        assert capsys.readouterr().out == (
+            "### Wave 1\n- [ ] interface-thing (ready)\n\n"
+            "### Wave 2\n- [ ] maker\n- [ ] user\n"
+        )
+
+    def test_join_warns_of_a_consumer_of_a_contract_node_that_does_not_depend_on_the_producer(
+        self, mod: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        base = self._plan(mod, tmp_path)
+        capsys.readouterr()
+        mod.cmd_join(base)
+        assert (
+            "warning: user inputs 'Thing' but does not depend on its producer maker,"
+            " and interface-thing is a contract node with no scope or test:"
+            " make user depend on maker, or give interface-thing a scope and a test\n"
+        ) in capsys.readouterr().err
+
+    def test_join_does_not_warn_when_the_consumer_depends_on_the_producer(
+        self, mod: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        base = self._plan(mod, tmp_path, user_depends=["maker"])
+        capsys.readouterr()
+        mod.cmd_join(base)
+        assert "is a contract node" not in capsys.readouterr().err
 
 
 class TestSiblingDepends:

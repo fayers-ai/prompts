@@ -72,6 +72,7 @@ class Node(TypedDict):
     outputs: list[str]
     deletes: list[str]
     stage: str
+    contract: bool
 
 
 Nodes = dict[str, Node]
@@ -173,8 +174,11 @@ def load_nodes(base: Path) -> Nodes:
     for stage, suffix in STAGES.items():
         folder = base / "nodes" / suffix
         for path in sorted(folder.glob("*.md")):
-            front, _ = parse_node_file(path.read_text())
-            nodes[path.stem] = make_node(front, stage)
+            text = path.read_text()
+            front, _ = parse_node_file(text)
+            nodes[path.stem] = make_node(
+                front, stage, is_contract(front, node_test_command(text))
+            )
     return nodes
 
 
@@ -289,19 +293,27 @@ def compute_waves(nodes: Nodes, all_nodes: Nodes) -> dict[str, int]:
 
     def earliest_wave(node_id: str) -> int:
         if node_id not in earliest:
-            earliest[node_id] = 1 + max(
-                (
-                    earliest_wave(dep)
-                    for dep in all_nodes[node_id]["depends"]
-                    if dep in all_nodes
-                ),
-                default=0,
+            earliest[node_id] = (
+                0
+                if all_nodes[node_id]["contract"]
+                else 1
+                + max(
+                    (
+                        earliest_wave(dep)
+                        for dep in all_nodes[node_id]["depends"]
+                        if dep in all_nodes
+                    ),
+                    default=0,
+                )
             )
         return earliest[node_id]
 
     for node_id in nodes:
         earliest_wave(node_id)
-    last = max((earliest[node_id] for node_id in nodes), default=0)
+    last = max(
+        (earliest[node_id] for node_id in nodes if not nodes[node_id]["contract"]),
+        default=0,
+    )
     latest: dict[str, int] = {}
 
     def latest_wave(node_id: str) -> int:
@@ -310,14 +322,16 @@ def compute_waves(nodes: Nodes, all_nodes: Nodes) -> dict[str, int]:
                 (
                     latest_wave(other) - 1
                     for other, node in nodes.items()
-                    if node_id in node["depends"]
+                    if node_id in node["depends"] and not node["contract"]
                 ),
                 default=last,
             )
         return latest[node_id]
 
-    waves: dict[str, int] = {}
-    for node_id in sorted(nodes, key=lambda n: (earliest[n], n)):
+    waves = {node_id: 0 for node_id in nodes if nodes[node_id]["contract"]}
+    for node_id in sorted(
+        (n for n in nodes if not nodes[n]["contract"]), key=lambda n: (earliest[n], n)
+    ):
         start = 1 + max(
             (
                 waves.get(dep, earliest[dep])
@@ -341,8 +355,10 @@ def compute_waves(nodes: Nodes, all_nodes: Nodes) -> dict[str, int]:
 
 
 def is_done(all_nodes: Nodes, node_id: str) -> bool:
-    """Whether a node exists and is done."""
-    return node_id in all_nodes and all_nodes[node_id]["stage"] == "done"
+    """Whether a node exists and is done, or is a contract node."""
+    return node_id in all_nodes and (
+        all_nodes[node_id]["stage"] == "done" or all_nodes[node_id]["contract"]
+    )
 
 
 def render_waves(nodes: Nodes, all_nodes: Nodes) -> str:
@@ -350,7 +366,8 @@ def render_waves(nodes: Nodes, all_nodes: Nodes) -> str:
     waves = compute_waves(nodes, all_nodes)
     by_wave: dict[int, list[str]] = {}
     for node_id in sorted(nodes):
-        by_wave.setdefault(waves[node_id], []).append(node_id)
+        if not nodes[node_id]["contract"]:
+            by_wave.setdefault(waves[node_id], []).append(node_id)
     blocks = []
     for wave_num in sorted(by_wave):
         lines = [f"### Wave {wave_num}"]
@@ -501,7 +518,17 @@ def regenerate_plan(base: Path, nodes: Nodes) -> None:
     write_atomic(path, render_plan(base.name, sections))
 
 
-def make_node(links: Links, stage: str) -> Node:
+def is_contract(links: Links, test: str | None) -> bool:
+    """Whether a node has outputs but no scope, no depends and no test command."""
+    return (
+        bool(links.get("outputs"))
+        and not links.get("scope")
+        and not links.get("depends")
+        and test is None
+    )
+
+
+def make_node(links: Links, stage: str, contract: bool = False) -> Node:
     """Build a node, treating missing link keys as empty."""
     return Node(
         depends=links.get("depends", []),
@@ -510,6 +537,7 @@ def make_node(links: Links, stage: str) -> Node:
         outputs=links.get("outputs", []),
         deletes=links.get("deletes", []),
         stage=stage,
+        contract=contract,
     )
 
 
@@ -559,6 +587,7 @@ def join_edges(nodes: Nodes, prefix: str = "") -> list[str]:
             if dep != node_id and dep not in nodes[node_id]["depends"]
         ]
         nodes[node_id]["depends"] = merge_unique(nodes[node_id]["depends"], added)
+        nodes[node_id]["contract"] &= not added
         lines.extend(f"{prefix}{node_id} {verb} {prefix}{dep}{reason}" for dep in added)
 
     for name, (producer,) in producers.items():
@@ -566,7 +595,9 @@ def join_edges(nodes: Nodes, prefix: str = "") -> list[str]:
         if not others:
             continue
         if interface_id(name) not in nodes:
-            nodes[interface_id(name)] = make_node({"outputs": [name]}, "todo")
+            nodes[interface_id(name)] = make_node(
+                {"outputs": [name]}, "todo", contract=True
+            )
         for node_id in [producer, *others]:
             add_edges(node_id, [interface_id(name)], "depends on")
     for node_id, node in list(nodes.items()):
@@ -621,6 +652,22 @@ def unlinked_mentions(
     return lines
 
 
+def unordered_consumers(nodes: Nodes, all_nodes: Nodes, prefix: str = "") -> list[str]:
+    """Warn of a consumer of a contract node's output with no depends path to its producer."""
+    return [
+        f"warning: {prefix}{consumer_id} inputs '{name}' but does not depend on its producer {prefix if producer in nodes else ''}{producer}, and {prefix}{contract_id} is a contract node with no scope or test: make {prefix}{consumer_id} depend on {prefix if producer in nodes else ''}{producer}, or give {prefix}{contract_id} a scope and a test"
+        for contract_id, contract in nodes.items()
+        if contract["contract"]
+        for name in contract["outputs"]
+        for consumer_id, consumer in nodes.items()
+        if name in consumer["inputs"]
+        for producer, other in all_nodes.items()
+        if name in other["outputs"]
+        and producer not in (contract_id, consumer_id)
+        and producer not in ancestors(all_nodes, consumer_id)
+    ]
+
+
 def cmd_join(base: Path, prefix: str = "") -> None:
     """Join outputs, inputs and deletes into interface nodes and ordering edges."""
     require_plan(base)
@@ -644,6 +691,7 @@ def cmd_join(base: Path, prefix: str = "") -> None:
     print("\n".join(lines) or "nothing to join")
     for warning in [
         *unlinked_mentions(base, nodes, with_siblings(base, nodes), prefix),
+        *unordered_consumers(nodes, with_siblings(base, nodes), prefix),
         *code_warnings(
             base,
             nodes,
@@ -717,7 +765,7 @@ def cmd_add(base: Path, name: str, links: Links) -> None:
     if any(node_path(base, node_id, stage).exists() for stage in STAGES):
         raise FocusError(f"node '{node_id}' already exists")
     nodes = load_nodes(base)
-    nodes[node_id] = make_node(links, "todo")
+    nodes[node_id] = make_node(links, "todo", is_contract(links, None))
     validate_or_raise(nodes, with_siblings(base, nodes))
     body = f"# {name}\n\n## In\n\n## Out\n\n## Accept\n"
     write_atomic(path, render_node_file(links, body))
@@ -737,7 +785,11 @@ def edit_links(base: Path, node_id: str, links: Links, add: bool) -> None:
         else [v for v in front[key] if v not in links.get(key, [])]
         for key in LINK_KEYS
     }
-    nodes[node_id] = make_node(new_links, nodes[node_id]["stage"])
+    nodes[node_id] = make_node(
+        new_links,
+        nodes[node_id]["stage"],
+        is_contract(new_links, node_test_command(path.read_text())),
+    )
     validate_or_raise(nodes, with_siblings(base, nodes))
     write_atomic(path, set_links(path.read_text(), new_links))
     regenerate_plan(base, nodes)
