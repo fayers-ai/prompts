@@ -80,6 +80,7 @@ def test_scope_prints_every_diff_and_untracked_paths(
     capsys: pytest.CaptureFixture[str],
     fake_subprocess: FakeSubprocess,
 ) -> None:
+    fake_subprocess.on("merge-base", "--is-ancestor", "@{u}", "HEAD", returncode=0)
     fake_subprocess.on("diff", "HEAD", stdout="uncommitted diff\n")
     fake_subprocess.on("diff", "@{u}...HEAD", stdout="unpushed diff\n")
     fake_subprocess.on("diff", "origin/main...HEAD", stdout="base diff\n")
@@ -105,6 +106,21 @@ def test_scope_without_upstream_or_pr_diffs_against_default_branch(
     code, out = _run(mod, capsys, "", "--scope")
     assert code == 0
     assert out.count("base diff") == 1
+    assert not fake_subprocess.matching("diff", "@{u}...HEAD")
+
+
+def test_scope_skips_unpushed_commits_after_a_rebase_off_the_pushed_tip(
+    mod: ModuleType,
+    capsys: pytest.CaptureFixture[str],
+    fake_subprocess: FakeSubprocess,
+) -> None:
+    fake_subprocess.on("rev-parse", "--abbrev-ref", "@{u}", stdout="origin/feat\n")
+    fake_subprocess.on("merge-base", "--is-ancestor", "@{u}", "HEAD", returncode=1)
+    fake_subprocess.on("gh", "pr", "view", returncode=1)
+    fake_subprocess.on("symbolic-ref", stdout="origin/main\n")
+    code, out = _run(mod, capsys, "", "--scope")
+    assert code == 0
+    assert "## Unpushed commits" not in out
     assert not fake_subprocess.matching("diff", "@{u}...HEAD")
 
 
