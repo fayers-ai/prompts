@@ -14,6 +14,7 @@ from land import (
     prs,
     wave as land_wave,
 )
+from verify import briefs
 
 if TYPE_CHECKING:
     import argparse
@@ -203,10 +204,12 @@ def add_parsers(add_cmd: Callable[[str, str], argparse.ArgumentParser]) -> None:
     prs.add_parsers(add_cmd)
     land_wave.add_parsers(add_cmd)
     land_merge.add_parsers(add_cmd)
+    briefs.add_parsers(add_cmd)
 
 
 COMMANDS: dict[str, Callable[[argparse.Namespace], None]] = {
     **prs.COMMANDS,
+    **briefs.COMMANDS,
     "reset": lambda a: print(
         f"reset {a.node}: {reset_rounds(a.dir.absolute(), a.node)} round files"
     ),

@@ -1056,6 +1056,10 @@ def cmd_briefs(base: Path, out: Path | None = None) -> None:
     """Print every node's brief as JSON, or write one brief file per node to out."""
     sections = plan_without_nodes(base)
     sections.pop("Graph", None)
+    if plan_path(base.absolute().parent).is_file():
+        above = parse_sections(plan_path(base.absolute().parent).read_text())
+        for name in SECTION_ORDER[:4]:
+            sections[name] = sections.get(name) or above.get(name, "")
     nodes = load_nodes(base)
     plan = render_plan(base.name, sections)
     briefs = {node_id: node_brief(base, nodes, node_id) for node_id in sorted(nodes)}
@@ -1064,6 +1068,8 @@ def cmd_briefs(base: Path, out: Path | None = None) -> None:
         return
     out.mkdir(parents=True, exist_ok=True)
     for node_id, brief in briefs.items():
+        if nodes[node_id]["contract"]:
+            continue
         (out / f"{node_id}.md").write_text(plan + brief)
         print(out / f"{node_id}.md")
 

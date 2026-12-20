@@ -1181,6 +1181,19 @@ class TestBriefs:
         assert "## base\n\n- make_base()" in nodes["widget"]
         assert set(nodes) == {"base", "widget"}
 
+    def test_out_writes_no_brief_for_a_contract_node(
+        self, mod: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        base = tmp_path / "plan"
+        out = tmp_path / "briefs"
+        mod.cmd_init(base)
+        mod.cmd_add(base, "api", {"outputs": ["thing"]})
+        mod.cmd_add(base, "widget", {"depends": ["api"]})
+        capsys.readouterr()
+        mod.cmd_briefs(base, out)
+        assert capsys.readouterr().out.splitlines() == [str(out / "widget.md")]
+        assert [p.name for p in out.iterdir()] == ["widget.md"]
+
     def test_out_writes_plan_then_node_brief_per_node(
         self, mod: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
@@ -1741,6 +1754,26 @@ class TestParentDir:
         self._run(mod, monkeypatch, "comment", str(parent))
         comment = capsys.readouterr().out
         assert comment.index("### core/port") < comment.index("### app/widget")
+
+    def test_child_plan_briefs_carry_the_parent_plan_layers(
+        self,
+        mod: ModuleType,
+        parent: Path,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        layers = {
+            "Goal": "Ship the shared port.",
+            "Approach": "Split by repo.",
+            "Components": "A port and a widget.",
+            "Interfaces": "make_port() returns a Port.",
+        }
+        mod.plan_path(parent).write_text(mod.render_plan("plans", layers))
+        out = tmp_path / "out"
+        self._run(mod, monkeypatch, "briefs", str(parent), "--out", str(out))
+        for name in ("app/widget", "core/port"):
+            brief = (out / f"{name}.md").read_text()
+            assert all(text in brief for text in layers.values())
 
     def test_join_and_check_wave_run_over_child_plans(
         self,
