@@ -15,6 +15,8 @@ const { DONE_PROMPT } = require('./triage/prompts.js');
 const { tidyPrompt, plannedTidy, applyTidy, tidyNote } = require('./triage/tidy.js');
 const { splitPrompt, plannedSplit, applySplit, splitNote } = require('./triage/split.js');
 const { checkLines } = require('./triage/lines.js');
+const { refOf, urlOf, hasComment } = require('./triage/topic/refs.js');
+const { TOPIC_MARKER, plannedTopics, applyTopics } = require('./triage/topic/topics.js');
 const fs = require('node:fs');
 
 const SUMMARY_TITLE = 'Daily issue triage summary';
@@ -25,11 +27,6 @@ const MAX_BATCH_ISSUES = 25;
 // Free OpenRouter models allow 20 requests per minute and 50 per day. One run, fallback included, stays within both.
 const MAX_REQUESTS = 20;
 const ISSUE_LIMIT = 1000;
-
-// An issue id is owner/repo#number. An issue without a repo has the id #number.
-function refOf(issue) {
-  return `${issue.repo || ''}#${issue.number}`;
-}
 
 function linkedPrs(issue) {
   return (issue.closedByPullRequestsReferences || []).map((pr) => `${pr.repository.owner.login}/${pr.repository.name}#${pr.number}`);
@@ -134,13 +131,7 @@ const REF = '((?:[\\w.-]+\\/[\\w.-]+)?#\\d+)';
 const DUPLICATE_LINE = new RegExp(`^\\s*[-*] ${REF} duplicate of ${REF}[^:]*:?\\s*(.*)$`, 'i');
 
 const ITEM_LINE = new RegExp(`^\\s*[-*] ${REF}`);
-const TOPIC_MARKER = '<!-- triage-topic -->';
 const DONE_MARKER = '<!-- triage-maybe-done -->';
-// The org project that new topic parents join.
-const PROJECT_NUMBER = '1';
-
-const urlOf = (issue) => `https://github.com/${issue.repo}/issues/${issue.number}`;
-const hasComment = (issue, marker) => (issue.comments || []).some((c) => (c.body || '').includes(marker));
 
 // The duplicate pairs and the topic groups from the summary. A topic is a heading, its description lines, then its issue lines.
 function parseSummary(summary) {
@@ -165,65 +156,6 @@ function parseSummary(summary) {
     }
   }
   return { duplicates, groups };
-}
-
-// The top-level ancestor of an issue, as { url, state }. An issue has one parent, so a child with a parent joins a topic through its ancestor.
-function rootOf(issue, byUrl, views) {
-  let node = { url: urlOf(issue), state: 'OPEN', parent: issue.parent, body: issue.body };
-  while (node.parent) {
-    const { url } = node.parent;
-    const listed = byUrl.get(url);
-    if (!listed && !views.has(url)) views.set(url, JSON.parse(gh(['issue', 'view', url, '--json', 'parent,state,body'])));
-    node = listed ? { url, state: 'OPEN', parent: listed.parent, body: listed.body } : { url, ...views.get(url) };
-  }
-  return node;
-}
-
-// Each group of two or more issues gets a parent: the open ancestor of most of them, else a new issue in the repo holding most of them.
-function plannedTopics(groups, issues, closed) {
-  const byRef = new Map(issues.map((i) => [refOf(i), i]));
-  const byUrl = new Map(issues.map((i) => [urlOf(i), i]));
-  const views = new Map();
-  const topics = [];
-  for (const g of groups) {
-    const members = g.items.map((it) => ({ issue: byRef.get(it.ref), reason: it.reason })).filter((m) => m.issue && !closed.has(m.issue));
-    if (members.length < 2) continue;
-    const roots = new Map();
-    const repos = new Map();
-    for (const m of members) {
-      m.root = rootOf(m.issue, byUrl, views);
-      if (m.root.state === 'OPEN') roots.set(m.root.url, (roots.get(m.root.url) || 0) + 1);
-      repos.set(m.issue.repo, (repos.get(m.issue.repo) || 0) + 1);
-    }
-    const [root, count] = [...roots].sort((a, b) => b[1] - a[1])[0] || [];
-    const repo = [...repos].sort((a, b) => b[1] - a[1])[0][0];
-    topics.push({ title: g.title, description: g.description.join(' '), members, repo, parent: count > members.length / 2 ? root : null });
-  }
-  return topics;
-}
-
-// Creates the missing parents, links each open ancestor that is not another topic parent once, and comments once on each issue the first time it joins a topic.
-function applyTopics(topics, org) {
-  const linked = new Set();
-  for (const t of topics) {
-    if (!t.parent) {
-      const lines = t.members.map((m) => `- ${refOf(m.issue)}: ${m.reason}`).join('\n');
-      t.parent = gh(['issue', 'create', '-R', t.repo, '--title', t.title, '--body', `[LLM] ${t.description}\n\n${lines}\n\n${TOPIC_MARKER}`]).trim();
-      try {
-        gh(['project', 'item-add', PROJECT_NUMBER, '--owner', org, '--url', t.parent]);
-      } catch (error) {
-        console.log(`::warning::Could not add ${t.parent} to project ${PROJECT_NUMBER}: ${error.message}`);
-      }
-    }
-    linked.add(t.parent);
-    const roots = [...new Set(t.members.filter((m) => m.root.state === 'OPEN' && !(m.root.body || '').includes(TOPIC_MARKER)).map((m) => m.root.url))].filter((u) => !linked.has(u));
-    if (roots.length) gh(['issue', 'edit', t.parent, '--add-sub-issue', roots.join(',')]);
-    for (const u of roots) linked.add(u);
-    for (const m of t.members) {
-      if (urlOf(m.issue) === t.parent || hasComment(m.issue, TOPIC_MARKER)) continue;
-      gh(['issue', 'comment', urlOf(m.issue), '--body', `[LLM] The triage job grouped this issue under ${t.parent}: ${m.reason}\n\n${TOPIC_MARKER}`]);
-    }
-  }
 }
 
 // Each pair keeps the oldest issue. An issue with sub-issues, being worked on, or already closed by another pair is never closed.
@@ -340,7 +272,7 @@ function main(env = process.env) {
       duplicates = plannedDuplicates(parsed.duplicates, issues, crossRepo);
       groupCrossRepo(parsed.groups, crossRepo);
       const closed = new Set(duplicates.map((d) => d.close));
-      topics = plannedTopics(parsed.groups, issues, closed);
+      topics = plannedTopics(parsed.groups, issues, closed, gh);
       if (requests < MAX_REQUESTS) {
         try {
           done = maybeDone(issues, closed, (prompt) => askModel(model, prompt, env, { system: DONE_PROMPT }));
@@ -360,7 +292,7 @@ function main(env = process.env) {
     }
     if (!dry) {
       closeDuplicates(duplicates, issues);
-      applyTopics(topics, org);
+      applyTopics(topics, org, gh);
       commentDone(done);
       applyTidy(tidy, gh);
       if (split) applySplit(split, gh);
