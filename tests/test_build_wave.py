@@ -173,8 +173,14 @@ _GIT_ENV = {
     "GIT_CONFIG_KEY_0": "core.fsync",
     "GIT_CONFIG_VALUE_0": "none",
 }
+_INHERITED_GIT = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")
 _POLL_SECONDS = 0.02
 _IDLE_SAMPLE = "0 0 0 0 0 20"
+
+
+def git_environ() -> dict[str, str]:
+    """The process environment without the variables that steer git to another repo."""
+    return {k: v for k, v in os.environ.items() if k not in _INHERITED_GIT}
 
 
 @pytest.fixture(scope="session")
@@ -196,7 +202,7 @@ def fast_bin_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def template_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """A repo on main with one lint finding and an untracked empty plan with a Checks entry."""
     root = tmp_path_factory.mktemp("template").resolve()
-    proj = Project(root, os.environ | _GIT_ENV)
+    proj = Project(root, git_environ() | _GIT_ENV)
     (root / "repo" / "src").mkdir(parents=True)
     proj.git("init", "-q", "-b", "main")
     (proj.repo / ".git" / "info" / "exclude").write_text("/plan/\n")
@@ -216,7 +222,7 @@ def project(tmp_path: Path, template_root: Path, fast_bin_dir: Path) -> Project:
     """A fresh copy of the template repo and plan."""
     root = tmp_path.resolve()
     shutil.copytree(template_root, root, symlinks=True, dirs_exist_ok=True)
-    env = os.environ | _GIT_ENV
+    env = git_environ() | _GIT_ENV
     env["PATH"] = f"{fast_bin_dir}{os.pathsep}{env['PATH']}"
     return Project(root, env)
 
@@ -228,7 +234,25 @@ _STUBBED_LABELS = ("scout", "probe", "testscheck1", "checks", "cleanup-probes")
 @pytest.fixture
 def bare(tmp_path: Path) -> Project:
     """A project of paths only: no repo, plan or skill on disk, for runs whose shell is scripted."""
-    return Project(tmp_path.resolve(), dict(os.environ))
+    return Project(tmp_path.resolve(), git_environ())
+
+
+def test_project_git_ignores_a_git_dir_inherited_from_the_caller(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A GIT_DIR in the test process never steers the git run in a project repo."""
+    decoy = tmp_path.resolve() / "decoy"
+    decoy.mkdir()
+    subprocess.run(["git", "init", "-q"], cwd=decoy, check=True)
+    before = (decoy / ".git" / "config").read_text()
+    monkeypatch.setenv("GIT_DIR", str(decoy / ".git"))
+    monkeypatch.setenv("GIT_WORK_TREE", str(decoy))
+    proj = Project(tmp_path.resolve() / "proj", git_environ() | _GIT_ENV)
+    proj.repo.mkdir(parents=True)
+    proj.git("init", "-q")
+    proj.git("config", "core.bare", "true")
+    assert (proj.repo / ".git" / "config").is_file()
+    assert (decoy / ".git" / "config").read_text() == before
 
 
 def seed_lint_baseline(project: Project, target: str) -> None:
