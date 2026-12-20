@@ -14,6 +14,7 @@ def test_a_strict_session_with_an_unfetched_head_reports_the_fetch_failure(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     monkeypatch.setattr(ready_wait, "_fetch_head", lambda *_args: "")
+    monkeypatch.setattr("llm_prompts.github.api.base_repo", lambda _repo: ("a", "b"))
     monkeypatch.setattr(ready_wait, "reviewed", lambda *_args: False)
     monkeypatch.setattr(ready_wait, "guards_active", lambda: True)
     monkeypatch.setattr(ready_wait, "configured", lambda _key: True)

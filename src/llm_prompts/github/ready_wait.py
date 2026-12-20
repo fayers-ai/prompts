@@ -67,7 +67,38 @@ def _fetch_head(repo: Path, owner: str, name: str, number: int, head: str) -> st
     )
 
 
+def _is_checkout_of(repo: Path, owner: str, name: str) -> bool:
+    """Whether ``repo`` is a checkout of ``owner/name``.
+
+    Returns:
+        True if its base repo is ``owner/name``.
+    """
+    try:
+        return github_api.base_repo(repo) == (owner, name)
+    except ExitReason:
+        return False
+
+
 def post_local_review(
+    repo: Path, owner: str, name: str, number: int, head: str = ""
+) -> list[str]:
+    """Post ``local-review`` on PR ``number``'s head if a clean review covers it.
+
+    Returns:
+        Why a pi session may not ready the PR, if it may not.
+    """
+    strict = bool(guards_active() and configured("reviews.require_local_review"))
+    if strict and not _is_checkout_of(repo, owner, name):
+        return [
+            (
+                f"#{number}: run contribute ready from a checkout of {owner}/{name},"
+                " so its receipts can match"
+            )
+        ]
+    return _review_head(repo, owner, name, number, head)
+
+
+def _review_head(
     repo: Path, owner: str, name: str, number: int, head: str = ""
 ) -> list[str]:
     """Post ``local-review`` on PR ``number``'s head if a clean review covers it.
@@ -80,8 +111,8 @@ def post_local_review(
     Raises:
         CalledProcessError: The status post failed other than with HTTP 403.
     """
-    sha = _fetch_head(repo, owner, name, number, head)
     strict = bool(guards_active() and configured("reviews.require_local_review"))
+    sha = _fetch_head(repo, owner, name, number, head)
     if not reviewed(repo, sha or "refs/pull/unfetched"):
         if strict and not sha:
             return [
