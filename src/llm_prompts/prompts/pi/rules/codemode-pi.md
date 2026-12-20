@@ -13,6 +13,7 @@ roles: all
 - Pi's own tools (`work`, `asks`, `fork`, `fork_resume`, `fork_steer`) are callable as `tools.<name>(args)`.
   MUST put two or more independent or chained calls to them in one script, such as a `work` wait, a `work` start and a `fork`.
 - An MCP tool is `tools.mcp__<server>__<tool>(args)` or `tools.mcp__<server>.<tool>(args)`. A bare `tools.mcp__<server>` is a namespace, not a tool.
+  MUST NOT alias a tool-name prefix such as `tools.mcp__memory__`. Write each full tool name, such as `tools.mcp__memory__search_nodes`.
 - MUST NOT declare a codemode script variable named `tools`.
 - `api` is a global: call `await api(name)`, never `tools.api`. It takes a server, a tool name or `{ query, namespace? }`.
 - Where the tool name is known, MUST NOT search for it. MUST call `api("<server>.<name>")` in the same script as the tool's first call, once per tool per task.
