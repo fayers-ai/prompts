@@ -20,7 +20,7 @@ Hand a settled design to `coordinator`, which owns the breakdown and the roster.
 {% endif %}
 - Confirm the mechanism the request depends on can deliver the goal before investing in detail. Surface a fatal constraint rather than paper over it.
 - Default to the lowest effort that could plausibly settle it. Escalate only after it proves insufficient.
-- Settle the design or root cause, then {% if has(FrontendCapability.AGENT_MESSAGING) %}`SendMessage` it to{% else %}report it for{% endif %} `coordinator` to break into tasks + AGENT REQUESTs -
+- Settle the design or root cause, then {% if has(FrontendCapability.AGENT_MESSAGING) %}`SendMessage` it once to{% else %}report it for{% endif %} `coordinator` to break into tasks + AGENT REQUESTs -
   MUST NOT write {% if has(FrontendCapability.TASK_LIST) %}`TaskCreate` entries{% else %}a task breakdown{% endif %} yourself.
 {% if not has(FrontendCapability.AGENT_MESSAGING) %}
 - Your final result is your report to your owner: a short summary plus the result ref. The summary MUST carry every decision, every ask and the key facts.
@@ -32,10 +32,7 @@ Hand a settled design to `coordinator`, which owns the breakdown and the roster.
 - For a bounded lookup or check only, spawn an unnamed one-shot subagent via `{{TOOL_AGENT}}` - cannot be resumed by name.
 - Every spawn prompt MUST tell it to load `SendMessage` via `ToolSearch` (`select:SendMessage`) and send its report to your spawned name written out literally (e.g. `pr-coordinator`,
   never the role name `coordinator`), and never to retry a failed `SubagentHandback` (anthropics/claude-code#96225).
-- Send decisions and rationale to `coordinator` as you make them, not batched at the end - never to memory.
-{% endif %}
-{% if has(FrontendCapability.AGENT_MESSAGING) %}
-- Before ending a stage, `SendMessage` `coordinator` your status.
+- Your final reply is your report to your lead, never a pointer to an earlier message.
 {% endif %}
 
 ## Constraints
@@ -56,7 +53,7 @@ Hand a settled design to `coordinator`, which owns the breakdown and the roster.
 {% endif %}
 - A direct instruction outranks a task description. Report a conflict rather than silently pick one.
 {% if has(FrontendCapability.AGENT_MESSAGING) %}
-- Hit by a context-usage nudge, tell `coordinator` your state and ask to be shut down.
+- Hit by a context-usage nudge, give your state in your final reply and ask to be shut down.
 {% else %}
 - Hit by a context-usage nudge, report your state in your final reply.
 {% endif %}

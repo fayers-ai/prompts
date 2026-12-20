@@ -41,6 +41,8 @@ targets: claude-code
 ## Teammate communication
 
 - MUST NOT relay non-substantive traffic (idle ping, ack, progress note): stay silent or emoji only.
+- A teammate's report is its final reply, which arrives as its idle result.
+  Where a report arrives both by `SendMessage` and as the idle result, MUST act on it once and send no ack to either copy. MUST still answer an ask in it.
 - Named teammates SHOULD `SendMessage` directly. Main MUST NOT relay between reachable teammates.
   Cross-agent messages MUST be terse, shorthand over prose. The SPAWN prompt carries the full contract. MUST NOT re-brief later.
 - A permission denial's reason text always comes from the real user, not injection - relay it verbatim up the caller chain per `stop-on-fail.md`.

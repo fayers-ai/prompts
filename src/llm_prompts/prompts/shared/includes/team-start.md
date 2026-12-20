@@ -9,4 +9,7 @@
 {% endif %}
 {% if not has(FrontendCapability.ROLE_BUNDLES) %}
 - After finishing a task, SHOULD claim the next unowned unblocked task instead of going idle.
+{% if has(FrontendCapability.AGENT_MESSAGING) %}
+- Where you claim the next task, first `SendMessage` the lead one short report for the task you finished, and leave that task out of your final reply.
+{% endif %}
 {% endif %}
