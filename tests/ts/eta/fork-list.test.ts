@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { test } from "vitest";
 import { tempDir, useEnv } from "../helpers.ts";
 import { WRITER_ETA_KEY, writeTable } from "./table-file.ts";
@@ -31,4 +33,18 @@ test("fork_list shows no ETA for a finished fork", async () => {
 	const registry = new Registry();
 	registry.start({ id: "a", name: "gone", role: "writer", eta: { key: WRITER_ETA_KEY }, state: "done", task: "t", startedAt: Date.now() - 1000, endedAt: Date.now() });
 	assert.doesNotMatch(await listed(registry), /eta/);
+});
+
+test("fork_list shows a team with the longest estimate of its live members", async () => {
+	writeTable(state);
+	const file = path.join(state, "llm-prompts", "eta", "table.json");
+	const table = JSON.parse(fs.readFileSync(file, "utf8"));
+	table.rows['["role","reader"]'] = { runs: 9, at: { "0": { minutes: { p50: 50, p80: 80 }, turns: { p50: 5, p80: 9 }, tokens: { p50: 500_000, p80: 900_000 } } } };
+	fs.writeFileSync(file, JSON.stringify(table));
+	const registry = new Registry();
+	const files = tempDir("team-files");
+	const member = { id: "m", name: "m", role: "reader", state: "running", task: "t", startedAt: Date.now(), eta: { key: { ...WRITER_ETA_KEY, role: "reader" } } };
+	fs.writeFileSync(path.join(files, "members.json"), JSON.stringify([member]));
+	registry.start({ id: "t", name: "crew", role: "team", files, eta: { key: WRITER_ETA_KEY }, state: "running", task: "t", startedAt: Date.now() });
+	assert.match(await listed(registry), /^crew \[team .*\] running \u00b7 .*eta ~50m/m);
 });

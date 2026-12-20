@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
-import { etaKeyOf, etaText, staffEta, startEta } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/eta/key.ts";
+import { etaKeyOf, etaText, isOverdue, staffEta, startEta, teamEta } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/eta/key.ts";
 import type { EtaTable } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/eta/table.ts";
 
 const run = { role: "writer", agent: "reviewer", model: "m1" };
@@ -73,7 +73,58 @@ describe("staffEta", () => {
 		assert.equal(staffEta(close, rows[0], rows, [...pair].reverse(), 0), etaText(close, reader, 0, 0));
 	});
 
+	test("leaves out a queued fork, which has not started", () => {
+		const queued = { ...forks[1], queued: { message: "", resume: false }, startedAt: -60 * 60_000 };
+		assert.equal(staffEta(table, rows[0], rows, [queued], 0), "");
+	});
+
 	test("is empty when no live fork staffs the ask", () => {
 		assert.equal(staffEta(table, rows[0], rows, [forks[0], forks[2]], 0), "");
+	});
+});
+
+describe("size and elapsed time in the ETA", () => {
+	const point = (m: number) => ({ minutes: { p50: m, p80: m * 2 }, turns: { p50: m, p80: m * 2 }, tokens: { p50: m * 100, p80: m * 200 } });
+	const row = (after?: Record<string, ReturnType<typeof point>>) => ({ runs: 9, chars: 1000, at: { "0": point(10) }, ...(after && { after }) });
+	const base = { version: 1 as const, checkpoints: [0], sizeSlope: { writer: 0.5 } };
+	const plain: EtaTable = { ...base, rows: { '["role","writer"]': row() } };
+	const timed: EtaTable = { ...base, minuteCheckpoints: [1, 30], rows: { '["role","writer"]': row({ "1": point(9), "30": point(4) }) } };
+	const key = { type: "fix", typeSource: "work" as const, role: "writer", agent: null, model: null };
+
+	test("startEta keeps the task length and scales the start estimate by it", () => {
+		const eta = startEta({ role: "writer", model: undefined }, "fix", undefined, plain, "x".repeat(4000));
+		assert.deepEqual([eta.chars, eta.minutes], [4000, 20]);
+	});
+
+	test("past the p80 minutes etaText shows a number where the table has elapsed-time data and OVERDUE where it has not", () => {
+		const eta = { key, minutes: 10, p80Minutes: 20 };
+		assert.match(etaText(timed, eta, 0, 25 * 60_000), /^eta ~\d+m/);
+		assert.equal(etaText(plain, eta, 0, 25 * 60_000), "eta over p80");
+		assert.deepEqual([isOverdue(timed, eta, 25 * 60_000), isOverdue(plain, eta, 25 * 60_000), isOverdue(plain, eta, 5 * 60_000)], [false, true, false]);
+	});
+
+	test("past the last minute point of the elapsed-time data the fork is overdue", () => {
+		const eta = { key, minutes: 10, p80Minutes: 20 };
+		assert.deepEqual([isOverdue(timed, eta, 25 * 60_000), isOverdue(timed, eta, 31 * 60_000)], [false, true]);
+		assert.equal(etaText(timed, eta, 0, 31 * 60_000), "eta over p80");
+	});
+
+	test("a team is over p80 where a live member is overdue", () => {
+		const team: any = { name: "t", role: "team", state: "running", startedAt: 0, eta: { key, p80Minutes: 20 } };
+		const member = (state: string) => ({ name: "m", role: "writer", state, startedAt: 0, eta: { key, p80Minutes: 5 } }) as any;
+		assert.equal(teamEta(plain, team, [member("running")], 10 * 60_000), "eta over p80");
+		assert.match(teamEta(plain, team, [member("done")], 10 * 60_000), /^eta ~/);
+	});
+
+	test("a team shows the longest of its own estimate and its live members' estimates", () => {
+		const reader = { ...key, role: "reader", type: "reader" };
+		const table: EtaTable = { ...plain, rows: { ...plain.rows, '["role","reader"]': { runs: 9, at: { "0": point(50) } } } };
+		const team: any = { name: "t", role: "team", state: "running", startedAt: 0, eta: { key } };
+		const member = (state: string, role = reader) => ({ name: "m", role: "reader", state, startedAt: 0, eta: { key: role } }) as any;
+		assert.match(teamEta(table, team, [member("running")], 0), /^eta ~50m/);
+		assert.match(teamEta(table, team, [member("done")], 0), /^eta ~10m/);
+		assert.match(teamEta(table, team, [], 0), /^eta ~10m/);
+		const queued = { ...member("running"), queued: { message: "", resume: false }, startedAt: -60 * 60_000 };
+		assert.match(teamEta(table, team, [queued], 0), /^eta ~10m/);
 	});
 });

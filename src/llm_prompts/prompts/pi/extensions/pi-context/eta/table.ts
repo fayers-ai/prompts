@@ -50,6 +50,11 @@ const scale = (left: Remaining, f: number): Remaining => {
 	return { minutes: by(left.minutes), turns: by(left.turns), tokens: by(left.tokens) };
 };
 
+const atLeast = (a: Spread, b: Spread): Spread => ({ p50: Math.max(a.p50, b.p50), p80: Math.max(a.p80, b.p80) });
+/** The `after` list and elapsed minutes when both exist, and whether the elapsed time is within the list. */
+const elapsedBound = (after: EtaRow["after"], elapsed: number | undefined) =>
+	after && elapsed !== undefined && Object.keys(after).length > 0 ? { after, elapsed, within: elapsed <= Math.max(...Object.keys(after).map(Number)) } : undefined;
+
 /** The row for the key, else for type+role+model, type+role, then role, at `turns`: interpolated between the checkpoint at or below and the next one, else that checkpoint. With `elapsedMinutes` and an `after` list, the minutes are at least those the elapsed time gives. With `chars` and a size slope, every value scales by the task size against the row's own. */
 export function lookupEta(table: EtaTable, key: EtaKey, turns: number, opts: { chars?: number; elapsedMinutes?: number } = {}): EtaLookup | undefined {
 	const ids: [EtaLookup["level"], unknown[]][] = [
@@ -63,15 +68,12 @@ export function lookupEta(table: EtaTable, key: EtaKey, turns: number, opts: { c
 		const checkpoint = row && Object.keys(row.at).map(Number).filter((c) => c <= turns).sort((a, b) => b - a)[0];
 		if (!row || checkpoint === undefined) continue;
 		let left = interpolate(row.at, turns);
-		const timed = opts.elapsedMinutes !== undefined && row.after !== undefined && Object.keys(row.after).length > 0;
-		if (timed) {
-			const time = interpolate(row.after ?? {}, opts.elapsedMinutes ?? 0).minutes;
-			left = { ...left, minutes: { p50: Math.max(left.minutes.p50, time.p50), p80: Math.max(left.minutes.p80, time.p80) } };
-		}
+		const timed = elapsedBound(row.after, opts.elapsedMinutes);
+		if (timed) left = { ...left, minutes: atLeast(left.minutes, interpolate(timed.after, timed.elapsed).minutes) };
 		const base = rows.slice(i).find((r) => r?.chars)?.chars;
 		const slope = table.sizeSlope?.[key.role];
 		if (opts.chars && base && slope !== undefined) left = scale(left, (opts.chars / base) ** slope);
-		return { ...left, level: ids[i][0], checkpoint, runs: row.runs, ...(timed && { timed: true as const }) };
+		return { ...left, level: ids[i][0], checkpoint, runs: row.runs, ...(timed?.within && { timed: true as const }) };
 	}
 	return undefined;
 }
