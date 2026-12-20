@@ -16,7 +16,7 @@ These rules MUST override others.
 - Where the user dictates a commit message, MUST use it verbatim, including case - MUST NOT restyle it.
 - A commit MUST reflect the change as consumers see it. MUST NOT add a commit body.
 - A commit message SHOULD NOT list test names or claim checks pass.
-- SHOULD commit early and often, right after each change. Rule/skill/workflow/agent source edits MUST commit same-turn.
+- SHOULD commit right after each change. Rule/skill/workflow/agent source edits MUST commit same-turn.
 - MUST run `cd <repo> && git add ... && git commit ...` as one command. MUST NOT use `git -C` or `git -c` on commit.
 - Before the commit call, MUST run the repo's check command alone in its own shell call and see it pass. A guard blocks a commit without that fresh pass.
 - After staging explicit paths (not `git add -A`) and committing, MUST re-check `git -P status --short`. MUST `--fixup=<sha>` in anything missed.
@@ -26,10 +26,10 @@ These rules MUST override others.
 - An unpushed commit (`git -P log --oneline @{u}..HEAD`) is not final - MAY amend, reword, squash, reorder, or drop.
 - New work that is the same logical change as an unpushed commit MUST fold into it, never a new standalone commit: `--fixup=<sha>`/`--squash=<sha>` + autosquash per `{{SKILL_DIR}}/tidy.md`,
   never `--amend`. Autosquash only if every commit above the target is yours. Exception: the overlap is coincidental.
-- Same logical change also covers same-topic-different-angle - MUST fold it immediately: `--squash=<target>` when directly correcting (keeps both messages),
+- Same-topic-different-angle is the same logical change - MUST fold it now: `--squash=<target>` when directly correcting (keeps both messages),
   `--fixup=<target>` for another angle (keeps the better message).
 - Before amending, MUST check `git -P log --oneline @{u}..HEAD`. Empty means HEAD is pushed - MUST NOT amend.
-  MUST make a new commit instead, except on your own PR branch.
+  MUST make a new commit, except on your own PR branch.
   With no upstream the check fails (exit 128): MUST check `git -P log --oneline HEAD --not --remotes` instead. A failed check is not empty.
 - Check a remote with `git remote get-url <name>`, not `-v`.
 - A focus chain's last task MUST commit.
@@ -38,9 +38,9 @@ These rules MUST override others.
 - MUST keep history linear, no merge commits. MUST fold branches via `git rebase` or fast-forward. `git merge` only for an already-pushed/shared branch you can't rewrite.
   MUST rebase away an accidental unpushed merge commit.
 - MUST resolve conflicts with `git checkout <ref> -- <file>`, MUST NOT `--ours`/`--theirs` - `--ours` = base in `git rebase` but current branch in `git merge`.
-  Name the ref (e.g. `origin/HEAD`) instead.
+  Name the ref (e.g. `origin/HEAD`).
 
-Before making a commit, MUST tell the user: "I am following the predefined git rules".
+Before a commit, a session that talks to the user MUST say "I am following the predefined git rules" in reply text, never in a shell call.
 
 ## Pushing
 
@@ -62,6 +62,6 @@ MAY use it to confirm repos are clean before ending a session:
 uv run --script "{{SKILL_DIR}}/check_repos.py" [--workspace <path>]
 ```
 
-MUST pass `--workspace` once per extra touched repo root (default: cwd). It auto-adds prompt/skill source repos (via `fai-prompts source <agent>`).
-Prints JSON (`repos` of `{path, uncommitted, unpushed, no_upstream}`, plus `clean`), exiting non-zero if anything but `no_upstream` is outstanding.
+MUST pass `--workspace` per extra touched repo root (default: cwd). It auto-adds prompt/skill source repos (via `fai-prompts source <agent>`).
+Prints JSON (`repos` of `{path, uncommitted, unpushed, no_upstream}`, plus `clean`). Exits non-zero if anything but `no_upstream` is outstanding.
 MUST commit `uncommitted` entries. MUST report `unpushed` entries to the user. MUST investigate any repo's `error` first.
