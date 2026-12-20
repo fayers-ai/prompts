@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import subprocess
 from typing import TYPE_CHECKING
 
 from cline_hooks.core.plugin import HookResult
@@ -19,6 +20,7 @@ if TYPE_CHECKING:
 
 _LOG = logging.getLogger("test")
 
+_FRONTEND = "pi"
 _PRS = {"feature": 7, "other": 8, "drafted": 9, "stuck": 10}
 
 
@@ -50,7 +52,7 @@ def test_push_makes_a_ready_pr_a_draft(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: tuple[str, list[str], str]
 ) -> None:
     command, notes, block = case
-    monkeypatch.setenv("CLINE_HOOKS_FRONTEND", "pi")
+    monkeypatch.setenv("CLINE_HOOKS_FRONTEND", _FRONTEND)
     git(tmp_path, "init", "-q", "-b", "feature")
     git(tmp_path, "commit", "-q", "--allow-empty", "-m", "base")
     git(tmp_path, "branch", "other")
@@ -62,3 +64,29 @@ def test_push_makes_a_ready_pr_a_draft(
         ContributeGuard().on_hook("PreShell", logger=_LOG, **kwargs) or HookResult()
     )
     assert (result.notes, (result.block or "")[: len(block) or 1]) == (notes, block)
+
+
+@pytest.mark.real_io
+def test_failed_pr_check_block_shows_the_first_stderr_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CLINE_HOOKS_FRONTEND", _FRONTEND)
+    git(tmp_path, "init", "-q", "-b", "feature")
+    git(tmp_path, "commit", "-q", "--allow-empty", "-m", "base")
+
+    def _fail(_repo: Path, _branch: str) -> int:
+        raise subprocess.CalledProcessError(
+            1, ["gh"], stderr="HTTP 401: Bad credentials\nmore detail\n"
+        )
+
+    set_contribute(monkeypatch, "_pr_number_of", _fail)
+    result = ContributeGuard().on_hook(
+        "PreShell",
+        logger=_LOG,
+        workspace_roots=[str(tmp_path)],
+        command="git push",
+    )
+    assert result is not None
+    assert result.block == (
+        "Not pushed: could not check the PR on feature: HTTP 401: Bad credentials"
+    )

@@ -31,7 +31,14 @@ def undraft_branch(toplevel: Path, branch: str) -> HookResult | None:
     except (ExitReason, subprocess.CalledProcessError) as error:
         if getattr(error, "reason", "") == "no_github_remote":
             return None
-        return HookResult(block=f"Not pushed: could not check the PR on {branch}.")
+        line = (
+            contribute.first_stderr_line(error)
+            if isinstance(error, subprocess.CalledProcessError)
+            else ""
+        )
+        cause = f": {line}" if line else "."
+        block = f"Not pushed: could not check the PR on {branch}{cause}"
+        return HookResult(block=block)
     with contextlib.redirect_stdout(io.StringIO()):
         if run_unready(toplevel, number):
             return HookResult(block=f"Not pushed: PR #{number} stays ready.")
