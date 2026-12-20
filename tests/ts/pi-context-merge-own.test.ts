@@ -328,3 +328,35 @@ describe("a branch held by the kept worktree of a fork", () => {
 		await assert.rejects(createWorktree(repo, path.join(scratch, "worktrees"), "own-held-by-fork-2", { base: "origin/main", branch: tree.branch }), /the kept worktree of fork ownerfork.*call fork_resume ownerfork/);
 	});
 });
+
+describe("a writer whose base is a ref of another remote", () => {
+	for (const [form, base] of [["short", "upstream/main"], ["full", "refs/remotes/upstream/main"]]) {
+		test(`fetches that remote first, so it starts at the remote tip (${form} ref)`, async () => {
+			const repo = originRepo(`stale-upstream-${form}`);
+			const remote = path.join(scratch, `stale-upstream-${form}-remote.git`);
+			git(scratch, "clone", "-q", "--bare", repo, remote);
+			git(repo, "remote", "add", "upstream", remote);
+			git(repo, "fetch", "-q", "upstream");
+			const other = path.join(scratch, `stale-upstream-${form}-other`);
+			git(scratch, "clone", "-q", remote, other);
+			commit(other, "new.txt", "1", "newer upstream");
+			git(other, "push", "-q", "origin", "main");
+			const tree = await createWorktree(repo, path.join(scratch, "worktrees"), `own-stale-${form}`, { base, branch: `feature/own-${form}` });
+			assert.equal(git(tree.path, "rev-parse", "HEAD"), git(other, "rev-parse", "HEAD"));
+		});
+	}
+
+	test("refuses an origin base when the origin fetch fails", async () => {
+		const repo = originRepo("stale-origin");
+		git(repo, "remote", "set-url", "origin", path.join(scratch, "missing.git"));
+		await assert.rejects(createWorktree(repo, path.join(scratch, "worktrees"), "own-stale-origin", { base: "origin/main", branch: "feature/own-origin" }), /could not fetch origin/);
+	});
+
+	test("keeps a local branch named like a remote's ref when that remote's fetch fails", async () => {
+		const repo = originRepo("local-upstream-name");
+		git(repo, "remote", "add", "upstream", path.join(scratch, "missing-upstream.git"));
+		git(repo, "branch", "upstream/release");
+		const tree = await createWorktree(repo, path.join(scratch, "worktrees"), "own-local-upstream", { base: "upstream/release", branch: "feature/own-local-upstream" });
+		assert.equal(git(tree.path, "rev-parse", "HEAD"), git(repo, "rev-parse", "upstream/release"));
+	});
+});

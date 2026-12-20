@@ -212,7 +212,7 @@ async function pushedHead(repo: string): Promise<string | undefined> {
 	return undefined;
 }
 
-/** Makes a worktree on a free `fork/<name>` branch from the branch of the repository at `cwd`: the worktree provider's, or else a git worktree under `root`. With `own`, the worktree is on the branch `own.branch` from the ref `own.base`, or on a kept local branch that `own.base` contains, else after `backUp` renames the kept branch, and lands only by a push of that branch. A taken directory gives `<name>-2`. An `own.base` equal to `own.branch` continues the kept local branch from its tip, and its commits land only once on the push remote, which a failed fetch leaves untrusted. Without `own.base`, a branch that exists on the push remote starts from its remote tip, else a new branch starts from the push remote's tip of the current branch or its default branch, never from local commits the remote lacks. Without `own`, the worktree leaves out the contribute copies on the branch, by `withoutCopies`, or else holds them and says why in `held`. */
+/** Makes a worktree on a free `fork/<name>` branch from the branch of the repository at `cwd`: the worktree provider's, or else a git worktree under `root`. With `own`, the worktree is on the branch `own.branch` from the ref `own.base`, or on a kept local branch that `own.base` contains, else after `backUp` renames the kept branch, and lands only by a push of that branch. A base on another remote is fetched from that remote first, and a failed fetch throws. A taken directory gives `<name>-2`. An `own.base` equal to `own.branch` continues the kept local branch from its tip, and its commits land only once on the push remote, which a failed fetch leaves untrusted. Without `own.base`, a branch that exists on the push remote starts from its remote tip, else a new branch starts from the push remote's tip of the current branch or its default branch, never from local commits the remote lacks. Without `own`, the worktree leaves out the contribute copies on the branch, by `withoutCopies`, or else holds them and says why in `held`. */
 export async function createWorktree(cwd: string, root: string, name: string, own?: { base?: string; branch?: string }): Promise<Worktree> {
 	if (own?.base && !own.branch) throw new Error("base needs a branch name for the new branch");
 	const repo = await gitOut(cwd, "rev-parse", "--show-toplevel");
@@ -227,6 +227,11 @@ export async function createWorktree(cwd: string, root: string, name: string, ow
 		await gitOut(repo, "check-ref-format", "--branch", branch);
 		fetched = (await git(repo, "fetch", "-q", "--prune", PUSH_REMOTE)).code === 0;
 		if ((await git(repo, "rev-parse", "--verify", "--quiet", `refs/remotes/${PUSH_REMOTE}/${branch}`)).code === 0) remoteTip = `${PUSH_REMOTE}/${branch}`;
+		const baseRemote = own.base?.replace(/^refs\/remotes\//, "").split("/")[0];
+		if (baseRemote && (await git(repo, "rev-parse", "--verify", "--quiet", `refs/heads/${own.base}^{commit}`)).code !== 0 && (await gitOut(repo, "remote")).split("\n").includes(baseRemote)) {
+			const base = baseRemote === PUSH_REMOTE ? { code: fetched ? 0 : 1, out: "" } : await git(repo, "fetch", "-q", "--prune", baseRemote);
+			if (base.code) throw new Error(`could not fetch ${baseRemote} for the base ${own.base}: ${base.out.trim()}`);
+		}
 		if (remoteTip && own.base && own.base !== branch) throw new Error(`${branch} already exists on ${PUSH_REMOTE}: leave out base to continue it`);
 	}
 	if (own?.base && own.base !== branch && (await git(repo, "rev-parse", "--verify", "--quiet", `${own.base}^{commit}`)).code !== 0 && (await git(repo, "rev-parse", "--verify", "--quiet", `refs/remotes/${PUSH_REMOTE}/${own.base}^{commit}`)).code === 0) own = { ...own, base: `${PUSH_REMOTE}/${own.base}` };
