@@ -29,6 +29,15 @@ TOTAL_SETTINGS = (
             " A pattern is text with `*` globs, matched against `host/owner/name`."
         ),
     ),
+    (
+        "reviews",
+        "max_queued",
+        0,
+        (
+            "Block gh pr create and contribute ready once this many PRs are"
+            " in the repo's merge queue. Whole number. 0 turns it off."
+        ),
+    ),
 )
 """The table, key, default and description of each setting."""
 
@@ -45,6 +54,10 @@ SEARCH_PRS = [
     '.items[].repository_url | sub(".*/repos/";"")',
 ]
 
+
+QUEUE_ROWS = (
+    ".data.repository.pullRequests.nodes[] | select(.mergeQueueEntry != null) | .number"
+)
 
 _HOSTED = 2
 """Slash count in a ``host/owner/name`` scope."""
@@ -96,5 +109,48 @@ def total_block(scope: str, cwd: str, brief: bool = False) -> str | None:
         f"{state}."
         " MUST NOT open a new review until some merge or close."
         " Only the user raises the limit, with `max_in_flight_total`"
+        " under `[reviews]` in llm-prompts' config.toml."
+    )
+
+
+def queue_block(
+    scope: str, cwd: str, brief: bool = False, number: int | None = None
+) -> str | None:
+    """Return why a PR in `scope` is refused by a full merge queue, or None.
+
+    ``brief`` gives a one-line form for CLI output instead of the agent-facing text.
+    PR ``number``, when already queued, keeps its slot, so it is never refused.
+    """
+    from .review_limit import QUEUED_PRS_QUERY, _gh, _split_host
+
+    try:
+        limit = int(read_config().get("reviews", {}).get("max_queued", 0))
+    except (AttributeError, TypeError, ValueError, OSError):
+        return None
+    if limit < 1:
+        return None
+    host, owner_repo = _split_host(scope)
+    owner, _, name = owner_repo.partition("/")
+    found = _gh(
+        cwd,
+        [
+            *("graphql", "--paginate", "-f", f"owner={owner}", "-f", f"name={name}"),
+            *("-f", f"query={QUEUED_PRS_QUERY}", "--jq", QUEUE_ROWS),
+        ],
+        host,
+    )
+    rows = (found or "").split()
+    if found is None or str(number) in rows:
+        return None
+    count = len(rows)
+    if count < limit:
+        return None
+    state = f"{count} PRs are in the merge queue of {owner_repo}, at limit {limit}"
+    if brief:
+        return f"{state} (`max_queued` under `[reviews]`)"
+    return (
+        f"{state}."
+        " MUST NOT open a new review until some merge."
+        " Only the user raises the limit, with `max_queued`"
         " under `[reviews]` in llm-prompts' config.toml."
     )

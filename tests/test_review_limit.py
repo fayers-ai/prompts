@@ -300,3 +300,20 @@ def test_the_block_names_the_open_prs_that_fill_the_cap(
     assert "#7 (fix/a)" in block
     assert "#9 (feat/c)" in block
     assert "#8" not in block
+
+
+@pytest.mark.parametrize(("queued", "blocked"), [("1\n1\n1\n", True), ("1\n", False)])
+def test_blocks_a_new_pr_once_the_merge_queue_holds_the_max_queued_prs(
+    open_prs: MagicMock,
+    isolated_config_dir: Path,
+    queued: str,
+    blocked: bool,
+) -> None:
+    config = isolated_config_dir / "config.toml"
+    config.write_text("[reviews]\nmax_in_flight = 50\nmax_queued = 3\n")
+    _queue_one(open_prs, queued)
+    result = _guard("gh pr create --fill")
+    assert bool(result and "merge queue" in (result.block or "")) is blocked
+    config.write_text("[reviews]\nmax_in_flight = 50\n")
+    _queue_one(open_prs, "1\n" * 9)
+    assert _guard("gh pr create --fill") is None
