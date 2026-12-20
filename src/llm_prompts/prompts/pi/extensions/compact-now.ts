@@ -1,6 +1,7 @@
 // Adds the compact_now tool, which ends the turn, replaces the session context with a summary and then continues the task. It refuses while the run the user's last message started has no reply text yet, unless a compaction note arrived after that message or the context is past ceiling_tokens, and then the continue message quotes it. The continue message also lists the last reload, restart and directory change the session finished.
 // The summary also gets a digest of the user and assistant text since the last compaction, capped at 4000 tokens.
 // A call refused for a missing reply is queued and runs when the run ends.
+// No llm-prompts compaction starts while another, its own or pi's, runs in the session.
 // Also appends a note to a main session's tool result once per start or compaction, when it has run compactTurns turns or compactMinutes minutes since then, or holds compactTokens context tokens (at most 3/4 of the model's context window), to compact and push more work to forks.
 // Config: compactTurns, compactMinutes and compactTokens in pi-context/forks.json (from `compact_turns`, `compact_minutes` and `compact_tokens` under `[session]` in config.toml). Without compactTurns and compactMinutes the note is off
 // Config: config.toml [context] ceiling_tokens (context tokens past which compact_now needs no reply text, default 160000)
@@ -90,10 +91,37 @@ const unansweredText = (entries: Entry[]) => {
 	return undefined;
 };
 
+const RUNNING: unique symbol = Symbol.for("llm-prompts.compacting");
+/** The session managers of the sessions with a compaction running, ours or pi's own. Every loaded copy of this file shares it through globalThis. */
+const shared = globalThis as { [RUNNING]?: WeakSet<object> };
+const running = shared[RUNNING] ?? new WeakSet<object>();
+shared[RUNNING] = running;
+const sessionOf = (ctx: Pick<ExtensionContext, "sessionManager">) => ctx.sessionManager;
+const isCompacting = (ctx: Pick<ExtensionContext, "sessionManager">) => running.has(sessionOf(ctx));
+
+/** Calls ctx.compact unless a compaction runs in the session. Returns whether it started. */
+function startCompact(ctx: ExtensionContext, options: NonNullable<Parameters<ExtensionContext["compact"]>[0]>) {
+	const id = sessionOf(ctx);
+	if (running.has(id)) return false;
+	running.add(id);
+	ctx.compact({
+		...options,
+		onComplete: (result) => {
+			running.delete(id);
+			options.onComplete?.(result);
+		},
+		onError: (error) => {
+			running.delete(id);
+			options.onError?.(error);
+		},
+	});
+	return true;
+}
+
 /** Compacts with pi's own summary, then sends the continue message, which quotes the user's last message when it has no reply yet. */
 export function compactAndContinue(pi: Pick<ExtensionAPI, "sendMessage">, ctx: ExtensionContext) {
 	const branch = branchOf(ctx.sessionManager) as unknown as Entry[];
-	ctx.compact({
+	startCompact(ctx, {
 		onComplete: () => sendContinue(pi, continueMessage(unansweredText(branch)?.text, doneActions(branch))),
 		onError: (error) => sendContinue(pi, `${COMPACT_FAILED}${error.message}. Continue the task.`),
 	});
@@ -106,7 +134,6 @@ export default function (pi: ExtensionAPI) {
 	let deferred: string | undefined;
 	/** A request whose turn ended. It starts at agent_end, as the loop may already stream the next request and a compaction aborts it. */
 	let ready: { instructions: string; unanswered?: string; done: string[]; scope?: "inherited" } | undefined;
-	let compacting = false;
 	let callResultEntryId: string | undefined;
 	let shutDown = false;
 
@@ -170,35 +197,28 @@ export default function (pi: ExtensionAPI) {
 	});
 
 	/** Any compaction, ours or pi's own, replaces a queued one. */
-	pi.on("session_before_compact", () => {
-		compacting = true;
+	pi.on("session_before_compact", (_event, ctx) => {
+		running.add(sessionOf(ctx));
 		deferred = undefined;
 	});
-	pi.on("session_compact", () => {
-		compacting = false;
-	});
-	pi.on("session_compact_failed", () => {
-		compacting = false;
-	});
+	pi.on("session_compact", (_event, ctx) => { running.delete(sessionOf(ctx)); });
+	pi.on("session_compact_failed", (_event, ctx) => { running.delete(sessionOf(ctx)); });
 
 	const startCompaction = (ctx: ExtensionContext, { instructions, unanswered, done, scope }: { instructions: string; unanswered?: string; done: string[]; scope?: "inherited" }) => {
 		deferred = undefined;
-		if (compacting) return;
-		compacting = true;
+		if (isCompacting(ctx)) return;
 		pendingSummary = instructions;
 		pendingScope = scope;
 		notify(ctx, "Compaction started");
-		ctx.compact({
+		startCompact(ctx, {
 			customInstructions: instructions,
 			onComplete: () => {
-				compacting = false;
 				whileLive(() => {
 					notify(ctx, "Compaction completed");
 					sendContinue(pi, continueMessage(unanswered, done));
 				});
 			},
 			onError: (error) => {
-				compacting = false;
 				pendingSummary = undefined;
 				pendingScope = undefined;
 				whileLive(() => {

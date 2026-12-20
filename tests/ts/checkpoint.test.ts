@@ -585,6 +585,23 @@ describe("context ceiling nudge", () => {
 		assert.deepEqual((await ceilingTurns([{ tokens: 130_000 }, { tokens: 110_000 }])).counts, [0, 0]);
 		assert.deepEqual((await ceilingTurns([{ tokens: 130_000 }, { tokens: 130_000, tool: "compact_now" }])).counts, [0, 0]);
 	});
+
+	test("does not compact while a queued compact_now compaction runs, as pi fails a compaction that overlaps another", async () => {
+		let tokens = 0;
+		const compacts: any[] = [];
+		const s = await session({ ceilingTokens: 120_000 }, { getContextUsage: () => ({ tokens }), compact: (options: any) => compacts.push(options) });
+		const compactNow = await loadExtension("compact-now");
+		assert.equal((await compactNow.callTool("compact_now", { instructions: "summary" }, s.ctx)).isError, true, "refused for a missing reply, so it waits for agent_end");
+		for (const turn of [130_000, 130_000]) {
+			tokens = turn;
+			await s.step(sized(0));
+			await s.ext.fire("turn_end", { toolResults: [{ toolName: "bash" }], toolResultEntryIds: [] }, s.ctx);
+		}
+		await compactNow.fire("agent_end", { messages: [] }, s.ctx);
+		await s.ext.fire("agent_end", { messages: [] }, s.ctx);
+		compacts.forEach((options) => options.onComplete());
+		assert.equal(compacts.length, 1);
+	});
 });
 
 describe("context ceiling nudge in a delegate", () => {
