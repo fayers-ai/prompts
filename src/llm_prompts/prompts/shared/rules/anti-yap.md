@@ -15,6 +15,8 @@ This binds a message to another agent as much as one to the user - one line wher
   A delegate's final reply MUST be a short summary plus its result ref. The summary MUST carry every decision, every ask and the key facts.{% endif +%}
 
 A delegate's final reply MUST NOT be a bare emoji. It MUST start with the format above.
+A delegate's final reply MUST NOT point at an earlier reply for its report.
+Only the final reply reaches the lead.
 
 # Wording
 
