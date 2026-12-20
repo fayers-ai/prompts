@@ -107,6 +107,48 @@ def test_transient_failure_is_retried_then_raises(
         rest.conditional_get("a", None)
 
 
+def test_unreachable_message_names_the_last_http_status(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("GH_TOKEN", "t")
+    monkeypatch.setattr(rest, "RETRY_DELAY_SECONDS", 0)
+
+    def down(request: Request, timeout: float) -> Reply:
+        raise http_error(503)
+
+    monkeypatch.setattr(rest, "urlopen", down)
+    with pytest.raises(WatchError, match=r"unreachable \(HTTP 503\)"):
+        rest.conditional_get("a", None)
+
+
+def test_unreachable_message_names_the_network_error_reason(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("GH_TOKEN", "t")
+    monkeypatch.setattr(rest, "RETRY_DELAY_SECONDS", 0)
+
+    def down(request: Request, timeout: float) -> Reply:
+        raise URLError("connection reset")
+
+    monkeypatch.setattr(rest, "urlopen", down)
+    with pytest.raises(WatchError, match=r"unreachable \(connection reset\)"):
+        rest.conditional_get("a", None)
+
+
+def test_unreachable_message_says_when_the_request_timed_out(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("GH_TOKEN", "t")
+    monkeypatch.setattr(rest, "RETRY_DELAY_SECONDS", 0)
+
+    def down(request: Request, timeout: float) -> Reply:
+        raise TimeoutError
+
+    monkeypatch.setattr(rest, "urlopen", down)
+    with pytest.raises(WatchError, match=r"unreachable \(timed out\)"):
+        rest.conditional_get("a", None)
+
+
 def test_missing_gh_raises_watch_error(fake_subprocess: FakeSubprocess) -> None:
     fake_subprocess.on("gh", "auth", "token", returncode=1, stderr="not logged in")
     with pytest.raises(WatchError):
