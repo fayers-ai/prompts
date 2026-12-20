@@ -12,7 +12,7 @@ description: Run a pipeline of delegates that each own one change from request t
 - Where the repo tracks work in issues, MUST file each new problem as a short issue per the `llm-prompts` skill's `issue-rules.md` part before starting its owner.
 - MUST get the user's approval for any item they did not request.
 - MUST track each item as its own memory `task/` entity.
-- MUST keep cross-change facts in one `batch/<name>` memory entity, linked to each `task/` with `depends-on`. An owner MUST write only its own `task/`.
+- MUST keep cross-change facts in one `knowledge/<name>` memory entity, linked to each `task/` with `depends-on`. An owner MUST write only its own `task/`.
 - SHOULD order work by gain.
 
 ## Owners
