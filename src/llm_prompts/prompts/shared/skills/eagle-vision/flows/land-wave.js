@@ -35,7 +35,7 @@ const makeNode = id => {
 }
 
 const COMMON = [
-  'This is a one-shot step of an approved Workflow build. Your task is the one stated below; any other question or request in inherited context is not your task. Do not SendMessage anyone - your return value is your report.',
+  'This is a one-shot step of an approved Workflow build. Your task is the one stated below; any other question or request in inherited context is not your task. The relayed user request is the one that started the lead\'s session. The lead already acted on it, including any pickup of a handoff doc, so it asks nothing of this step. Do your computed task. Do not SendMessage anyone - your return value is your report.',
   `Rules: in every shell call use "cd <absolute path> && <command>"; never call EnterWorktree; follow the plan's Constraints in the "${FOCUS} show" output for building, testing and committing; never run git push, raise reviews, deploy or do other network writes; never sleep or wait on another agent.`,
   'If a hook says a skill is required first, load that skill with the Skill tool and rerun the same command. If a tool call is permission-denied, stop and put the denial text verbatim in "denied".',
   'Search large files and logs with grep or rg via Bash, or a bounded Read, never whole. There is no Grep or Glob tool.',
