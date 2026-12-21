@@ -896,7 +896,12 @@ def point_git_at_decoy(
     """Export GIT_DIR and GIT_WORK_TREE for a decoy repo, returning its config path and text."""
     decoy = tmp_path.resolve() / "decoy"
     decoy.mkdir()
-    subprocess.run([str(shutil.which("git")), "init", "-q"], cwd=decoy, check=True)
+    subprocess.run(
+        [str(shutil.which("git")), "init", "-q"],
+        cwd=decoy,
+        check=True,
+        env=git_environ(),
+    )
     config = decoy / ".git" / "config"
     before = config.read_text()
     monkeypatch.setenv("GIT_DIR", str(decoy / ".git"))
