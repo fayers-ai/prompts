@@ -1,4 +1,4 @@
-"""Tests for the size, duplication and test-ratio checks."""
+"""Tests for the size and duplication checks."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from llm_prompts.home import state_dir
 
 pytestmark = pytest.mark.real_io
 
-CONFIG = "[quality]\nenabled = true\nmax_file_lines = 5\nmax_test_ratio = 1\nmin_test_ratio_lines = 1\n"
+CONFIG = "[quality]\nenabled = true\nmax_file_lines = 5\n"
 PYLINT_STUB = """#!/bin/sh
 echo "a.py:1: R0801 Similar lines in 2 files"
 echo "==a:[1:9]"
@@ -59,19 +59,18 @@ def _stub_pylint(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, script: str) -
     monkeypatch.setenv("PATH", f"{stub.parent}:/usr/bin:/bin")
 
 
-def test_flags_long_files_test_heavy_changes_and_duplicates(
+def test_flags_long_files_and_duplicates(
     isolated_config_dir: Path,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     repo = _repo(tmp_path / "r")
-    _write(repo, {"a.py": "x = 1\n" * 6, "tests/test_a.py": "y = 1\n" * 10})
+    _write(repo, {"a.py": "x = 1\n" * 6})
     _stub_pylint(tmp_path, monkeypatch, PYLINT_STUB)
 
     findings = limit_findings(repo)
 
     assert any("a.py: file has 6 lines" in line for line in findings)
-    assert any("10 test lines for 6 source lines" in line for line in findings)
     assert any(line.startswith("a.py:1: R0801") for line in findings)
     assert not any("other.py" in line or "a.py:3" in line for line in findings)
 
@@ -188,48 +187,6 @@ def test_skips_a_long_committed_file_that_was_only_renamed(
     _move(repo, "a.py", "b.py", staged)
 
     assert not any("b.py: file has" in line for line in limit_findings(repo))
-
-
-@pytest.mark.parametrize("staged", [True, False])
-def test_counts_only_the_lines_a_renamed_test_file_adds(
-    isolated_config_dir: Path, tmp_path: Path, staged: bool
-) -> None:
-    (isolated_config_dir / "config.toml").write_text(
-        "[quality]\nenabled = true\nmax_test_ratio = 1\n", encoding="utf-8"
-    )
-    repo = _repo(tmp_path / "r")
-    _write(repo, {"tests/test_a.py": "y = 1\n" * 10})
-    _commit(repo)
-    _move(repo, "tests/test_a.py", "tests/test_b.py", staged)
-    (repo / "a.py").write_text("x = 1\n", encoding="utf-8")
-
-    assert not any("test lines" in line for line in limit_findings(repo))
-
-
-def test_counts_only_the_test_lines_a_change_adds_on_net(
-    isolated_config_dir: Path, tmp_path: Path
-) -> None:
-    repo = _repo(tmp_path / "r")
-    _write(repo, {"tests/test_a.py": "y = 1\n" * 10, "a.py": "x = 1\n"})
-    _commit(repo)
-    _write(repo, {"tests/test_a.py": "y = 2\n" * 10, "a.py": "x = 1\n" * 3})
-
-    assert not any("test lines" in line for line in limit_findings(repo))
-
-
-@pytest.mark.parametrize(("source", "flagged"), [(1, False), (9, False), (10, True)])
-def test_checks_the_test_ratio_only_from_the_default_source_floor(
-    isolated_config_dir: Path, tmp_path: Path, source: int, flagged: bool
-) -> None:
-    (isolated_config_dir / "config.toml").write_text(
-        "[quality]\nenabled = true\n", encoding="utf-8"
-    )
-    repo = _repo(tmp_path / "r")
-    _write(
-        repo, {"tests/test_a.py": "y = 1\n" * 4 * source, "a.py": "x = 1\n" * source}
-    )
-
-    assert any("test lines" in line for line in limit_findings(repo)) is flagged
 
 
 def test_ruff_flags_complexity_over_our_limit_where_the_repo_sets_none(

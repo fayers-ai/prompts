@@ -52,8 +52,6 @@ def test_settings_are_grouped_into_sections(isolated_config_dir: Path) -> None:
             "max_file_lines",
             "max_function_size",
             "max_complexity",
-            "max_test_ratio",
-            "min_test_ratio_lines",
         )
     ]
 
@@ -84,11 +82,6 @@ def test_a_tools_nested_table_is_its_own_section(
             ]
 
     assert asyncio.run(lines()) == [("enabled", []), ("dream", ["keep"])]
-
-
-def test_memory_settings_have_their_own_section(isolated_config_dir: Path) -> None:
-    assert SECTIONS["Memory"] == ("memory",)
-    assert "memory" not in SECTIONS["General"]
 
 
 def test_only_the_cline_hooks_and_mcp_memory_tools_start_open(

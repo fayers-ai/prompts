@@ -10,11 +10,11 @@ from collections.abc import Container
 from pathlib import Path, PurePosixPath
 
 from cline_hooks.plugins.file_structure import MAX_FILES_PER_FOLDER
-from cline_hooks.quality.file_length import SOURCE_SUFFIXES, TEST_PATH, long_files
+from cline_hooks.quality.file_length import SOURCE_SUFFIXES, long_files
 
 from ..config.settings import configured
 from ..git.main_sync import run_git
-from .quality_files import added_lines, changed_files, renamed_from
+from .quality_files import changed_files, renamed_from
 
 _PYLINT_MESSAGE = re.compile(r"^\S+:\d+: R0801 ")
 _PYLINT_START = re.compile(r"^\S+:\d+: ")
@@ -79,24 +79,6 @@ def _crowded_folders(repo: Path, files: list[str], base: str) -> list[str]:
         if count >= MAX_FILES_PER_FOLDER
         and count > _base_file_count(repo, folder, base)
     ]
-
-
-def _test_heavy(repo: Path, files: list[str], base: str) -> list[str]:
-    ratio = int(configured("quality.max_test_ratio", repo))
-    counts = added_lines(repo, files, base).items()
-    tests = sum(
-        max(added - removed, 0)
-        for name, (added, removed) in counts
-        if TEST_PATH.search(name)
-    )
-    source = sum(added for name, (added, _) in counts if not TEST_PATH.search(name))
-    if (
-        source
-        and source >= int(configured("quality.min_test_ratio_lines", repo))
-        and tests > ratio * source
-    ):
-        return [f"{tests} test lines for {source} source lines, over {ratio} to 1"]
-    return []
 
 
 def _pylint_duplicates(pylint: str, cwd: Path, files: list[str]) -> list[list[str]]:
@@ -271,7 +253,7 @@ def _block(message: list[str], texts: dict[str, str], python: list[str]) -> list
 def limit_findings(
     cwd: str | Path, only: str | Path | None = None, base: str = "HEAD"
 ) -> list[str]:
-    """Return one line per size, folder, duplication or test-ratio finding in the changed code of the repo at ``cwd``, or in ``only``.
+    """Return one line per size, folder or duplication finding in the changed code of the repo at ``cwd``, or in ``only``.
 
     Empty when the repo is not opted in or nothing changed.
     """
@@ -281,6 +263,5 @@ def limit_findings(
     return [
         *_long_files(repo, files, base),
         *_crowded_folders(repo, files, base),
-        *_test_heavy(repo, files, base),
         *_duplicates(repo, files, base),
     ]
