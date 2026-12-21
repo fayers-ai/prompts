@@ -171,6 +171,11 @@ def _add_core_parsers(
         choices=REVIEW_RECEIPTS,
         help="scope after --scope printed the diff, clean after the filter printed [], findings after it printed findings, declined after every finding had a reason.",
     )
+    review_receipt_parser.add_argument(
+        "--commit",
+        default="",
+        help="review one commit: key the receipt by that commit's diff",
+    )
 
 
 def _add_dev_parser(

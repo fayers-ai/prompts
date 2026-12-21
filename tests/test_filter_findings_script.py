@@ -296,6 +296,26 @@ def test_a_review_receipt_outside_a_repo_fails(
         assert run_capturing_exit(cli.main) == 1
 
 
+def test_commit_mode_scopes_one_commit_and_writes_commit_receipts(
+    mod: ModuleType,
+    capsys: pytest.CaptureFixture[str],
+    fake_subprocess: FakeSubprocess,
+) -> None:
+    fake_subprocess.on("show", "abc", stdout="abc1234 a commit\n")
+    fake_subprocess.on("gh", "pr", "view", stdout="main\n")
+    code, out = _run(mod, capsys, "", "--scope", "--commit", "abc")
+    assert code == 0
+    assert "## Commit abc" in out
+    assert fake_subprocess.matching("fai-prompts") == [
+        ["fai-prompts", "review-receipt", "scope", "--commit", "abc"]
+    ]
+    fake_subprocess.commands.clear()
+    _run(mod, capsys, "[]", "--commit", "abc")
+    assert fake_subprocess.matching("fai-prompts") == [
+        ["fai-prompts", "review-receipt", "clean", "--commit", "abc"]
+    ]
+
+
 def _big_scope(fake_subprocess: FakeSubprocess) -> None:
     fake_subprocess.on("diff", "HEAD", stdout="".join(f"line {i}\n" for i in range(40)))
     fake_subprocess.on("gh", "pr", "view", stdout="main\n")

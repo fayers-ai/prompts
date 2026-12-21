@@ -13,6 +13,7 @@ description: "Review pending changes against the repo's review instructions, and
 - MUST read each untracked path and review the PR title and body where given.
 - MUST read each changed file in full, and the callers, consumers and config of each changed symbol or registry entry, as evidence.
 - MUST read each issue the PR closes or refs, and check its criteria.
+- To review one commit, MUST pass `--commit <sha>` to `--scope` and to the findings step. A clean review of every commit satisfies the push guard.
 
 ## Rules
 
