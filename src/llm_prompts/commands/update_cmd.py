@@ -26,8 +26,25 @@ from .helpers import _print_components, _print_held
 from .installed import _reexec_update, _server_code_hash
 
 
+def _leave_resolve_worktree(args: argparse.Namespace) -> None:
+    """Leave the resolve worktree, which the update removes, for the parent of its git common dir."""
+    from llm_prompts.git.main_sync import RESOLVE_WORKTREE, _Bail, resolve_worktree
+
+    cwd = Path.cwd()
+    if RESOLVE_WORKTREE not in cwd.parts:
+        return
+    try:
+        work = resolve_worktree(cwd)
+    except _Bail:
+        return
+    if cwd.is_relative_to(work):
+        args.only = [path.absolute() for path in args.only]
+        os.chdir(work.parent.parent)
+
+
 def run_update(args: argparse.Namespace, run: telemetry.Run) -> None:
     """Run the ``update`` command."""
+    _leave_resolve_worktree(args)
     if args.check:
         from llm_prompts.tools.auto_update import busy_message, lock
 
