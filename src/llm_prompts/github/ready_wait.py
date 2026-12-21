@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 from functools import partial
+from pathlib import Path
 import shutil
 import subprocess
 import sys
-from typing import TYPE_CHECKING
 
 from llm_prompts.common.exit_reason import ExitReason
 from llm_prompts.config.settings import configured
@@ -18,9 +18,6 @@ from llm_prompts.watch.core.source import WatchError
 from llm_prompts.watch.sources.pr.reviews import unresolved_threads
 
 from . import api as github_api
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 
 def _git() -> str:
@@ -89,6 +86,25 @@ def _is_checkout_of(repo: Path, owner: str, name: str) -> bool:
         return False
 
 
+def _known_checkout(owner: str, name: str) -> Path | None:
+    """Return a recorded primary checkout of ``owner/name`` that exists on disk.
+
+    Returns:
+        Its path, or None where none is recorded or the record is unreadable.
+    """
+    from llm_prompts.git.worktrees import CorruptRecord, load_entries, record_path
+
+    try:
+        entries = load_entries(record_path())
+    except CorruptRecord:
+        return None
+    for entry in entries:
+        path = Path(entry.repo)
+        if path.is_dir() and _is_checkout_of(path, owner, name):
+            return path
+    return None
+
+
 def post_local_review(
     repo: Path, owner: str, name: str, number: int, head: str = ""
 ) -> list[str]:
@@ -99,12 +115,17 @@ def post_local_review(
     """
     strict = bool(guards_active() and configured("reviews.require_local_review"))
     if strict and not _is_checkout_of(repo, owner, name):
-        return [
-            (
-                f"#{number}: run contribute ready from a checkout of {owner}/{name},"
-                " so its receipts can match"
-            )
-        ]
+        if (known := _known_checkout(owner, name)) is None:
+            return [
+                (
+                    f"#{number}: run contribute ready from a checkout of"
+                    f" {owner}/{name}, so its receipts can match."
+                    " None is recorded here. Run"
+                    f" `fai-prompts contribute ready --repo {owner}/{name}"
+                    f" --tier <tier> {number}` after `cd`ing into one"
+                )
+            ]
+        repo = known
     return _review_head(repo, owner, name, number, head)
 
 
