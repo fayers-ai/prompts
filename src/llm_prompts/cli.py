@@ -15,6 +15,7 @@ from .common.exit_reason import ExitReason
 from .config.cmd.settings import run_settings_command
 from .github import api as github_api  # ruff: ignore[unused-import]
 from .github.any_repo import checkout_of, require_target, run_open
+from .guards.commit.gate_run import run_test_receipt
 from .guards.receipts import REVIEW_RECEIPTS, record_review
 from .home import move_old_layout as move_old_layout
 from .home import set_root
@@ -417,6 +418,9 @@ def _run_command(
             record_review(Path.cwd(), REVIEW_RECEIPTS[args.receipt], args.commit)
             or None
         )
+
+    if args.command == "test-receipt":
+        return run_test_receipt(Path.cwd(), args.run) or None
 
     if args.command:
         run.begin(

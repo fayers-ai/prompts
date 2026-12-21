@@ -41,6 +41,7 @@ The current layer is the first empty `PLAN.md` section.
 - After Graph, MUST run `join` until clean, fixing or accepting each warning.
 - `PLAN.md` holds Constraints (build rules, facts, target branch), Checks (a `- <cmd>` per full gate command),
   Collect (a `- <cmd>` with `{test}`, failing on zero tests) and Later.
+- Checks MUST hold the repo's exact test command, such as `just`. Its `check-wave` pass on unchanged files stores the checkout's push test receipt.
 - Fill sections by editing, never the generated Graph, Scope, Nodes or frontmatter. Don't re-read `focus.py` output.
 
 ## Autonomy check
@@ -61,7 +62,7 @@ The current layer is the first empty `PLAN.md` section.
   Titles MUST pass `--check-title`. Each node stays one commit: fold each fix in with `git commit --fixup`,
   then MUST review that commit with `--commit <sha>` per `pr-review` before the push.
 - Each node's gate ends with a different-model review of its commit, stored as a commit review receipt. A release PR with one for every commit needs no other review.
-- A release PR goes from `EV_TARGET` to the repo's default branch.
+- A release PR goes from `EV_TARGET` to the repo's default branch. MUST push it from the checkout `check-wave` ran in, unchanged since.
   On a squash-only repo, after each one merges, the lead MUST merge that default branch into `EV_TARGET` before later nodes build.
 
 ## Build

@@ -169,7 +169,8 @@ def fake_fai_prompts(
     bin_dir.mkdir(exist_ok=True)
     tool = bin_dir / "fai-prompts"
     tool.write_text(
-        f'#!/bin/sh\n[ "$2" = --help ] && exit {help_code}\n'
+        '#!/bin/sh\n[ "$1" = test-receipt ] && exec sh -c "$3"\n'
+        f'[ "$2" = --help ] && exit {help_code}\n'
         f'echo "src/a.py:1: finding"\nexit {code}\n'
     )
     tool.chmod(0o755)

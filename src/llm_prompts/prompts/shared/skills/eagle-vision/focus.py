@@ -9,6 +9,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from collections.abc import Callable, Iterator, Mapping
@@ -864,11 +865,15 @@ def plan_checks(base: Path) -> list[str]:
     return parse_checks(parse_sections(plan_path(base).read_text()).get("Checks", ""))
 
 
-def failures(commands: list[str]) -> Iterator[tuple[str, int]]:
-    """Run commands in order, lazily yielding each failing one with its exit code."""
+def failures(commands: list[str], receipt: bool = False) -> Iterator[tuple[str, int]]:
+    """Run commands in order, lazily yielding each failing one with its exit code. With ``receipt``, each runs through `fai-prompts test-receipt`."""
     for cmd in commands:
         print(f"$ {cmd}", flush=True)
-        returncode = subprocess.run(cmd, shell=True, check=False).returncode
+        returncode = subprocess.run(
+            ["fai-prompts", "test-receipt", "--run", cmd] if receipt else cmd,
+            shell=not receipt,
+            check=False,
+        ).returncode
         if returncode != 0:
             yield cmd, returncode
 
@@ -941,10 +946,12 @@ def cmd_collect(base: Path, node_id: str) -> None:
 
 
 def cmd_check_wave(base: Path) -> None:
-    """Run every one of the plan's Checks, exiting 1 if any failed."""
+    """Run every one of the plan's Checks, exiting 1 if any failed. Where `fai-prompts` is on PATH, each runs through `fai-prompts test-receipt`."""
     require_plan(base)
     failed = False
-    for cmd, returncode in failures(plan_checks(base)):
+    for cmd, returncode in failures(
+        plan_checks(base), receipt=bool(shutil.which("fai-prompts"))
+    ):
         print(f"`{cmd}` exited {returncode}")
         failed = True
     if failed:

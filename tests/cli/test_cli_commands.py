@@ -51,6 +51,7 @@ class TestHelp:
             ([], "dev", "benchmark"),
             ([], "update", "session-telemetry"),
             ([], "update", "review-receipt"),
+            ([], "update", "test-receipt"),
             ([], "contribute", "pr"),
             ([], "settings", "doctor"),
             (["contribute"], "ready", "unready"),
