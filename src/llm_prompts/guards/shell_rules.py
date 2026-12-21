@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import logging
 import re
+import shlex
+from pathlib import PurePath
 from typing import Any, cast
 
 from cline_hooks.core.plugin import HookResult
@@ -56,12 +58,77 @@ _STASH_MESSAGE = (
 _STASH_READS = {"list", "show", "create"}
 _SCOPE_AND_CLEAN_MESSAGE = (
     "MUST NOT pipe, redirect or cut the `filter_findings.py --scope` output, nor pipe `[]` into it in the same shell call. "
-    "Run `--scope` alone, review its whole output, then pipe the findings or `[]`."
+    "Review its whole output before piping the findings or `[]`."
 )
 _EMPTY_FINDINGS = re.compile(r"\[\s*\]")
 _SCOPE_OUTPUT_SENT = re.compile(
     r"--scope(?:(?!;|&&|\n).)*?(?:(?<!\|)\|(?!\|)|(?<![\d&])>(?!&))"
 )
+
+
+def _word(text: str) -> str:
+    return shlex.quote(text) if re.search(r"\s", text) else text
+
+
+def _commit_option(words: list[str]) -> str:
+    """Return ` --commit <value>` for a plain value, ` --commit <commit>` for a computed one, else nothing."""
+    for index, word in enumerate(words):
+        if word.startswith("--commit="):
+            value = word.split("=", 1)[1]
+        elif word == "--commit" and index + 1 < len(words):
+            value = words[index + 1]
+        else:
+            continue
+        plain = re.fullmatch(r"[\w./~^@{}-]+", value)
+        return f" --commit {value if plain else '<commit>'}"
+    return ""
+
+
+def _script_path(words: list[str], script: str) -> str | None:
+    """Return the filter script path, resolving a `$NAME` word from an assignment in the command."""
+    if script.startswith("$"):
+        name = script.strip("${}")
+        script = next(
+            (w.split("=", 1)[1] for w in words if w.startswith(f"{name}=")), ""
+        )
+    unsafe = re.search(r"[$`;|&<>()]", script)
+    return script if "filter_findings.py" in script and not unsafe else None
+
+
+def _scope_call(command: str) -> tuple[str, str] | None:
+    """Return the runnable script call and `--commit` option of the command."""
+    try:
+        lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+        lexer.whitespace_split = True
+        words = list(lexer)
+    except ValueError:
+        return None
+    if "--scope" not in words or words.index("--scope") < 1:
+        return None
+    at = words.index("--scope")
+    script = _script_path(words, words[at - 1])
+    if script is None:
+        return None
+    before = words[at - 2] if at > 1 else ""
+    if PurePath(before).name in {"python", "python3"}:
+        call = f"{before} {_word(script)}"
+    elif before == "--script":
+        call = f"uv run --script {_word(script)}"
+    elif before == "run":
+        call = f"uv run {_word(script)}"
+    else:
+        call = f"python3 {_word(script)}"
+    return call, _commit_option(words)
+
+
+def _scope_message(command: str) -> str:
+    """Return the block text with the exact bare `--scope` command and the follow-up command."""
+    call, extra = _scope_call(command) or ("python3 <path to filter_findings.py>", "")
+    return (
+        f"{_SCOPE_AND_CLEAN_MESSAGE} "
+        f"Run this alone: `{call} --scope{extra}`. "
+        f"Then, in a later call, run `<findings JSON or []> | {call}{extra}`."
+    )
 
 
 def _sets_errexit_option(cmd: ParsedCommand, _all: list[ParsedCommand]) -> bool:
@@ -294,7 +361,7 @@ def _other_block(command: str, kwargs: dict[str, object]) -> str | None:
     if _parses_json_inline(command):
         return INLINE_JSON_MESSAGE
     if _hides_scope(command):
-        return _SCOPE_AND_CLEAN_MESSAGE
+        return _scope_message(command)
     if block := external_repo_block(command, (roots or [""])[0]) or raw_issue_block(
         command, (roots or [""])[0]
     ):
