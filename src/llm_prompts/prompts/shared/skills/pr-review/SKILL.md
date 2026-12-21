@@ -7,18 +7,18 @@ description: "Review pending changes against the repo's review instructions, and
 
 ## Scope
 
-- MUST run `python3 "{{SKILL_DIR}}/filter_findings.py" --scope` alone, and read its output directly.
+- MUST run `python3 "{{SKILL_DIR}}/filter_findings.py" --scope` alone, and read every page (`--page N`) of its output directly.
   MUST review all of it: uncommitted changes, unpushed commits, the diff against the PR base and the default branch, and untracked paths.
-  MUST read every page (`--page N`).
   MUST NOT pipe, redirect or truncate it.
 - MUST read each untracked path and review the PR title and body where given.
 - MUST read each changed file in full, and the callers, consumers and config of each changed symbol or registry entry, as evidence.
 - MUST read each issue the PR closes or refs, and check its criteria.
+- To review one commit, MUST pass `--commit <sha>` to `--scope` and to the findings step. A clean review of every commit satisfies the push guard.
 
 ## Rules
 
-- MUST read each repo review rule file matching a changed path, such as `.github/instructions/*.instructions.md` whose comma-separated `applyTo` globs match. MUST ignore `excludeAgent`.
-- MUST check each matching changed path against its file's rules.
+- MUST read each repo review rule file matching a changed path, such as `.github/instructions/*.instructions.md` whose comma-separated `applyTo` globs match, and check the path against its rules.
+  MUST ignore `excludeAgent`.
 - MUST follow the rules for each changed language and the repo's own conventions.
 - MUST check a prompt change against the change checklist in the repo's AGENTS.md or CONTRIBUTING.md, if any.
 - MUST find the design docs and decision records that apply: the repo's own (README, AGENTS.md, rule files, design and ADR folders) and any it links.
@@ -40,7 +40,7 @@ description: "Review pending changes against the repo's review instructions, and
 - MUST push back hard on unnecessary changes and tests, per the coding rules' smallest change.
   These include an unused extension point, local state a live check can replace, and an unrequested CLI option or doc.
   They include a second test of a behaviour another test covers, a test of a layer the goal test already runs, and a test not through the public entry point.
-- On your own diff before pushing, MUST first make those cuts. Check with `git diff --stat $(git merge-base <base> HEAD)` before and after that they shrank it.
+- On your own diff before pushing, MUST first make those cuts, and check that they shrank `git diff --stat $(git merge-base <base> HEAD)`.
   The no-apply rule below covers only the other findings.
 
 ## Report
@@ -57,9 +57,8 @@ JSON
 ```
 
 - MUST pipe `[]` only after reviewing all `--scope` output. The pushing session's receipt does not count.
-  A rebase keeping the diff keeps the push receipts. Readying needs a clean review of the PR head, so review again after a rebase.
-  After a guard block, review the diff again.
-- MUST NOT pipe `[]` to hide findings. The filter refuses `[]` after findings until the diff changes. To decline one, pipe it again with a `"declined"` reason.
+  A rebase keeping the diff keeps the push receipts. Readying needs a clean review of the PR head. Review again after a rebase or a guard block.
+- MUST NOT pipe `[]` to hide findings. To decline one, pipe it again with a `"declined"` reason.
 - MUST, on declining a Copilot finding, change the repo's Copilot review instructions so it stops raising that class.
   They live in `.github/instructions/` or `.github/copilot-instructions.md`, in the repo or its shared CI repo.
   Else MUST file an issue for it.

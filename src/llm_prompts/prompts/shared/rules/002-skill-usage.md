@@ -51,8 +51,8 @@ In a background session given a `CLAUDE_JOB_DIR`, you MUST use the `background-a
 {% endif %}
 ## PR review
 
-Before each push, PR creation or PR update, you MUST use the `pr-review` skill on your diff and PR text.
-MUST NOT push or open a PR until local tests pass and a reviewer on a different model from the writer's returns CLEAN. See `pr-review`'s `review-loop.md`.
+Before each push, PR creation or PR update, you MUST use the `pr-review` skill on your diff and PR text. A branch whose every commit already has a clean commit review needs only its PR text reviewed.
+MUST NOT push or open a PR until local tests pass and a reviewer on a different model from the writer's returns CLEAN, on the whole diff or on each of its commits. See `pr-review`'s `review-loop.md`.
 Where you cannot start such a reviewer, MUST ask the user for one. A delegate hands the review back to its lead instead.
 
 ## Handoff

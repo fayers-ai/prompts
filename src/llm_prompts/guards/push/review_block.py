@@ -15,6 +15,7 @@ from ..receipts import (
     review_key,
     review_store,
 )
+from ..review.commits import uncovered_commits
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -76,6 +77,16 @@ def missing_receipts(
         lines.append(
             "Missing receipt: clean review. This session wrote the clean receipt itself, so it does not count."
             " Have a separate reviewer session run both pr-review steps from a checkout of this diff."
+        )
+    uncovered = (
+        lines
+        and not has_findings(toplevel, key)
+        and uncovered_commits(toplevel, rev, session)
+    )
+    if uncovered:
+        listed = ", ".join(sha[:12] for sha in uncovered)
+        lines.append(
+            f"Or review each commit that lacks a clean commit review ({listed}): pass `--commit <sha>` to both pr-review steps."
         )
     return " ".join(lines)
 

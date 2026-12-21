@@ -58,10 +58,16 @@ def pr_base() -> str:
     return default_branch()
 
 
-def write_receipt(receipt: str) -> int:
+def write_receipt(receipt: str, commit: str = "") -> int:
     message = f"Could not store the {receipt} review receipt."
+    command = [
+        "fai-prompts",
+        "review-receipt",
+        receipt,
+        *(["--commit", commit] if commit else []),
+    ]
     try:
-        result = run("fai-prompts", "review-receipt", receipt, check=False)
+        result = run(*command, check=False)
     except FileNotFoundError:
         print(f"{message} llm-prompts was not found.", file=sys.stderr)
         return 0
@@ -82,7 +88,9 @@ def stdout_is_read() -> bool:
         return True
 
 
-def scope() -> str:
+def scope(commit: str = "") -> str:
+    if commit:
+        return f"## Commit {commit}\n{git('show', '--format=%H %s%n', commit)}\n"
     base = pr_base()
     sections = {"Uncommitted changes": git("diff", "HEAD")}
     if (
@@ -125,9 +133,9 @@ def paginate(report: str) -> list[str]:
     return [page.decode() for page in pages]
 
 
-def print_scope(page: int) -> int:
+def print_scope(page: int, commit: str = "") -> int:
     try:
-        report = scope()
+        report = scope(commit)
     except subprocess.CalledProcessError as error:
         command = " ".join(error.cmd)
         print(f"{command} failed: {error.stderr.strip()}", file=sys.stderr)
@@ -155,7 +163,7 @@ def print_scope(page: int) -> int:
         print(UNREAD_SCOPE, file=sys.stderr)
         return 1
     if page == total:
-        write_receipt("scope")
+        write_receipt("scope", commit)
     return 0
 
 
@@ -172,9 +180,15 @@ def main() -> int:
         default=1,
         help="with --scope, the page to print (default 1). Read every page",
     )
+    parser.add_argument(
+        "--commit",
+        default="",
+        metavar="SHA",
+        help="review only this commit's diff; with --scope print it, else record the receipts for it",
+    )
     args = parser.parse_args()
     if args.scope:
-        return print_scope(args.page)
+        return print_scope(args.page, args.commit)
     try:
         findings = parse_findings(sys.stdin.read())
     except (TypeError, ValueError) as error:
@@ -183,12 +197,13 @@ def main() -> int:
     kept = filter_findings(findings)
     print(json.dumps(kept, indent=2))
     if kept:
-        write_receipt("findings")
+        write_receipt("findings", args.commit)
     elif (
         write_receipt(
             "declined"
             if any(str(f.get("declined", "")).strip() for f in findings)
-            else "clean"
+            else "clean",
+            args.commit,
         )
         == FINDINGS_REFUSED
     ):

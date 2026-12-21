@@ -210,12 +210,17 @@ def review_key(toplevel: Path, rev: str = "HEAD") -> str:
     The base branch is `upstream`'s default branch in a fork, else `origin/HEAD`.
     """
     base = _git(toplevel, "merge-base", _review_base(toplevel), rev)
-    diff = base and subprocess.run(
-        ["git", "-C", str(toplevel), "diff", base.strip(), rev],
+    return _patch_id(toplevel, base.strip(), rev) if base else uuid.uuid4().hex
+
+
+def _patch_id(toplevel: Path, *diff_args: str) -> str:
+    """Return the stable patch-id of `git diff` with the arguments, "" for an empty diff, or a random value where git fails."""
+    diff = subprocess.run(
+        ["git", "-C", str(toplevel), "diff", *diff_args],
         capture_output=True,
         check=False,
     )
-    if not diff or diff.returncode:
+    if diff.returncode:
         return uuid.uuid4().hex
     if not diff.stdout:
         return ""
@@ -273,8 +278,10 @@ def has_findings(toplevel: Path, key: str) -> bool:
     return key in json.loads(stored or "[]")
 
 
-def record_review(directory: Path, command: str) -> int:
+def record_review(directory: Path, command: str, commit: str = "") -> int:
     """Store the review key of the repo holding the directory under the command, returning the exit code.
+
+    With ``commit``, store the review of that commit's diff instead.
 
     The `declined` receipt clears the findings and stores a clean one. The code is 1 outside a repo, and `FINDINGS_REFUSED` for a clean receipt on a diff whose review left findings.
     """
@@ -282,6 +289,10 @@ def record_review(directory: Path, command: str) -> int:
     if not toplevel:
         return 1
     top = Path(toplevel.strip())
+    if commit:
+        from .review.commits import record_commit_review
+
+        return record_commit_review(top, command, commit)
     key = review_key(top)
     if command == REVIEWED and has_findings(top, key):
         return FINDINGS_REFUSED
@@ -320,21 +331,30 @@ def _review_by(toplevel: Path, key: str) -> dict[str, str]:
 
 
 def reviewed(toplevel: Path, rev: str = "HEAD", session: str = "") -> bool:
-    """Report whether the revision's diff against `origin/HEAD` is empty or has both a scope and a clean review receipt, the clean one from a session other than a given ``session``.
+    """Report whether the revision's diff against `origin/HEAD` is empty, has both a scope and a clean review receipt, the clean one from a session other than a given ``session``, or has a clean commit review for each of its commits.
 
     shortcut: a repo without `origin/HEAD` counts as reviewed, upgrade when such a repo pushes PRs unreviewed.
     """
+    from .review.commits import uncovered_commits
+
     if _git(toplevel, "rev-parse", "--verify", "-q", "origin/HEAD") is None:
         return True
     key = review_key(toplevel, rev)
     store, receipts = review_store(toplevel), ReceiptStore()
-    return not key or (
-        not has_findings(toplevel, key)
-        and all(
-            key in json.loads(receipts.stored(store, command) or "[]")
-            for command in (REVIEW_SCOPED, REVIEWED)
+    return (
+        not key
+        or (
+            not has_findings(toplevel, key)
+            and all(
+                key in json.loads(receipts.stored(store, command) or "[]")
+                for command in (REVIEW_SCOPED, REVIEWED)
+            )
+            and not (session and _review_by(toplevel, key).get("session") == session)
         )
-        and not (session and _review_by(toplevel, key).get("session") == session)
+        or (
+            not has_findings(toplevel, key)
+            and not uncovered_commits(toplevel, rev, session)
+        )
     )
 
 

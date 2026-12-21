@@ -402,7 +402,10 @@ def _run_command(
         return None
 
     if args.command == "review-receipt":
-        return record_review(Path.cwd(), REVIEW_RECEIPTS[args.receipt]) or None
+        return (
+            record_review(Path.cwd(), REVIEW_RECEIPTS[args.receipt], args.commit)
+            or None
+        )
 
     if args.command:
         run.begin(
