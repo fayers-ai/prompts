@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 from typing import TYPE_CHECKING
 
-from ev_run import ERR_RE, UNOWNED_EXIT, HaltError, Run
+from ev_run import ERR_RE, UNOWNED_EXIT, HaltError, Run, run_logged
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -87,12 +87,21 @@ def smoke(run: Run) -> None:
         raise run.failed("smoke failed", log)
 
 
-def lint_findings(run: Run, raw: Path) -> list[str]:
-    """The sorted, unique findings of a raw lint log, without checkout paths or positions."""
-    paths = [
-        f"{line.split(' ', 1)[1]}/"
+def checkouts(run: Run) -> list[Path]:
+    """The node's checkout paths, its own first."""
+    return [
+        Path(line.split(" ", 1)[1])
         for line in run.value('ev_worktree_paths "$@"', run.name, run.dir).splitlines()
     ]
+
+
+def keep_stage(_reason: str) -> None:
+    """Leave the node's stage alone."""
+
+
+def lint_findings(run: Run, raw: Path) -> list[str]:
+    """The sorted, unique findings of a raw lint log, without checkout paths or positions."""
+    paths = [f"{p}/" for p in checkouts(run)]
     finding = re.compile(run.value('printf %s "$EV_LINT_RE"'))
     lines = [
         re.sub("|".join(map(re.escape, paths)), "", x)
@@ -109,34 +118,52 @@ def lint_base(run: Run) -> tuple[Path, Path]:
     return base / f"{run.fingerprint}.txt", base / f"{run.fingerprint}.rc"
 
 
+def lint_raw(run: Run, raw: Path) -> int:
+    """Run the lint hook into raw, with each checkout's new files intent-to-add, returning its exit code."""
+    for path in checkouts(run):
+        if run_logged(["git", "add", "-N", "."], cwd=path).returncode:
+            raise run.state(f"git add -N failed in {path}")
+    return run.hook("ev_lint", raw).returncode
+
+
 def baseline(run: Run) -> None:
     """Record the lint findings of the target, once per target."""
     found, code = lint_base(run)
     if code.exists():
         return
     raw = Path(f"{run.stem}-lint.raw")
-    exit_code = run.hook("ev_lint", raw).returncode
+    exit_code = lint_raw(run, raw)
     found.write_text("".join(f"{x}\n" for x in lint_findings(run, raw)))
     code.write_text(f"{exit_code}\n")
 
 
-def lint(run: Run) -> None:
-    """Fail on lint findings that the baseline lacks."""
-    if run.node_file("done").exists():
-        return
+def new_lint(run: Run, on_fail: Callable[[str], None]) -> None:
+    """Fail on lint findings that the baseline lacks, calling on_fail with each reason."""
     found, code = lint_base(run)
     if not code.exists():
         raise run.state(f"no lint baseline for {code.stem}")
     raw, new = Path(f"{run.stem}-lint.raw"), Path(f"{run.stem}-lint.new")
-    exit_code = run.hook("ev_lint", raw).returncode
+    exit_code = lint_raw(run, raw)
     added = sorted(set(lint_findings(run, raw)) - set(found.read_text().splitlines()))
     new.write_text("".join(f"{x}\n" for x in added))
     if added:
-        run.fail_node("lint: new findings")
-        raise run.failed("lint: new findings", new, re.compile(r""))
+        on_fail("lint: new findings")
+        raise run.failed("lint: new findings", new, ANY_LINE_RE)
     if exit_code and int(code.read_text()) == 0:
-        run.fail_node("lint exited non-zero, baseline 0")
+        on_fail("lint exited non-zero, baseline 0")
         raise run.failed(f"lint exited {exit_code}, baseline 0", raw)
+
+
+def lint(run: Run) -> None:
+    """Fail on lint findings that the baseline lacks."""
+    if not run.node_file("done").exists():
+        new_lint(run, run.fail_node)
+
+
+def lint_only(run: Run) -> None:
+    """Install the dependencies, then fail on lint findings the baseline lacks, leaving the node's stage alone."""
+    deps(run)
+    new_lint(run, keep_stage)
 
 
 def lost_test(run: Run, pkg: Path, file: str) -> bool:

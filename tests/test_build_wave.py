@@ -683,6 +683,18 @@ class TestBuildWave:
             f"{focus}checks {plan} cw-. {base} --touched ." in prompts["checks:wave-1"]
         )
 
+    def test_implementers_and_fixers_run_the_node_lint(self, bare: Project) -> None:
+        scenario = scripted_shell(
+            bare,
+            "alpha",
+            gate1=["GATE_FAIL build failed /logs/build.log"],
+            gate2=[f"GATE_PASS {_SHA}"],
+        )
+        prompts = {c["label"]: c["prompt"] for c in bare.run(scenario)["calls"]}
+        lint = f'focus.py" lint "{bare.plan}" alpha --wave 1 --stamp t1'
+        for label in ("impl:alpha", "fix1:alpha"):
+            assert lint in prompts[label], label
+
     def test_fixers_run_in_the_build_slot_for_two_rounds_with_the_node_test_allowed(
         self, bare: Project
     ) -> None:

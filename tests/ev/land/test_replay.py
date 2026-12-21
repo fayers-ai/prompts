@@ -83,4 +83,6 @@ def test_a_blocked_replay_escalates_the_conflict_and_merges_the_rest(
     assert out["result"]["stop"] == "escalation"
     labels = [c["label"] for c in out["calls"]]
     assert "replay:beta" in labels
+    replay = next(c["prompt"] for c in out["calls"] if c["label"] == "replay:beta")
+    assert f'focus.py" lint "{bare.plan}" beta --wave 1 --stamp t1' in replay
     assert not [label for label in labels if label.startswith(("gate4", "merge3"))]

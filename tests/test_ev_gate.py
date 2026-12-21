@@ -470,6 +470,39 @@ class TestLint:
         assert plan.focus("pass", str(plan.plan), "widget")[0] == 0
         assert plan.gate("--step", "lint") == (0, "")
 
+    def test_the_lint_command_reports_new_findings_and_keeps_the_stage(
+        self, plan: Plan
+    ) -> None:
+        plan.lint("a.py:3: E1 bad\n")
+        plan.baseline()
+        plan.start()
+        plan.node_in("built")
+        plan.lint("a.py:3: E1 bad\nb.py:1: E2 worse\n")
+        code, out = plan.focus("lint", str(plan.plan), "widget")
+        assert code == 1
+        assert out.startswith("GATE_FAIL lint: new findings ")
+        assert "b.py: E2 worse" in out
+        assert plan.stage("testing").exists()
+        assert not (plan.root / "ev0-widget.gate-rounds").exists()
+
+    def test_the_lint_command_installs_deps_and_passes_on_old_findings(
+        self, plan: Plan
+    ) -> None:
+        plan.lint("a.py:3: E1 bad\n")
+        plan.baseline()
+        plan.start()
+        plan.lint(f"{plan.here}/a.py:40: E1 bad\n")
+        (plan.here / "widget.py").write_text("x = 1\n")
+        assert plan.focus("lint", str(plan.plan), "widget") == (0, "")
+        assert (plan.plan / "deps.count").read_text().endswith("ev0-widget\n")
+
+    def test_new_files_are_intent_to_add_before_lint(self, plan: Plan) -> None:
+        plan.baseline()
+        plan.start()
+        (plan.here / "fresh.py").write_text("x = 1\n")
+        assert plan.gate("--step", "lint") == (0, "")
+        assert "fresh.py" in plan.git("ls-files", cwd=plan.here).split()
+
 
 class TestTests:
     """The `tests` command and the test commit record."""
