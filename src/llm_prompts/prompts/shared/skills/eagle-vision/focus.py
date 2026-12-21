@@ -1003,21 +1003,26 @@ def node_brief(base: Path, nodes: Nodes, node_id: str) -> str:
     )
 
 
+def plan_with_parent(base: Path) -> dict[str, str]:
+    """The plan sections, with empty early layers filled from the parent plan."""
+    sections = plan_without_nodes(base)
+    up = plan_path(base.absolute().parent)
+    above = parse_sections(up.read_text()) if up.is_file() else {}
+    sections.update({n: sections.get(n) or above.get(n, "") for n in SECTION_ORDER[:4]})
+    return sections
+
+
 def cmd_show(base: Path, node_id: str) -> None:
     """Print a node brief."""
     nodes = require_known_node(base, node_id)
-    print(render_plan(base.name, plan_without_nodes(base)), end="")
+    print(render_plan(base.name, plan_with_parent(base)), end="")
     print(node_brief(base, nodes, node_id), end="")
 
 
 def cmd_briefs(base: Path, out: Path | None = None) -> None:
     """Print every node's brief as JSON, or write one brief file per node to out."""
-    sections = plan_without_nodes(base)
+    sections = plan_with_parent(base)
     sections.pop("Graph", None)
-    if plan_path(base.absolute().parent).is_file():
-        above = parse_sections(plan_path(base.absolute().parent).read_text())
-        for name in SECTION_ORDER[:4]:
-            sections[name] = sections.get(name) or above.get(name, "")
     nodes = load_nodes(base)
     plan = render_plan(base.name, sections)
     briefs = {node_id: node_brief(base, nodes, node_id) for node_id in sorted(nodes)}

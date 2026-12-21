@@ -201,6 +201,11 @@ class TestPlanningAgents:
             ("Bash", {"command": 'focus.py add PLAN "Alpha"'}, ["alpha"]),
             ("Bash", {"command": 'focus.py set-test "PLAN" alpha "pytest"'}, ["alpha"]),
             ("Bash", {"command": 'focus.py rename PLAN gone "Alpha"'}, ["alpha"]),
+            (
+                "Bash",
+                {"command": 'uv run --script "/s/focus.py" set-test PLAN alpha "x"'},
+                ["alpha"],
+            ),
         ],
     )
     def test_node_is_matched_from_repl_code_and_focus_commands(

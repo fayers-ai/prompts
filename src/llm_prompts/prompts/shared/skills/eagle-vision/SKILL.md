@@ -5,7 +5,7 @@ description: Break a problem into an implementation graph, layer by layer, until
 
 # Eagle Vision
 
-Nodes build in parallel. You decide what, builders how.
+You decide what, builders how.
 
 ## Research
 
@@ -19,12 +19,12 @@ The current layer is the first empty `PLAN.md` section.
 1. Goal
 2. Approach
 3. Components
-4. Interfaces - only what crosses a component boundary (entry functions, data shapes, fixtures) with formats and usage, no internals or code
+4. Interfaces - only what crosses a component boundary (entry functions, data shapes, fixtures) with formats, usage, no internals or code
 5. Graph - nodes, dependencies, inputs, outputs and deletes (Interfaces items or existing symbols), scope (`/`-separated paths: files, DB objects, doc sections)
 6. Nodes - acceptance criteria, one node at a time
 
-- MUST write a layer to a plan file only once the user approves it, and start the next only on "next".
-- MUST explain items plainly, not bare paths or names, and show only the current layer or changes unless asked.
+- MUST write a layer only once the user approves it, and start the next only on "next".
+- MUST explain items plainly (not bare paths or names), showing only the current layer or changes unless asked.
 - MUST show Graph and Nodes only as `focus.py` output, after checking scope paths and inputs exist.
 - Every decision MUST use {{TOOL_ASK_QUESTION}} with a recommended option, context in the question, max 3 per call, rest held.
 - Each message MUST open with progress: layer or node, elapsed (`date`), time left (measured pace, else `?`).
@@ -42,14 +42,13 @@ The current layer is the first empty `PLAN.md` section.
 ## Plan directory
 
 - Manage it with `uv run --script "{{SKILL_DIR}}/focus.py" <command> <dir> ...` - `-h` per command.
-- Multi-repo: one sibling plan dir per repo, under a parent PLAN.md of only shared layers.
-- Cross-repo order MUST be `--depends <dir>/<node>`. Commands SHOULD run on the parent with `<dir>/<node>` ids.
+- Multi-repo: one sibling plan dir per repo, under a parent PLAN.md of only shared layers. Cross-repo order MUST be `--depends <dir>/<node>`. Commands SHOULD run on the parent with `<dir>/<node>` ids.
 - `set-test` sets criteria, `set-subject` the commit subject, `set-lead` a lead-run node's `release` (needs earlier nodes merged upstream) or `step`.
   Only `check` marks a node done.
-- After Graph, MUST run `join` until clean, and fix or accept each warning.
+- After Graph, MUST run `join` until clean, fixing or accepting each warning.
 - `PLAN.md` holds Constraints (build rules, facts, target branch), Checks (a `- <cmd>` per full gate command),
   Collect (a `- <cmd>` with `{test}`, failing on zero tests) and Later.
-- Fill sections by editing, never the generated Graph, Scope, Nodes or frontmatter. Trust `focus.py` output - don't re-read.
+- Fill sections by editing, never the generated Graph, Scope, Nodes or frontmatter. Don't re-read `focus.py` output.
 - Each node MUST be self-contained for a fresh session, no reasoning or history.
 
 ## Autonomy check
@@ -67,8 +66,9 @@ The current layer is the first empty `PLAN.md` section.
 ## PRs
 
 - PRs MUST follow `focus.py prs <dir>`: one per `lead: release` node, plus a tail per repo. Open, merge and `--mark` each as `--due` names it.
-  Titles MUST pass `--check-title`. Each node stays one commit, and review fixes fold in with `git commit --fixup`.
-- On a squash-only repo, the lead MUST merge the target into the plan branch after each release PR merges, before later nodes build.
+  Titles MUST pass `--check-title`. Each node stays one commit: fold review fixes in with `git commit --fixup`.
+- A release PR goes from `EV_TARGET` to the repo's default branch.
+  On a squash-only repo, after each one merges, the lead MUST merge that default branch into `EV_TARGET` before later nodes build.
 
 ## Build
 
@@ -79,8 +79,8 @@ The current layer is the first empty `PLAN.md` section.
   one {{TOOL_AGENT}} per `agent()` call, with{% endif %} `{plan: <dir>, skill: {{SKILL_DIR}}, scripts: <printed dir>, from, to, stamp}` (`probeOnly` first).
   On each stop, act and rerun with the returned args.
 {% endif %}
-- `<dir>/build.sh` overrides the hooks and settings in `hooks.sh`, each described there. `ev_lint` MUST run each fast check in the repo's check recipe.
-- `focus.py reopen <dir> <node>` returns a merged node to to-do unless a dependent started (`--force` overrides). `set-subject` may then change it.
+- `<dir>/build.sh` overrides `hooks.sh` hooks and settings, each described there. `ev_lint` MUST run each fast check in the repo's check recipe.
+- `focus.py reopen <dir> <node>` returns a merged node to to-do unless a dependent started (`--force` overrides), so `set-subject` may change it.
 - MUST fix each escalation (asking the user what only they decide), run `focus.py reset <dir> <node>`,
   then {% if has(FrontendCapability.ROLE_BUNDLES) %}`fork_resume` the fork{% else %}rerun{% endif %}.
 - On a `leadDue` stop, MUST ask the user, then run `focus.py lead <dir> <id> --run --stamp <stamp>` for each id.

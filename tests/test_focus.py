@@ -1203,6 +1203,21 @@ class TestShow:
         out = capsys.readouterr().out
         assert "- pytest" in out
 
+    def test_show_includes_the_parent_plan_layers(
+        self, mod: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        parent = tmp_path / "parent"
+        mod.cmd_init(parent)
+        sections = mod.parse_sections(mod.plan_path(parent).read_text())
+        sections["Goal"] = "Shared parent goal"
+        mod.plan_path(parent).write_text(mod.render_plan(parent.name, sections))
+        child = parent / "app"
+        mod.cmd_init(child)
+        mod.cmd_add(child, "widget", {})
+        capsys.readouterr()
+        mod.cmd_show(child, "widget")
+        assert "Shared parent goal" in capsys.readouterr().out
+
 
 class TestBriefs:
     """Tests for the briefs command's checker payload."""

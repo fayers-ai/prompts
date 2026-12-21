@@ -66,7 +66,9 @@ NODE_PATH = re.compile(
     r"([^\s\"'\\=:;&|()<>]+)/nodes/(?:(?:building|testing|done)/)?([A-Za-z0-9._-]+)\.md"
 )
 _ARG = r"\"[^\"]*\"|'[^']*'|[^\s\"']+"
-FOCUS_CALL = re.compile(rf"focus\.py\s+([a-z-]+)\s+({_ARG})\s+({_ARG})(?:\s+({_ARG}))?")
+FOCUS_CALL = re.compile(
+    rf"focus\.py[\x22']?\s+([a-z-]+)\s+({_ARG})\s+({_ARG})(?:\s+({_ARG}))?"
+)
 WRITE_COMMANDS = {
     "set-test",
     "set-subject",
