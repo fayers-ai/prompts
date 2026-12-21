@@ -265,7 +265,18 @@ describe("a writer that starts its own branch without a base", () => {
 		git(repo, "push", "-q", "origin", "HEAD:feature/pr");
 		const first = await writer(repo, "move-dirty");
 		commit(first.path, "a.txt", "1", "unlanded");
-		await assert.rejects(moveWorktree(first, path.join(scratch, "worktrees"), "move-dirty", "feature/pr"), /has not landed/);
+		await assert.rejects(moveWorktree(first, path.join(scratch, "worktrees"), "move-dirty", "feature/pr"), /has not landed \(unpushed: [0-9a-f]+ unlanded\), so it cannot move to feature\/pr/);
 		assert.ok(fs.existsSync(first.path));
+	});
+
+	test("a writer whose commit already landed on the upstream moves to another branch", async () => {
+		const repo = originRepo("move-landed");
+		git(repo, "push", "-q", "origin", "HEAD:feature/pr");
+		const first = await writer(repo, "move-landed");
+		commit(first.path, "a.txt", "1", "landed work");
+		commit(repo, "a.txt", "2", "landed work (#7)");
+		git(repo, "push", "-q", "origin", "HEAD:main");
+		const tree = await moveWorktree(first, path.join(scratch, "worktrees"), "move-landed", "feature/pr");
+		assert.equal(git(tree.path, "symbolic-ref", "--short", "HEAD"), "feature/pr");
 	});
 });
