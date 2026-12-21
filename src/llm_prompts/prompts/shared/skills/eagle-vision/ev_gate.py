@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import re
+import shutil
 from typing import TYPE_CHECKING
 
 from ev_run import ERR_RE, OUTSIDE_EXIT, HaltError, Run, run_logged
@@ -22,7 +23,7 @@ ANY_LINE_RE = re.compile(r"")
 NO_COMMIT = "-"
 UNBUILT_RE = re.compile(r"ModuleNotFoundError|ImportError|Cannot find module")
 STEPS = {
-    "GATE": ["sync", "deps", "build", "format", "lint", "check", "commit"],
+    "GATE": ["sync", "deps", "build", "format", "lint", "quality", "check", "commit"],
     "PROBE": ["add", "sync", "deps", "setup", "build", "smoke", "baseline"],
     "TESTS": ["files", "build", "collect"],
 }
@@ -206,6 +207,31 @@ def lint_only(run: Run) -> None:
     new_lint(run, keep_stage)
 
 
+def quality_skip() -> str:
+    """Why the quality step cannot run, or an empty string when it can."""
+    if not shutil.which("fai-prompts"):
+        return "no fai-prompts on PATH"
+    if run_logged(["fai-prompts", "quality-check", "--help"]).returncode:
+        return "installed fai-prompts has no quality-check"
+    return ""
+
+
+def quality(run: Run) -> None:
+    """Fail on the push guard's code-quality findings in the node's changes."""
+    if run.node_file("done").exists():
+        return
+    skip = quality_skip()
+    if skip:
+        print(f"{run.prefix}_NOTE quality: skipped, {skip}")
+        return
+    log = Path(f"{run.stem}-quality.log")
+    if run_logged(
+        ["fai-prompts", "quality-check", "--base", run.target], log, cwd=run.checkout()
+    ).returncode:
+        run.fail_node("quality: findings")
+        raise run.failed("quality: findings", log, ANY_LINE_RE)
+
+
 def lost_test(run: Run, pkg: Path, file: str) -> bool:
     """Whether a recorded test file is gone, or equals the target's."""
     if not (pkg / file).exists():
@@ -353,6 +379,7 @@ ACTIONS: dict[str, dict[str, Callable[[Run], None]]] = {
         "baseline": baseline,
         "format": fix_format,
         "lint": lint,
+        "quality": quality,
         "check": check,
         "commit": commit,
     },

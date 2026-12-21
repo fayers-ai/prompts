@@ -167,6 +167,17 @@ def _run_rule_gate(args: argparse.Namespace) -> int:
     return run_rule_gate(args)
 
 
+def _run_quality_check(args: argparse.Namespace) -> int:
+    """Run the ``quality-check`` command."""
+    from .guards.quality_gate import quality_block
+    from .guards.receipts import gate_label
+
+    block = quality_block(Path.cwd(), gate_label(Path.cwd()), args.base)
+    if block:
+        print(block)
+    return int(bool(block))
+
+
 def _run_session(args: argparse.Namespace) -> int:
     """Run the ``session`` command."""
     from .session.build import build
@@ -423,6 +434,7 @@ def _run_command(
         "issue": _run_issue,
         "dev": _run_benchmark,
         "rule-gate": _run_rule_gate,
+        "quality-check": _run_quality_check,
         "session": _run_session,
     }
     if args.command in runners:

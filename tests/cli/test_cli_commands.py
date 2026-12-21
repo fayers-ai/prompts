@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
-from unittest.mock import patch
+from unittest.mock import ANY, patch
 
 from conftest import run_capturing_exit
 import pytest
@@ -88,6 +88,23 @@ class TestSizeReportSubcommand:
             main()
         mock_report.assert_called_once_with(tmp_path)
         assert capsys.readouterr().out == "REPORT\n"
+
+
+class TestQualityCheckSubcommand:
+    @pytest.mark.parametrize(("block", "code"), [("", 0), ("BLOCKED", 1)])
+    def test_quality_check_prints_the_block_and_exits_1_on_one(
+        self, capsys: pytest.CaptureFixture[str], block: str, code: int
+    ) -> None:
+        with (
+            patch("sys.argv", ["llm-prompts", "quality-check", "--base", "main"]),
+            patch("llm_prompts.guards.receipts.gate_label", return_value="just"),
+            patch(
+                "llm_prompts.guards.quality_gate.quality_block", return_value=block
+            ) as mock_block,
+        ):
+            assert run_capturing_exit(main) == code
+        mock_block.assert_called_once_with(ANY, "just", "main")
+        assert capsys.readouterr().out == (f"{block}\n" if block else "")
 
 
 class TestReadyWait:

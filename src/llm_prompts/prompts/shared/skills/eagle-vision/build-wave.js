@@ -187,6 +187,7 @@ const gateLoop = async (n, s, first = 1) => {
     const r = await withBuildSlot(() => call(gatePrompt(n, first + round), { label: `gate${first + round}:${n.id}`, phase: 'Gate', agentType: RUNNER, schema: MARKERS }))
     if (!r || r.denied) return fail(n, 'escalate', r ? `denied: ${r.denied}` : 'gate returned nothing')
     const g = gateMarks(r)
+    for (const note of marks(r, 'GATE_NOTE')) log(`gate${first + round}:${n.id}: ${note}`)
     if (g.state) return fail(n, 'escalate', `gate state: ${g.state}`)
     if (g.escalate) return fail(n, 'failed', g.escalate)
     if (!g.fail) return g.pass ? { ok: true, id: n.id, status: 'passed', commit: g.pass, branch: s.branch } : fail(n, 'escalate', `gate printed no GATE_PASS, GATE_FAIL or GATE_STATE (output: ${r.lines.join(' | ') || 'no markers'})`)

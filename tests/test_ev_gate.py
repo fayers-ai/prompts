@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import os
 from pathlib import Path
 import re
 import shutil
@@ -17,7 +18,7 @@ from support.git_repo import git
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-pytestmark = pytest.mark.real_io
+pytestmark = [pytest.mark.real_io, pytest.mark.usefixtures("clean_fai_prompts")]
 ESCALATE = "widget failed {} rounds: stop and escalate to the lead, do not retry"
 HOOKS = """\
 ev_deps() { echo "$1" >> "$EV_PLAN/deps.count"; }
@@ -157,6 +158,30 @@ def plan(tmp_path: Path, plan_template: Path) -> Iterator[Plan]:
     shutil.rmtree(p.root, ignore_errors=True)
 
 
+def fake_fai_prompts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, code: int, help_code: int = 0
+) -> None:
+    """Put a fai-prompts on PATH that prints a finding and exits with code.
+
+    It exits with help_code on --help.
+    """
+    bin_dir = tmp_path / "fai-bin"
+    bin_dir.mkdir(exist_ok=True)
+    tool = bin_dir / "fai-prompts"
+    tool.write_text(
+        f'#!/bin/sh\n[ "$2" = --help ] && exit {help_code}\n'
+        f'echo "src/a.py:1: finding"\nexit {code}\n'
+    )
+    tool.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ['PATH']}")
+
+
+@pytest.fixture
+def clean_fai_prompts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make the gate's quality step find nothing, never running a real fai-prompts."""
+    fake_fai_prompts(tmp_path, monkeypatch, 0)
+
+
 class TestGateSteps:
     """The steps of `gate`, run one at a time."""
 
@@ -268,6 +293,41 @@ class TestGateSteps:
         assert plan.gate("--step", "commit") == (
             1,
             "GATE_STATE the node is not in nodes/done\n",
+        )
+
+
+class TestQuality:
+    """The gate's quality step, which runs the push guard's code-quality checks."""
+
+    def test_findings_fail_the_node_with_their_lines(
+        self, plan: Plan, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        fake_fai_prompts(tmp_path, monkeypatch, 1)
+        plan.start()
+        assert plan.gate("--step", "build")[0] == 0
+        code, out = plan.gate("--step", "quality")
+        assert code == 1
+        assert out.startswith("GATE_FAIL quality: findings ")
+        assert "GATE_DETAIL src/a.py:1: finding" in out
+        assert (plan.plan / "nodes" / "widget.md").exists()
+
+    def test_no_findings_pass(
+        self, plan: Plan, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        fake_fai_prompts(tmp_path, monkeypatch, 0)
+        plan.start()
+        assert plan.gate("--step", "build")[0] == 0
+        assert plan.gate("--step", "quality") == (0, "")
+
+    def test_a_fai_prompts_without_quality_check_is_skipped_with_a_visible_line(
+        self, plan: Plan, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        fake_fai_prompts(tmp_path, monkeypatch, 2, help_code=2)
+        plan.start()
+        assert plan.gate("--step", "build")[0] == 0
+        assert plan.gate("--step", "quality") == (
+            0,
+            "GATE_NOTE quality: skipped, installed fai-prompts has no quality-check\n",
         )
 
 

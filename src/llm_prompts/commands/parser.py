@@ -176,6 +176,15 @@ def _add_core_parsers(
         default="",
         help="review one commit: key the receipt by that commit's diff",
     )
+    quality_check_parser = subparsers.add_parser(
+        "quality-check",
+        help="Print the code-quality findings that block git push in the changes since --base, exiting 1 when there are any.",
+    )
+    quality_check_parser.add_argument(
+        "--base",
+        default="origin/HEAD",
+        help="the ref whose merge-base with HEAD starts the checked changes",
+    )
 
 
 def _add_dev_parser(
