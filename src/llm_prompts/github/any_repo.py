@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any
 from ..common.exit_reason import ExitReason
 from . import api as github_api
 from .body.check import body_report, pr_template_or_empty
-from .pr_title import strip_issue_refs
+from .pr_title import strip_issue_refs, title_problem
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -185,6 +185,7 @@ def _open_branch(item: QueuedOpen, *, queue: bool = True) -> tuple[int, bool]:
     limit = contribute._review_limit_block(checkout, branch)
     blocks = [
         *report.problems,
+        title_problem(checkout, item.title or contribute.pr_title(commits)),
         _stacked_block(checkout, remote, base),
         contribute._review_block(checkout, branch),
         _push_gate_block(checkout, branch, base, remote),
