@@ -147,7 +147,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			assertMayStart(role);
 			const repeat = repeatNote(registry.all(), params.work);
 			const base = homeOf(ctx);
-			const name = forkName(registry, params.name, (params as { [STUB_SOURCE]?: Run })[STUB_SOURCE] !== undefined);
+			const name = forkName(registry, params.name, (params as { [STUB_SOURCE]?: Run })[STUB_SOURCE] !== undefined, params.task);
 			const inherited = source && (source.target ?? source.cwd);
 			const targetPath = params.target ?? (inherited && (source?.target !== undefined && !fs.existsSync(path.resolve(base, expandHome(inherited))) ? source.cwd : inherited));
 			const dir = path.resolve(base, expandHome(targetPath ?? "."));
@@ -234,7 +234,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			const stub = `stub-${hash}`;
 			const dir = path.join(stubsDir(), hash);
 			const lock = `${dir}.lock`;
-			const child = { name: forkName(registry, params.name), task: params.task };
+			const child = { name: forkName(registry, params.name, false, params.task), task: params.task };
 			const common = { role: params.role, target: params.target, work: params.work, turns: params.turns, priority: params.priority };
 			const source: Run = { id: hash, name: stub, role: role.name, state: "done", task: "", model, files: dir, cwd: homeOf(ctx), startedAt: 0 };
 			const startChild = (task: ForkTask) => forkTool.execute(toolCallId, { ...common, ...task, [STUB_SOURCE]: source, [AGENT_TYPE]: agentOf(params) } as Static<typeof forkParams>, signal, onUpdate, ctx);

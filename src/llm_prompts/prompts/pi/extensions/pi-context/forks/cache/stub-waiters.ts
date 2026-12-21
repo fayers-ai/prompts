@@ -2,18 +2,21 @@
 import { randomUUID } from "node:crypto";
 import type { ExtensionAPI, SessionEntry } from "@earendil-works/pi-coding-agent";
 import { entriesOf } from "../../branch.ts";
-import { CONTINUING_STARTS, type Registry, type StubWaiter } from "../../registry.ts";
+import { CONTINUING_STARTS, isLive, type Registry, type StubWaiter } from "../../registry.ts";
 
 export const STUB_WAITERS = "stub-waiters";
 
 type Waiter = { name: string; params: Record<string, unknown> };
 
-/** Names a new fork `name`, or a random name. Throws when a cold worker of that name waits for its stub, as both would start in one worktree, unless `starting` is that worker. */
-export function forkName(registry: Registry, name = `fork-${randomUUID().slice(0, 6)}`, starting = false): string {
+/** Names a new fork `name`, or a random name. Throws when a cold worker of that name waits for its stub, as both would start in one worktree, unless `starting` is that worker. Throws when a live fork of that name runs the same `task`, as that is a duplicate run. */
+export function forkName(registry: Registry, name = `fork-${randomUUID().slice(0, 6)}`, starting = false, task?: string): string {
 	const stub = starting ? undefined : registry.stubWaiters.get(name)?.waitsFor;
 	if (stub) throw new Error(`fork ${name} waits for ${stub} to start. Run fork_cancel on it first, or pick another name`);
+	if (!starting && task !== undefined && runsTask(registry, name, task)) throw new Error(`fork ${name} is already running this task. Wait for its result, or run fork_steer on it`);
 	return name;
 }
+
+const runsTask = (registry: Registry, name: string, task: string) => registry.all().some((run) => isLive(run) && !run.stub && run.name === name && run.task === task);
 
 /** Tracks the cold workers waiting on a stub build in `registry`. `closing` tells whether the session is shutting down. */
 export function stubWaiters(pi: ExtensionAPI, closing: () => boolean, registry: Registry) {
