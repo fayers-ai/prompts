@@ -244,10 +244,19 @@ const gateLoop = async (n, s, first = 1) => {
   return fail(n, 'failed', `gate still failing after ${MAX_FIX_ROUNDS} fix rounds: ${last.reason}`, last.log)
 }
 
+const probeFailure = async p => {
+  const r = await withBuildSlot(() => call(probePrompt(p), { label: `probe:${p.dir}`, phase: 'Setup', agentType: RUNNER, schema: MARKERS }))
+  if (!r || r.denied) return r ? `denied: ${r.denied}` : 'probe returned nothing'
+  const g = gateMarks(r)
+  return g.state || (g.fail ? `${g.fail.reason} (log ${g.fail.log})` : g.escalate ? g.escalate : g.exit === '0' ? '' : 'probe did not finish')
+}
+
 const replayWave = async () => {
   const n = { ...makeNode(REPLAY.id), pkgDir: REPLAY.pkgDir }
   const patch = `${LOGS}/replay-${n.name}.patch`
   const miss = (cause, saved = ` (change saved in ${patch})`) => result({ escalations: [{ what: n.id, reason: cause + saved }] })
+  const probed = await probeFailure(probeOf(n.dir))
+  if (probed) return miss(`replay probe failed: ${probed}`, '')
   const prep = await call(replayPrepPrompt(n, REPLAY.branch, 'the target branch', patch), { label: `replayprep:${n.id}`, phase: 'Replay', agentType: RUNNER, schema: MARKERS })
   const bad = !prep || prep.denied ? stopReason(prep, 'replay prep') : marks(prep, 'REPLAY_FAIL')[0] || (!marks(prep, 'REPLAY_READY').length && 'no REPLAY_READY')
   if (bad) return miss(`replay prep failed: ${bad}`, '')
@@ -294,13 +303,6 @@ log(`wave ${WAVE}: ${nodes.length} node(s)`)
 
 const cpus = Number(marks(scout, 'SCOUT_CPUS')[0])
 if (cpus) { buildCapMax = Math.max(1, Math.floor(cpus / 2)); buildCap = Math.max(1, Math.floor(cpus / 3)) }
-
-const probeFailure = async p => {
-  const r = await withBuildSlot(() => call(probePrompt(p), { label: `probe:${p.dir}`, phase: 'Setup', agentType: RUNNER, schema: MARKERS }))
-  if (!r || r.denied) return r ? `denied: ${r.denied}` : 'probe returned nothing'
-  const g = gateMarks(r)
-  return g.state || (g.fail ? `${g.fail.reason} (log ${g.fail.log})` : g.escalate ? g.escalate : g.exit === '0' ? '' : 'probe did not finish')
-}
 
 const probeReport = await Promise.all([...new Set(nodes.map(n => n.dir))].map(async dir => {
   const p = probeOf(dir)
