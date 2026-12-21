@@ -18,7 +18,11 @@ Proposed.
 
 ## Decision
 
-Keep whole-file overrides and pin each one to the core file it was copied from. The overlay folder holds `overlay.lock` and a `.base/` copy of each pinned file. On update, fai 3-way merges the override, the base and the new core file. A clean merge moves the base. A conflict leaves the override unchanged and warns the user. `contribute` sends the diff from base to override as a PR. Existing overlays migrate by matching their files to a release.
+Keep whole-file overrides and pin each one to the core file it was copied from. The overlay folder
+holds `overlay.lock` and a `.base/` copy of each pinned file. On update, fai 3-way merges the
+override, the base and the new core file. A clean merge moves the base. A conflict leaves the
+override unchanged and warns the user. `contribute` sends the diff from base to override as a PR.
+Existing overlays migrate by matching their files to a release.
 
 ## Consequences
 

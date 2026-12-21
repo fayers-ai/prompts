@@ -1,6 +1,10 @@
 # uv-workspace monorepo
 
-This design moves core, prompts, hooks and memory into one uv workspace in fayers-ai/prompts. The decision is [ADR 0007](adr/0007-uv-workspace-monorepo.md). The move is a later step of Epic [#2872](https://github.com/fayers-ai/prompts/issues/2872). It starts only after [ADR 0006](adr/0006-migration-and-tracking.md) steps 1 to 4 are done. Nothing else in the Epic depends on it.
+This design moves core, prompts, hooks and memory into one uv workspace in fayers-ai/prompts. The
+decision is [ADR 0007](adr/0007-uv-workspace-monorepo.md). The move is a later step of Epic
+[#2872](https://github.com/fayers-ai/prompts/issues/2872). It starts only after [ADR
+0006](adr/0006-migration-and-tracking.md) steps 1 to 4 are done. Nothing else in the Epic depends on
+it.
 
 ## Packages
 
@@ -33,20 +37,26 @@ Core holds data and declarations only. It depends on no other fai package.
 | llm-prompts | fai-core, cline-hooks | none |
 | mcp-memory | fai-core, cline-hooks | llm-prompts |
 
-Today these links are git sources in `[tool.uv.sources]`. For example, llm-prompts pins `cline-hooks` to fayers-ai/hooks, and mcp-memory pins `llm-prompts` and `cline-hooks` in its dev group. After the move, each becomes a workspace source:
+Today these links are git sources in `[tool.uv.sources]`. For example, llm-prompts pins
+`cline-hooks` to fayers-ai/hooks, and mcp-memory pins `llm-prompts` and `cline-hooks` in its dev
+group. After the move, each becomes a workspace source:
 
 ```toml
 [tool.uv.sources]
 cline-hooks = { workspace = true }
 ```
 
-Entry points stay as they are. Hooks still finds the prompts and memory plugins through `cline_hooks` entry points, not through imports. Third-party dependencies, such as pydantic in hooks and memory, resolve to one version in the shared lock.
+Entry points stay as they are. Hooks still finds the prompts and memory plugins through
+`cline_hooks` entry points, not through imports. Third-party dependencies, such as pydantic in hooks
+and memory, resolve to one version in the shared lock.
 
 ## Move order
 
 Each step is one PR in prompts. Each move keeps the package's git history with `git filter-repo --to-subdirectory-filter` and a merge.
 
-1. Move the prompts code into `packages/prompts`. Add the root workspace `pyproject.toml`. This step changes no package, but the prompts `source` path for installs moves to `packages/prompts`. A release of `install.sh` and `update` that use the new path must ship before this step.
+1. Move the prompts code into `packages/prompts`. Add the root workspace `pyproject.toml`. This step
+   changes no package, but the prompts `source` path for installs moves to `packages/prompts`. A
+   release of `install.sh` and `update` that use the new path must ship before this step.
 2. Move core into `packages/core`. Core has no fai dependencies, so it is the first package moved in after prompts.
 3. Move hooks into `packages/hooks`. Point prompts at core and hooks as workspace sources.
 4. Move memory into `packages/memory`. Point it at core, hooks and prompts as workspace sources.
@@ -56,7 +66,9 @@ Each step ends with the full test suite passing for every moved package. A step 
 
 ## CI after the move
 
-Today prompts runs `ci.yml`. It runs `just ci-checks`, then pytest in three shards with `just test-cov`, then a coverage combine and a size report on PRs. It uses the shared `setup` and `tested-tree` actions from fayers-ai/ci.
+Today prompts runs `ci.yml`. It runs `just ci-checks`, then pytest in three shards with
+`just test-cov`, then a coverage combine and a size report on PRs. It uses the shared `setup` and
+`tested-tree` actions from fayers-ai/ci.
 
 After the move:
 
@@ -69,7 +81,9 @@ After the move:
 
 ## Releases after the move
 
-Today `release-please-config.json` has one package `"."` with `include-component-in-tag: false`. Tags are `vX.Y.Z`. `releases.yml` in fayers-ai/ci runs release-please daily over the repos in its `repos.json`, with no dispatch.
+Today `release-please-config.json` has one package `"."` with `include-component-in-tag: false`.
+Tags are `vX.Y.Z`. `releases.yml` in fayers-ai/ci runs release-please daily over the repos in its
+`repos.json`, with no dispatch.
 
 After the move:
 
@@ -81,7 +95,9 @@ After the move:
 
 ## Sync after the move
 
-fayers-ai/ci `sync-shared-files.yml` pushes shared files to each repo in its list. These include `AGENTS.shared.md`, the review instructions, the PR template, the workflows and the `release-please-config.json` and `tool_paths.py` templates.
+fayers-ai/ci `sync-shared-files.yml` pushes shared files to each repo in its list. These include
+`AGENTS.shared.md`, the review instructions, the PR template, the workflows and the
+`release-please-config.json` and `tool_paths.py` templates.
 
 After the move:
 
@@ -92,7 +108,10 @@ After the move:
 
 ## What breaks for users and how to migrate
 
-Today `install.sh` clones each tool into `~/.llm-prompts/<package>` at its newest `vX.Y.Z` tag, then runs `uv tool install` on the clone. `setup` and `update` clone missing tools from `$LLM_PROMPTS_REPO_BASE/<repo>.git`. The `[[tools]]` table in `config.toml` gives each tool a local `source` path.
+Today `install.sh` clones each tool into `~/.llm-prompts/<package>` at its newest `vX.Y.Z` tag, then
+runs `uv tool install` on the clone. `setup` and `update` clone missing tools from
+`$LLM_PROMPTS_REPO_BASE/<repo>.git`. The `[[tools]]` table in `config.toml` gives each tool a local
+`source` path.
 
 | What breaks | Who it hits | Migration |
 |---|---|---|

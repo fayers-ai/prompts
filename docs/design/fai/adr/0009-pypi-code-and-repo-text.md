@@ -6,7 +6,9 @@ Proposed.
 
 ## Context
 
-- Issues [#3399](https://github.com/fayers-ai/prompts/issues/3399) and [#3398](https://github.com/fayers-ai/prompts/issues/3398) ask for code on PyPI, editable text kept apart, and updates that never leave a conflict branch.
+- Issues [#3399](https://github.com/fayers-ai/prompts/issues/3399) and
+  [#3398](https://github.com/fayers-ai/prompts/issues/3398) ask for code on PyPI, editable text kept
+  apart, and updates that never leave a conflict branch.
 - Today `install.sh` clones each tool, so one update path moves code and text. Local commits on main make updates conflict. Most users want an install that works.
 
 | Option | Easy install | Local text edits | Update conflicts |

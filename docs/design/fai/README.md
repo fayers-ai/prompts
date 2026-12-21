@@ -5,7 +5,9 @@ Every fai repo follows these principles. A component is a frontend, model, host 
 - Keep a single source of truth. Where a fact could live in one place or several, it lives in one place. This holds for all of fai. Define each component once in core.
 - Write for people. A reader should be able to tell what a component supports from its definition.
 - Program to an interface. Ask what a component can do, not what it is called. Keep repo and user values in config.
-- Deterministic first. Tooling (hooks, extensions, CLIs, workflows) does every step that needs no judgment, so models only reason and handle ambiguity. Code gives the same result every time, and a model call costs tokens and can vary.
+- Deterministic first. Tooling (hooks, extensions, CLIs, workflows) does every step that needs no
+  judgment, so models only reason and handle ambiguity. Code gives the same result every time, and a
+  model call costs tokens and can vary.
 
 All five SOLID principles apply:
 

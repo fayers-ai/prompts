@@ -12,8 +12,12 @@ Items marked "Off by default" need a setting in `config.toml`. Run `fai-prompts 
 
 ## Hooks
 
-- Hooks are code that runs on the assistant's events, such as before a tool call. A hook can block the call or add context to the session. [cline-hooks](https://github.com/fayers-ai/hooks) runs them. A hook written once reaches every supported assistant.
-- Guards block risky or wrong tool calls before they run. Examples are `rm -f`, a commit that overlaps an unpushed one, and two sessions editing the same checkout. See [Plugins](https://github.com/fayers-ai/hooks/blob/main/docs/plugins.md).
+- Hooks are code that runs on the assistant's events, such as before a tool call. A hook can block
+  the call or add context to the session. [cline-hooks](https://github.com/fayers-ai/hooks) runs
+  them. A hook written once reaches every supported assistant.
+- Guards block risky or wrong tool calls before they run. Examples are `rm -f`, a commit that
+  overlaps an unpushed one, and two sessions editing the same checkout. See
+  [Plugins](https://github.com/fayers-ai/hooks/blob/main/docs/plugins.md).
 - On Pi, guards also block a push that leaks private names to a public repo, or that skips review and tests.
 - Notes add context to the session when it needs it, such as a `HANDOFF.md` left by the last session, or a warning as the context fills up.
 - On Pi, code quality checks flag changed code that fails ruff, eslint or pylint, or runs too long. Off by default. See [Code quality checks](reference.md#code-quality-checks).
@@ -29,11 +33,15 @@ Items marked "Off by default" need a setting in `config.toml`. Run `fai-prompts 
 
 ## Pi
 
-- Forks run tasks in the background. A fork starts from a copy of the session and reuses its prompt cache, so a side task or research costs less than a whole new agent. Writer forks get their own git worktree. See [Forks](pi.md#forks).
+- Forks run tasks in the background. A fork starts from a copy of the session and reuses its prompt
+  cache, so a side task or research costs less than a whole new agent. Writer forks get their own
+  git worktree. See [Forks](pi.md#forks).
 - The lead tracks each fork's PRs, and wakes when CI fails, a comment lands or a PR merges. See [Work limit](reference.md#work-limit).
 - Finished test runs and long logs shrink to short summaries, so the context stays small. See [Extensions](pi.md#extensions).
 - Each finished agent turn shows as one summary line, and each tool row as only its call, until you press Ctrl+O. Off by default. See [Collapsed turns in pi](reference.md#collapsed-turns-in-pi).
-- Watchers are cheap models that read each turn and flag what you describe in `config.toml`. The agent gets each finding by its name, like `forgot instruction`. See [Watchers](reference.md#maintenance-mode).
+- Watchers are cheap models that read each turn and flag what you describe in `config.toml`. The
+  agent gets each finding by its name, like `forgot instruction`. See
+  [Watchers](reference.md#maintenance-mode).
 
   ```toml
   [[watcher.custom]]
@@ -50,8 +58,12 @@ Items marked "Off by default" need a setting in `config.toml`. Run `fai-prompts 
 
 ## Claude Code
 
-- The `fai` plugin adds a status line with context, cache and cost. It also adds a [fork](pi.md#forks) tool with reader and writer worktrees, and `/watcher` to show [watchers](reference.md#maintenance-mode). See [Claude Code mods](reference.md#claude-code-mods).
+- The `fai` plugin adds a status line with context, cache and cost. It also adds a
+  [fork](pi.md#forks) tool with reader and writer worktrees, and `/watcher` to show
+  [watchers](reference.md#maintenance-mode). See [Claude Code mods](reference.md#claude-code-mods).
 
 ## Other settings
 
-[Maintenance mode](reference.md#maintenance-mode), [AFK mode](reference.md#review-limit), [no-yap mode](reference.md#no-yap-mode) and [per-directory settings](reference.md#per-directory-settings). Maintenance and no-yap mode are off by default.
+[Maintenance mode](reference.md#maintenance-mode), [AFK mode](reference.md#review-limit), [no-yap
+mode](reference.md#no-yap-mode) and [per-directory settings](reference.md#per-directory-settings).
+Maintenance and no-yap mode are off by default.

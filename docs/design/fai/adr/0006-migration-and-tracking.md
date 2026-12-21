@@ -17,4 +17,6 @@ The migration spans repos. Each step needs a reviewable scope and a place in the
 
 ## Consequences
 
-Use a new Epic issue type for [#2872](https://github.com/fayers-ai/prompts/issues/2872). Give the Epic a Feature sub-issue per phase or area. Give each Feature a Task sub-issue per PR-sized step. Record the order with blocked-by links. Use a roadmap view in org project #1, not milestones.
+Use a new Epic issue type for [#2872](https://github.com/fayers-ai/prompts/issues/2872). Give the
+Epic a Feature sub-issue per phase or area. Give each Feature a Task sub-issue per PR-sized step.
+Record the order with blocked-by links. Use a roadmap view in org project #1, not milestones.

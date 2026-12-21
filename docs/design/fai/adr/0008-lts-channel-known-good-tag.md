@@ -7,13 +7,21 @@ Proposed
 ## Context
 
 - Issue [#3341](https://github.com/fayers-ai/prompts/issues/3341) asks for an `lts` channel that marks a release known stable because it has run and its problems were fixed.
-- PR [#3346](https://github.com/fayers-ai/prompts/pull/3346) added the first version. With `update.channel = lts`, the client installs the newest `vX.Y.Z` tag that is at least 7 days old. `LTS_MIN_AGE_DAYS` in `src/llm_prompts/git/channel/age.py` sets the 7. `latest_release_tag()` filters tags with `tags_aged()` and `point_upstream()` in `src/llm_prompts/git/main_sync.py` picks the tag.
+- PR [#3346](https://github.com/fayers-ai/prompts/pull/3346) added the first version. With
+  `update.channel = lts`, the client installs the newest `vX.Y.Z` tag that is at least 7 days old.
+  `LTS_MIN_AGE_DAYS` in `src/llm_prompts/git/channel/age.py` sets the 7. `latest_release_tag()`
+  filters tags with `tags_aged()` and `point_upstream()` in `src/llm_prompts/git/main_sync.py` picks
+  the tag.
 - With no tag 7 days old, `point_upstream()` falls back to the upstream branch tip. That is newer than `latest`, not older.
 - Age alone does not show stability. A release can be old and still broken, and nobody checks it.
 - A client cannot judge a release. A scheduled job can read issues, telemetry and test results, then publish one answer.
-- Telemetry events carry `llm_prompts_release`. Each event holds the outcome. A failure sends a separate exception event, but a failed command otherwise records only its exit status. See `docs/telemetry.md` and `src/llm_prompts/common/telemetry.py`.
+- Telemetry events carry `llm_prompts_release`. Each event holds the outcome. A failure sends a
+  separate exception event, but a failed command otherwise records only its exit status. See
+  `docs/telemetry.md` and `src/llm_prompts/common/telemetry.py`.
 - CI, dev runs and opted-out users send no telemetry, so rates come from a small group.
-- No `regression` label exists today. No sender records a failed tool call. `upgrade-smoke` in `.github/workflows/ci.yml` covers claude-code only, with no model session. The benchmark harness has adapters for claude and pi only. The only scheduled workflow is `project-automation.yml`.
+- No `regression` label exists today. No sender records a failed tool call. `upgrade-smoke` in
+  `.github/workflows/ci.yml` covers claude-code only, with no model session. The benchmark harness
+  has adapters for claude and pi only. The only scheduled workflow is `project-automation.yml`.
 
 | Option | Known stable | Cost | Safe when data is missing |
 | --- | --- | --- | --- |
@@ -27,24 +35,40 @@ Proposed
 
 ## Decision
 
-A daily scheduled CI workflow moves a rolling `lts` git tag. It walks back from the newest release at least N days old, but only through releases newer than the current `lts`. It picks the first that passes all three gates. If none pass, the tag stays unchanged. N is a setting the workflow reads. The default is 4.
+A daily scheduled CI workflow moves a rolling `lts` git tag. It walks back from the newest release
+at least N days old, but only through releases newer than the current `lts`. It picks the first that
+passes all three gates. If none pass, the tag stays unchanged. N is a setting the workflow reads.
+The default is 4.
 
 The gates:
 
 1. No open issue with a `regression` label names the version.
-2. After 4 or more days of use, the error rate, the failed-tool-call rate and the prompt cache hit rate of the version (`cache_read_share` on the `pi_session` event, so pi sessions only), from PostHog, are no worse than the current or last gate-passing `lts` release.
-   With no `lts` tag yet, gate 2 compares against the newest release that is strictly older than the candidate, is older than N days, passes gate 1 and passes the gate 3 smoke test. This gives the rule a base case.
+2. After 4 or more days of use, the error rate, the failed-tool-call rate and the prompt cache hit
+   rate of the version (`cache_read_share` on the `pi_session` event, so pi sessions only), from
+   PostHog, are no worse than the current or last gate-passing `lts` release.
+   With no `lts` tag yet, gate 2 compares against the newest release that is strictly older than the
+candidate, is older than N days, passes gate 1 and passes the gate 3 smoke test. This gives the rule
+a base case.
    If no such release exists, gate 2 fails closed.
-3. A strict model-free smoke test passes on the candidate for every frontend: antigravity, claude-code, codex, kiro, opencode and pi. It installs the candidate and checks the install. It makes no model calls, because free OpenRouter models allow only 50 to 1,000 calls a day and one benchmark run needs 770 or more.
+3. A strict model-free smoke test passes on the candidate for every frontend: antigravity,
+   claude-code, codex, kiro, opencode and pi. It installs the candidate and checks the install. It
+   makes no model calls, because free OpenRouter models allow only 50 to 1,000 calls a day and one
+   benchmark run needs 770 or more.
 
 Rules:
 
 - The workflow never moves the tag to a release older than the current `lts`.
-- If a regression is found on the current `lts`, the workflow opens or updates the tracking issue. A maintainer then either moves the tag back by hand to the last good release, or ships a fix that the next run promotes. Automatic rollback stays an open question.
+- If a regression is found on the current `lts`, the workflow opens or updates the tracking issue. A
+  maintainer then either moves the tag back by hand to the last good release, or ships a fix that
+  the next run promotes. Automatic rollback stays an open question.
 - Fail closed. A gate that cannot run never counts as passed. The tag stays where it is. The workflow opens or updates one tracking issue that names the gate and the error.
-- The workflow pushes the tag with the existing bot app secrets `APP_CLIENT_ID` and `APP_PRIVATE_KEY`. It needs `contents: write`. It also needs `issues: write`, or the app's equivalent, for the tracking issue.
+- The workflow pushes the tag with the existing bot app secrets `APP_CLIENT_ID` and
+  `APP_PRIVATE_KEY`. It needs `contents: write`. It also needs `issues: write`, or the app's
+  equivalent, for the tracking issue.
 - On `lts`, `point_upstream()` follows `refs/tags/lts`. An explicit `ref` still wins.
-- The fetch paths already run `git fetch --tags --force` (`update_messages.py`, `fetch_auth.py`). A moved `lts` tag updates with no fetch change. The client change is in `point_upstream()`, which must target `refs/tags/lts` on `lts`.
+- The fetch paths already run `git fetch --tags --force` (`update_messages.py`, `fetch_auth.py`). A
+  moved `lts` tag updates with no fetch change. The client change is in `point_upstream()`, which
+  must target `refs/tags/lts` on `lts`.
 - With no `lts` tag, the client keeps its current checkout. It does not fall back to the branch tip.
 
 What the new design replaces in the merged code:
@@ -90,7 +114,9 @@ Options rejected or left open:
 
 - Users on `lts` get a release that passed three checks, not just one that is old.
 - The client code gets smaller. The age logic and the branch-tip fallback go.
-- A new workflow, a label, a PostHog query, a failed-tool-call event and five new frontend smoke tests need building. Each gate can ship alone, because a gate that cannot run keeps the tag where it is.
+- A new workflow, a label, a PostHog query, a failed-tool-call event and five new frontend smoke
+  tests need building. Each gate can ship alone, because a gate that cannot run keeps the tag where
+  it is.
 - Until the tag exists, `lts` users stay on their current checkout and do not update.
 - Gate 3 adds a daily CI cost, and each frontend CLI change can break it.
 - The tracking issue gives a person a place to see why the tag did not move.

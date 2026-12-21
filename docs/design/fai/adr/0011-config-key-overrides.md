@@ -6,13 +6,17 @@ Proposed.
 
 ## Context
 
-- Builds on [ADR 0010 (#3608)](https://github.com/fayers-ai/prompts/pull/3608), which pins each overlay override to an upstream base. Related: [#3399](https://github.com/fayers-ai/prompts/issues/3399).
+- Builds on [ADR 0010 (#3608)](https://github.com/fayers-ai/prompts/pull/3608), which pins each
+  overlay override to an upstream base. Related:
+  [#3399](https://github.com/fayers-ai/prompts/issues/3399).
 - Install already layers JSON config over core. A whole-file copy in an overlay still freezes every core key it repeats.
 - JSON config needs no base, so the pin matters only for other files.
 
 ## Decision
 
-A JSON config override holds only the top-level keys it changes. Install combines it with core by the existing rule for that file. Its lock entry is `{"release": "<core version>", "kind": "keys"}` with no base.
+A JSON config override holds only the top-level keys it changes. Install combines it with core by
+the existing rule for that file. Its lock entry is `{"release": "<core version>", "kind": "keys"}`
+with no base.
 
 Rejected: a whole-file override. It freezes core keys.
 
