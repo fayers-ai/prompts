@@ -4,12 +4,11 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-import re
 import shutil
 import subprocess
 from typing import Any
 
-from conftest import skill_script_path
+from conftest import assert_runner_line_makes_state_dir, skill_script_path
 import pytest
 
 _BUILD_PLAN = skill_script_path("eagle-vision", "flows/build-plan.js")
@@ -444,21 +443,7 @@ def test_the_land_runner_line_makes_the_logs_dir_before_entering_a_missing_state
         last=True,
     )
     prompt = output["calls"][0]["prompt"]
-    line = re.search(r"^ {3}(.* 2>&1)$", prompt, re.MULTILINE)
-    assert line
-    state = Path(f"/tmp/eagle-vision{plan}")  # ruff: ignore[hardcoded-temp-file]
-    prefix = line[1].split(" && ")[:-1]
-    try:
-        done = subprocess.run(
-            [str(shutil.which("bash")), "-c", " && ".join([*prefix, "pwd"])],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        assert done.returncode == 0, done.stderr
-        assert (state / "wave-1" / "t1").is_dir()
-    finally:
-        shutil.rmtree(state, ignore_errors=True)
+    assert_runner_line_makes_state_dir(prompt, plan)
 
 
 def test_due_prs_come_back_verbatim(tmp_path: Path) -> None:

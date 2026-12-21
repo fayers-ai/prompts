@@ -7,6 +7,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -328,6 +329,25 @@ def skill_script_path(skill: str, filename: str) -> Path:
         / skill
         / filename
     )
+
+
+def assert_runner_line_makes_state_dir(prompt: str, plan: Path) -> None:
+    """Run the runner line of a step prompt in bash and check it makes the logs dir of a missing state dir."""
+    line = re.search(r"^ {3}(.* 2>&1)$", prompt, re.MULTILINE)
+    assert line
+    state = Path(f"/tmp/eagle-vision{plan}")  # ruff: ignore[hardcoded-temp-file]
+    prefix = line[1].split(" && ")[:-1]
+    try:
+        done = subprocess.run(
+            [str(shutil.which("bash")), "-c", " && ".join([*prefix, "pwd"])],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert done.returncode == 0, done.stderr
+        assert (state / "wave-1" / "t1").is_dir()
+    finally:
+        shutil.rmtree(state, ignore_errors=True)
 
 
 def load_skill_script(skill: str, filename: str) -> ModuleType:
