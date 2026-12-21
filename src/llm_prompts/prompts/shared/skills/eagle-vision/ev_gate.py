@@ -22,7 +22,7 @@ ANY_LINE_RE = re.compile(r"")
 NO_COMMIT = "-"
 UNBUILT_RE = re.compile(r"ModuleNotFoundError|ImportError|Cannot find module")
 STEPS = {
-    "GATE": ["sync", "deps", "build", "lint", "check", "commit"],
+    "GATE": ["sync", "deps", "build", "format", "lint", "check", "commit"],
     "PROBE": ["add", "sync", "deps", "setup", "build", "smoke", "baseline"],
     "TESTS": ["files", "build", "collect"],
 }
@@ -95,8 +95,47 @@ def checkouts(run: Run) -> list[Path]:
     ]
 
 
+def test_record(run: Run) -> tuple[str, list[str]]:
+    """The test commit and test files recorded by the tests check."""
+    record = run.root / f"{run.name}.tests"
+    commit, *files = (record.read_text().split() if record.exists() else []) or [""]
+    return commit, files
+
+
+def changed_files(run: Run) -> list[str]:
+    """The existing files of the node's checkout changed since the target, without committed test files."""
+    pkg = run.checkout()
+    commit, tests = test_record(run)
+    frozen = set(tests) if commit not in {"", NO_COMMIT} else set()
+    names = {
+        *run.git(
+            "diff", "--name-only", run.git("merge-base", run.target, "HEAD")
+        ).splitlines(),
+        *run.git("ls-files", "--others", "--exclude-standard").splitlines(),
+    }
+    return sorted(x for x in names if x and x not in frozen and (pkg / x).is_file())
+
+
 def keep_stage(_reason: str) -> None:
     """Leave the node's stage alone."""
+
+
+def new_format(run: Run, on_fail: Callable[[str], None]) -> None:
+    """Run the format hook on the node's changed files."""
+    files = changed_files(run)
+    log = Path(f"{run.stem}-format.log")
+    if (
+        files
+        and run.bash('ev_format "$@"', run.name, run.dir, *files, log=log).returncode
+    ):
+        on_fail("format failed")
+        raise run.failed("format failed", log)
+
+
+def fix_format(run: Run) -> None:
+    """Fix and format the node's changed files, unless the node is done."""
+    if not run.node_file("done").exists():
+        new_format(run, run.fail_node)
 
 
 def lint_findings(run: Run, raw: Path) -> list[str]:
@@ -163,6 +202,7 @@ def lint(run: Run) -> None:
 def lint_only(run: Run) -> None:
     """Install the dependencies, then fail on lint findings the baseline lacks, leaving the node's stage alone."""
     deps(run)
+    new_format(run, keep_stage)
     new_lint(run, keep_stage)
 
 
@@ -178,8 +218,8 @@ def check(run: Run) -> None:
     """Fail on tests changed since their commit, then run the node's test and the plan's Checks."""
     if run.node_file("done").exists():
         return
-    pkg, record = run.checkout(), run.root / f"{run.name}.tests"
-    commit, *files = (record.read_text().split() if record.exists() else []) or [""]
+    pkg = run.checkout()
+    commit, files = test_record(run)
     diff = Path(f"{run.stem}-tests.diff")
     if files and commit == NO_COMMIT:
         lost = [x for x in files if lost_test(run, pkg, x)]
@@ -311,6 +351,7 @@ ACTIONS: dict[str, dict[str, Callable[[Run], None]]] = {
         "build": build,
         "smoke": smoke,
         "baseline": baseline,
+        "format": fix_format,
         "lint": lint,
         "check": check,
         "commit": commit,

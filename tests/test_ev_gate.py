@@ -25,6 +25,11 @@ ev_build() { [ ! -f "$EV_PLAN/build.fail" ]; }
 ev_smoke() { [ ! -f "$EV_PLAN/smoke.fail" ]; }
 ev_setup() { echo "$1" >> "$EV_PLAN/setup.count"; }
 ev_lint() { cat "$EV_PLAN/lint.out"; [ ! -s "$EV_PLAN/lint.out" ]; }
+ev_format() {
+  shift 2
+  printf '%s\n' "$@" > "$EV_PLAN/format.args"
+  [ ! -f "$EV_PLAN/format.fail" ]
+}
 ev_wave_build() {
   echo "$@" > "$EV_PLAN/wave-build.args"
   [ ! -f "$EV_PLAN/wave.fail" ]
@@ -492,6 +497,7 @@ class TestLint:
         (plan.here / "widget.py").write_text("x = 1\n")
         assert plan.focus("lint", str(plan.plan), "widget") == (0, "")
         assert (plan.plan / "deps.count").read_text().endswith("ev0-widget\n")
+        assert (plan.plan / "format.args").read_text() == "widget.py\n"
 
     def test_new_files_are_intent_to_add_before_lint(self, plan: Plan) -> None:
         plan.baseline()
@@ -499,6 +505,43 @@ class TestLint:
         (plan.here / "fresh.py").write_text("x = 1\n")
         assert plan.gate("--step", "lint") == (0, "")
         assert "fresh.py" in plan.git("ls-files", cwd=plan.here).split()
+
+
+class TestFormat:
+    """The gate's format step on the files the node changed."""
+
+    def test_the_format_step_gets_only_the_changed_files(self, plan: Plan) -> None:
+        plan.baseline()
+        plan.start()
+        (plan.here / "widget.py").write_text("x = 1\n")
+        assert plan.gate("--step", "format") == (0, "")
+        assert (plan.plan / "format.args").read_text() == "widget.py\n"
+
+    def test_a_failed_format_fails_the_node(self, plan: Plan) -> None:
+        plan.baseline()
+        plan.start()
+        plan.node_in("built")
+        (plan.here / "widget.py").write_text("x = 1\n")
+        plan.flag("format.fail")
+        code, out = plan.gate("--step", "format")
+        assert code == 1
+        assert out.startswith("GATE_FAIL format failed ")
+        assert (plan.plan / "nodes" / "widget.md").exists()
+
+    def test_committed_test_files_are_not_formatted(self, plan: Plan) -> None:
+        plan.start()
+        (plan.here / "widget.py").write_text("x = 1\n")
+        (plan.here / "tests").mkdir()
+        (plan.here / "tests" / "test_widget.py").write_text("def test(): ...\n")
+        head = plan.git("rev-parse", "HEAD", cwd=plan.here)
+        (plan.root / "ev0-widget.tests").write_text(f"{head} tests/test_widget.py\n")
+        assert plan.gate("--step", "format") == (0, "")
+        assert (plan.plan / "format.args").read_text() == "widget.py\n"
+
+    def test_no_changed_file_skips_the_hook(self, plan: Plan) -> None:
+        plan.start()
+        assert plan.gate("--step", "format") == (0, "")
+        assert not (plan.plan / "format.args").exists()
 
 
 class TestTests:

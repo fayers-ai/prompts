@@ -71,7 +71,7 @@ The current layer is the first empty `PLAN.md` section.
   one {{TOOL_AGENT}} per `agent()` call, with{% endif %} `{plan: <dir>, skill: {{SKILL_DIR}}, scripts: <printed dir>, from, to, stamp}` (`probeOnly` first).
   On each stop, act and rerun with the returned args.
 {% endif %}
-- `<dir>/build.sh` overrides the `hooks.sh` hooks and settings described there. `ev_lint` MUST run each fast check of the repo's check recipe.
+- `<dir>/build.sh` overrides the `hooks.sh` hooks and settings described there. `ev_lint` MUST run each fast check of the repo's check recipe. `ev_format` MUST change only its given files.
 - `focus.py reopen <dir> <node>` returns a merged node to to-do for `set-subject`, unless a dependent started (`--force` overrides).
 - MUST fix each escalation (asking the user what only they decide), run `focus.py reset <dir> <node>`,
   then {% if has(FrontendCapability.ROLE_BUNDLES) %}`fork_resume` the fork{% else %}rerun{% endif %}.
