@@ -17,7 +17,12 @@ from typing import Any
 from unittest import mock
 
 import pytest
-from conftest import load_skill_script
+from conftest import (
+    GIT_TEST_IDENTITY,
+    git_environ,
+    load_skill_script,
+    point_git_at_decoy,
+)
 
 _SKILL = (
     Path(__file__).parent.parent
@@ -162,25 +167,13 @@ def merged(out: dict[str, Any]) -> list[str]:
     return ids
 
 
-_GIT_ENV = {
-    "GIT_CONFIG_GLOBAL": "/dev/null",
-    "GIT_CONFIG_SYSTEM": "/dev/null",
-    "GIT_AUTHOR_NAME": "t",
-    "GIT_AUTHOR_EMAIL": "t@example.com",
-    "GIT_COMMITTER_NAME": "t",
-    "GIT_COMMITTER_EMAIL": "t@example.com",
+_GIT_ENV = GIT_TEST_IDENTITY | {
     "GIT_CONFIG_COUNT": "1",
     "GIT_CONFIG_KEY_0": "core.fsync",
     "GIT_CONFIG_VALUE_0": "none",
 }
-_INHERITED_GIT = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")
 _POLL_SECONDS = 0.02
 _IDLE_SAMPLE = "0 0 0 0 0 20"
-
-
-def git_environ() -> dict[str, str]:
-    """The process environment without the variables that steer git to another repo."""
-    return {k: v for k, v in os.environ.items() if k not in _INHERITED_GIT}
 
 
 @pytest.fixture(scope="session")
@@ -241,18 +234,13 @@ def test_project_git_ignores_a_git_dir_inherited_from_the_caller(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A GIT_DIR in the test process never steers the git run in a project repo."""
-    decoy = tmp_path.resolve() / "decoy"
-    decoy.mkdir()
-    subprocess.run(["git", "init", "-q"], cwd=decoy, check=True)
-    before = (decoy / ".git" / "config").read_text()
-    monkeypatch.setenv("GIT_DIR", str(decoy / ".git"))
-    monkeypatch.setenv("GIT_WORK_TREE", str(decoy))
+    decoy_config, before = point_git_at_decoy(tmp_path, monkeypatch)
     proj = Project(tmp_path.resolve() / "proj", git_environ() | _GIT_ENV)
     proj.repo.mkdir(parents=True)
     proj.git("init", "-q")
     proj.git("config", "core.bare", "true")
     assert (proj.repo / ".git" / "config").is_file()
-    assert (decoy / ".git" / "config").read_text() == before
+    assert decoy_config.read_text() == before
 
 
 def seed_lint_baseline(project: Project, target: str) -> None:

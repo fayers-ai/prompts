@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
-import os
 import shutil
 import subprocess
 import sys
 from typing import TYPE_CHECKING
 
-from conftest import skill_script_path
+from conftest import (
+    GIT_TEST_IDENTITY,
+    git_environ,
+    point_git_at_decoy,
+    skill_script_path,
+)
 import pytest
 
 if TYPE_CHECKING:
@@ -18,20 +22,11 @@ if TYPE_CHECKING:
 pytestmark = pytest.mark.real_io
 
 _FOCUS = skill_script_path("eagle-vision", "focus.py")
-_INHERITED_GIT = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")
-_ENV = {
-    "GIT_CONFIG_GLOBAL": "/dev/null",
-    "GIT_CONFIG_SYSTEM": "/dev/null",
-    "GIT_AUTHOR_NAME": "t",
-    "GIT_AUTHOR_EMAIL": "t@example.com",
-    "GIT_COMMITTER_NAME": "t",
-    "GIT_COMMITTER_EMAIL": "t@example.com",
-}
 
 
 def _run(cwd: Path, *cmd: str) -> str:
     """Run a command in cwd, returning its stripped stdout."""
-    env = {k: v for k, v in os.environ.items() if k not in _INHERITED_GIT} | _ENV
+    env = git_environ() | GIT_TEST_IDENTITY
     return subprocess.run(
         cmd, cwd=cwd, env=env, check=True, capture_output=True, text=True
     ).stdout.strip()
@@ -41,18 +36,13 @@ def test_run_ignores_a_git_dir_inherited_from_the_caller(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A GIT_DIR in the test process never steers the git run in a test repo."""
-    decoy = tmp_path.resolve() / "decoy"
-    decoy.mkdir()
-    _run(decoy, "git", "init", "-q")
-    before = (decoy / ".git" / "config").read_text()
-    monkeypatch.setenv("GIT_DIR", str(decoy / ".git"))
-    monkeypatch.setenv("GIT_WORK_TREE", str(decoy))
+    decoy_config, before = point_git_at_decoy(tmp_path, monkeypatch)
     repo = tmp_path.resolve() / "repo"
     repo.mkdir()
     _run(repo, "git", "init", "-q")
     _run(repo, "git", "config", "core.bare", "true")
     assert (repo / ".git" / "config").is_file()
-    assert (decoy / ".git" / "config").read_text() == before
+    assert decoy_config.read_text() == before
 
 
 @pytest.fixture

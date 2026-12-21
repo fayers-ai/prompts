@@ -874,6 +874,36 @@ def no_pi_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(tag.ENV, raising=False)
 
 
+GIT_TEST_IDENTITY = {
+    "GIT_CONFIG_GLOBAL": "/dev/null",
+    "GIT_CONFIG_SYSTEM": "/dev/null",
+    "GIT_AUTHOR_NAME": "t",
+    "GIT_AUTHOR_EMAIL": "t@example.com",
+    "GIT_COMMITTER_NAME": "t",
+    "GIT_COMMITTER_EMAIL": "t@example.com",
+}
+_INHERITED_GIT = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")
+
+
+def git_environ() -> dict[str, str]:
+    """The process environment without the variables that steer git to another repo."""
+    return {k: v for k, v in os.environ.items() if k not in _INHERITED_GIT}
+
+
+def point_git_at_decoy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> tuple[Path, str]:
+    """Export GIT_DIR and GIT_WORK_TREE for a decoy repo, returning its config path and text."""
+    decoy = tmp_path.resolve() / "decoy"
+    decoy.mkdir()
+    subprocess.run([str(shutil.which("git")), "init", "-q"], cwd=decoy, check=True)
+    config = decoy / ".git" / "config"
+    before = config.read_text()
+    monkeypatch.setenv("GIT_DIR", str(decoy / ".git"))
+    monkeypatch.setenv("GIT_WORK_TREE", str(decoy))
+    return config, before
+
+
 _GIT_LOCATION_VARS = (
     "GIT_DIR",
     "GIT_WORK_TREE",
