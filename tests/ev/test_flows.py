@@ -8,12 +8,10 @@ import shutil
 import subprocess
 from typing import Any
 
-from conftest import assert_runner_line_makes_state_dir, skill_script_path
+from conftest import assert_runner_line_makes_state_dir, ev_scripts, skill_script_path
 import pytest
 
 _BUILD_PLAN = skill_script_path("eagle-vision", "flows/build-plan.js")
-_BUILD_WAVE = skill_script_path("eagle-vision", "build-wave.js")
-_LAND_WAVE = skill_script_path("eagle-vision", "flows/land-wave.js")
 _HARNESS = Path(__file__).parent.parent / "build_wave_harness.mjs"
 _PLAN = "/plans/p"
 _SKILL = "/skills/eagle-vision"
@@ -72,7 +70,7 @@ def _run(
     """Run build-plan.js beside its stub children, or the real build-wave.js."""
     shutil.copy(_BUILD_PLAN, tmp_path / "build-plan.js")
     if builds == "real":
-        shutil.copy(_BUILD_WAVE, tmp_path / "build-wave.js")
+        shutil.copy(ev_scripts(tmp_path) / "build-wave.js", tmp_path / "build-wave.js")
     else:
         (tmp_path / "build-wave.js").write_text(_BUILD_STUB % json.dumps(builds))
     (tmp_path / "land-wave.js").write_text(_LAND_STUB % json.dumps(lands))
@@ -282,7 +280,7 @@ def _land(
     config.write_text(
         json.dumps(
             {
-                "script": str(_LAND_WAVE),
+                "script": str(ev_scripts(tmp_path) / "land-wave.js"),
                 "args": {
                     "plan": _PLAN,
                     "skill": _SKILL,

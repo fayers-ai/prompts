@@ -99,8 +99,7 @@ const workflow = async ({ scriptPath }, childArgs) => {
   const entry = { script: name, args: plain(childArgs) }
   workflows.push(entry)
   if (scenario.workflow_error?.[name]) throw new Error(scenario.workflow_error[name])
-  const dir = [dirname(script), dirname(dirname(script))].find(d => existsSync(join(d, name))) ?? dirname(script)
-  entry.result = plain(await compile(join(dir, name))(plain(entry.args), agent, pipeline, () => {}, () => {}, undefined))
+  entry.result = plain(await compile(scriptPath)(plain(entry.args), agent, pipeline, () => {}, () => {}, undefined))
   return plain(entry.result)
 }
 

@@ -18,6 +18,7 @@ from unittest import mock
 import pytest
 from conftest import (
     assert_runner_line_makes_state_dir,
+    ev_scripts,
     GIT_TEST_IDENTITY,
     git_environ,
     load_skill_script,
@@ -136,7 +137,7 @@ class Project:
                         for key, value in {
                             "plan": str(self.plan),
                             "skill": str(self.skill),
-                            "scripts": str(_SKILL),
+                            "scripts": str(ev_scripts(self.root)),
                             "from": args.get("wave", 1),
                             "to": args.get("wave", 1),
                             "stamp": "t1",
