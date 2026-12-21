@@ -91,7 +91,7 @@ const cleanupPrompt = (ns, tag, what, probes = false) => focusPrompt(`remove the
 // ---- Control flow ----
 
 const stopReason = (r, who) => !r ? `${who} returned nothing` : r.denied ? `denied: ${r.denied}` : `${who} blocked: ${r.note}`
-const result = extra => ({ passed: [], escalations: [], notReady: [], last: false, probeDirs: [], leadDue: [], touched: [], ...extra })
+const result = extra => ({ passed: [], escalations: [], failed: [], notReady: [], last: false, probeDirs: [], leadDue: [], touched: [], ...extra })
 const gateMarks = r => {
   const m = (marks(r, 'GATE_FAIL')[0] || '').match(/^(.*) (\/\S+)$/)
   return {
@@ -186,7 +186,7 @@ const writeTests = async (n, s) => {
     else if (c.lines.includes('TESTS_MISSING')) last = 'left no changed or added test file in the worktree'
     else return fail(n, 'escalate', `tests check printed no TESTS_COLLECTED, TESTS_EMPTY, TESTS_OUTSIDE_SCOPE or TESTS_MISSING: ${c.lines.join(' | ') || 'no markers'}`)
   }
-  return fail(n, 'escalate', `test writer ${last} after ${MAX_TEST_ATTEMPTS} attempts`)
+  return fail(n, 'failed', `test writer ${last} after ${MAX_TEST_ATTEMPTS} attempts`)
 }
 
 const implement = async (n, s) => {
@@ -241,7 +241,7 @@ const probeFailure = async p => {
 const replayWave = async () => {
   const n = { ...makeNode(REPLAY.id), pkgDir: REPLAY.pkgDir }
   const patch = `${LOGS}/replay-${n.name}.patch`
-  const miss = (cause, saved = ` (change saved in ${patch})`) => result({ escalations: [{ what: n.id, reason: cause + saved }] })
+  const miss = (cause, saved = ` (change saved in ${patch})`, failed = false) => result({ escalations: [{ what: n.id, reason: cause + saved }], failed: failed ? [n.id] : [] })
   const probed = await probeFailure(probeOf(n.dir))
   if (probed) return miss(`replay probe failed: ${probed}`, '')
   const prep = await call(replayPrepPrompt(n, REPLAY.branch, 'the target branch', patch), { label: `replayprep:${n.id}`, phase: 'Replay', agentType: RUNNER, schema: MARKERS })
@@ -250,7 +250,7 @@ const replayWave = async () => {
   const w = await call(replayPrompt(n, 'the target branch', patch), { label: `replay:${n.id}`, phase: 'Replay', agentType: 'worker-sonnet-high', schema: IMPL })
   if (!w || w.denied || w.status !== 'done') return miss(stopReason(w, 'replay worker'))
   const g = await gateLoop(n, { branch: REPLAY.branch }, REPLAY_ATTEMPT)
-  return g.ok ? result({ passed: [{ id: n.id, branch: g.branch, commit: g.commit, pkgDir: n.pkgDir }], touched: [n.dir] }) : miss(`replay gate: ${g.reason}`)
+  return g.ok ? result({ passed: [{ id: n.id, branch: g.branch, commit: g.commit, pkgDir: n.pkgDir }], touched: [n.dir] }) : miss(`replay gate: ${g.reason}`, undefined, g.status === 'failed')
 }
 if (REPLAY) return replayWave()
 
@@ -285,7 +285,7 @@ leads.forEach((n, i) => {
   else if (marks(r, 'LEAD_DUE').length) leadDue.push(n.id)
   else if (!marks(r, 'LEAD_DONE').length) leadEscalations.push({ what: n.id, reason: `lead check printed no LEAD_DONE or LEAD_DUE: ${r.lines.join(' | ') || 'no markers'}` })
 })
-if (!nodes.length) return result({ notReady, last, probeDirs, leadDue, escalations: [...leadEscalations, ...(notReady.length && !leads.length ? [{ what: 'wave', reason: `no ready nodes; not ready: ${notReady.join(', ')}` }] : [])] })
+if (!nodes.length) return result({ notReady, last, probeDirs, leadDue, escalations: leadEscalations })
 log(`wave ${WAVE}: ${nodes.length} node(s)`)
 
 const cpus = Number(marks(scout, 'SCOUT_CPUS')[0])
@@ -307,7 +307,7 @@ const buildNode = async (s, n) => {
 }
 
 const results = (await pipeline(nodes,
-  n => probeReasons[n.dir] ? fail(n, 'escalate', `feasibility probe failed for ${n.dir}: ${probeReasons[n.dir]}`) : RESUME ? resumeNode(n) : setupNode(n),
+  n => probeReasons[n.dir] ? fail(n, 'probe', `feasibility probe failed for ${n.dir}: ${probeReasons[n.dir]}`) : RESUME ? resumeNode(n) : setupNode(n),
   (s, n) => s.ok && s.status !== 'passed' ? buildNode(s, n) : s,
 )).map((r, i) => r || fail(nodes[i], 'escalate', 'a stage threw'))
 
@@ -315,4 +315,5 @@ const byId = Object.fromEntries(nodes.map(n => [n.id, n]))
 const escalations = [...leadEscalations, ...results.filter(r => r.status !== 'passed' && r.status !== 'gone').map(r => ({ what: r.id, reason: r.reason, log: r.log }))]
 const passed = results.filter(r => r.status === 'passed').map(r => ({ id: r.id, branch: r.branch, commit: r.commit, pkgDir: byId[r.id].pkgDir }))
 log(`${passed.length}/${nodes.length} node(s) passed their gate`)
-return result({ passed, escalations, notReady, last, probeDirs, leadDue, touched: [...new Set(passed.map(p => byId[p.id].dir))].sort() })
+const failed = results.filter(r => r.status === 'failed').map(r => r.id)
+return result({ passed, escalations, failed, notReady, last, probeDirs, leadDue, touched: [...new Set(passed.map(p => byId[p.id].dir))].sort() })

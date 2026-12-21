@@ -146,20 +146,76 @@ def test_a_wave_escalation_stops_before_the_next_wave(tmp_path: Path) -> None:
     assert _calls(output)[-1] == "land-wave.js:1:finish"
 
 
-@pytest.mark.parametrize(
-    ("build", "stop"),
-    [
-        ({"notReady": ["n"]}, "notReady"),
-        ({"leadDue": ["n"]}, "leadDue"),
-    ],
-)
-def test_a_not_ready_or_lead_node_stops_the_loop(
-    tmp_path: Path, build: dict[str, Any], stop: str
-) -> None:
-    """A node not ready, or one for the lead, stops the loop after its wave."""
-    output = _run(tmp_path, {"1": _built("a", **build), "2": _built("b")}, {})
-    assert output["result"]["stop"] == stop
+def test_a_lead_node_stops_the_loop(tmp_path: Path) -> None:
+    """A node for the lead stops the loop after its wave."""
+    output = _run(tmp_path, {"1": _built("a", leadDue=["n"]), "2": _built("b")}, {})
+    assert output["result"]["stop"] == "leadDue"
     assert "build-wave.js:2" not in _calls(output)
+
+
+def test_a_failed_node_runs_the_later_waves_and_resumes_from_its_wave(
+    tmp_path: Path,
+) -> None:
+    """A node failure in wave 2 still builds wave 3, then resumes from wave 2."""
+    gate = {"what": "b", "reason": "gate red"}
+    builds = {
+        "1": _built("a"),
+        "2": _built(escalations=[gate], failed=["b"]),
+        "3": _built("c", last=True),
+    }
+    output = _run(tmp_path, builds, {}, to=3)
+    result = output["result"]
+    assert "build-wave.js:3" in _calls(output)
+    assert result["stop"] == "escalation"
+    assert result["wave"] == 2
+    assert result["escalations"] == [gate]
+    assert result["resume"]["from"] == 2
+    assert result["resume"]["resume"] is True
+
+
+def test_a_not_ready_node_runs_the_later_waves_and_counts_as_unmerged(
+    tmp_path: Path,
+) -> None:
+    """A not-ready node runs on to the last wave and counts as unmerged there."""
+    builds = {"1": _built("a", notReady=["n"]), "2": _built("b", last=True)}
+    output = _run(tmp_path, builds, {})
+    result = output["result"]
+    assert result["stop"] == "notReady"
+    assert result["notReady"] == ["n"]
+    assert result["resume"]["from"] == 1
+    assert _calls(output)[-1] == "land-wave.js:2:finish"
+    finish = output["workflows"][-1]["args"]
+    assert finish["unmerged"] == ["n"]
+    assert finish["last"] is False
+
+
+def test_a_later_stop_lists_the_earlier_failure_and_carries_its_wave(
+    tmp_path: Path,
+) -> None:
+    """A lead stop after a failed node lists the failure and passes its wave on."""
+    gate = {"what": "a", "reason": "gate red"}
+    builds = {
+        "1": _built(escalations=[gate], failed=["a"]),
+        "2": _built("b", leadDue=["l"]),
+        "3": _built("c", last=True),
+    }
+    output = _run(tmp_path, builds, {}, to=3)
+    result = output["result"]
+    assert result["stop"] == "leadDue"
+    assert result["escalations"] == [gate]
+    assert result["resume"]["from"] == 2
+    assert result["resume"]["failedFrom"] == 1
+    assert "build-wave.js:3" not in _calls(output)
+
+
+def test_a_clean_rerun_given_failed_from_resumes_from_that_wave(
+    tmp_path: Path,
+) -> None:
+    """A run with no new failure, given failedFrom, stops to rerun from that wave."""
+    args: dict[str, Any] = {"from": 2, "to": 2, "failedFrom": 1}
+    output = _run(tmp_path, {"2": _built("b", last=True)}, {}, **args)
+    assert output["result"]["stop"] == "rerun"
+    assert output["result"]["resume"]["from"] == 1
 
 
 _LEAD_SCOUT = ["NODE a/lead ready todo lead", "SCOUT_LAST", "SCOUT_END"]
@@ -244,6 +300,58 @@ def test_a_replay_that_conflicts_again_escalates(tmp_path: Path) -> None:
     assert result["escalations"] == ["a still conflicts after the resolver"]
     assert _calls(output)[-1] == "land-wave.js:1:finish"
     assert output["workflows"][-1]["args"]["unmerged"] == ["a"]
+    assert "build-wave.js:2" not in _calls(output)
+
+
+def test_a_replay_that_builds_no_commit_stops_the_loop(tmp_path: Path) -> None:
+    """A replay with no commit and no escalation stops the loop after its wave."""
+    conflict = {"conflicts": [_node("a")], "escalations": [], "due": []}
+    builds = {"1": _built("a"), "2": _built("b"), "replay:a": _built()}
+    output = _run(tmp_path, builds, {"1:first": conflict})
+    assert output["result"]["stop"] == "escalation"
+    assert output["result"]["escalations"] == ["replay of a built no commit"]
+    assert "build-wave.js:2" not in _calls(output)
+
+
+def test_a_resolver_escalation_stops_the_loop(tmp_path: Path) -> None:
+    """An escalation from the resolve land stops the loop after its wave."""
+    conflict = {"conflicts": [_node("a")], "escalations": [], "due": []}
+    skipped = {"what": "a", "reason": "resolver skipped: unsafe"}
+    resolve = {"conflicts": [], "escalations": [skipped], "due": []}
+    builds = {"1": _built("a"), "2": _built("b"), "replay:a": _built("a")}
+    output = _run(tmp_path, builds, {"1:first": conflict, "1:resolve": resolve})
+    assert output["result"]["stop"] == "escalation"
+    assert skipped in output["result"]["escalations"]
+    assert "build-wave.js:2" not in _calls(output)
+
+
+def test_a_failed_replay_runs_the_next_wave(tmp_path: Path) -> None:
+    """A replay whose node fails its gate still lets the next wave build."""
+    conflict = {"conflicts": [_node("a")], "escalations": [], "due": []}
+    gate = {"what": "a", "reason": "replay gate: red"}
+    builds = {
+        "1": _built("a"),
+        "2": _built("b"),
+        "replay:a": _built(escalations=[gate], failed=["a"]),
+    }
+    output = _run(tmp_path, builds, {"1:first": conflict})
+    assert "build-wave.js:2" in _calls(output)
+    assert output["result"]["resume"]["from"] == 1
+    assert output["workflows"][-1]["args"]["unmerged"] == ["a"]
+
+
+def test_a_replay_probe_failure_stops_the_loop(tmp_path: Path) -> None:
+    """A replay escalation that is no node failure stops the loop after its wave."""
+    conflict = {"conflicts": [_node("a")], "escalations": [], "due": []}
+    probe = {"what": "a", "reason": "replay probe failed: red"}
+    builds = {
+        "1": _built("a"),
+        "2": _built("b"),
+        "replay:a": _built(escalations=[probe]),
+    }
+    output = _run(tmp_path, builds, {"1:first": conflict})
+    assert output["result"]["stop"] == "escalation"
+    assert "build-wave.js:2" not in _calls(output)
 
 
 def test_a_child_throw_stops_with_its_message(tmp_path: Path) -> None:

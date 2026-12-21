@@ -489,6 +489,10 @@ class TestBuildWave:
         assert "LINT fresh" in escalation["reason"]
         assert escalation["log"] == "/logs/alpha-lint.new"
         assert not [c for c in out["calls"] if c["label"].startswith("merge")]
+        (wave,) = [
+            w["result"] for w in out["workflows"] if w["script"] == "build-wave.js"
+        ]
+        assert wave["failed"] == ["alpha"]
 
     @pytest.mark.parametrize(
         ("state", "row", "escalation"),
@@ -532,6 +536,43 @@ class TestBuildWave:
             for e in out["result"]["escalations"]
         )
         assert not [c for c in out["calls"] if c["label"].startswith("merge")]
+        (wave,) = [
+            w["result"] for w in out["workflows"] if w["script"] == "build-wave.js"
+        ]
+        assert wave["failed"] == []
+
+    @pytest.mark.parametrize(
+        ("gate", "reason"),
+        [
+            (["GATE_STATE no lint baseline"], "gate state: no lint baseline"),
+            (["noise"], "gate printed no GATE_PASS"),
+        ],
+    )
+    def test_a_gate_state_or_a_markerless_gate_escalates_without_counting_it_failed(
+        self, bare: Project, gate: list[str], reason: str
+    ) -> None:
+        out = bare.run(scripted_shell(bare, "alpha", gate1=gate))
+        assert "error" not in out
+        (escalation,) = out["result"]["escalations"]
+        assert escalation["reason"].startswith(reason)
+        (wave,) = [
+            w["result"] for w in out["workflows"] if w["script"] == "build-wave.js"
+        ]
+        assert wave["failed"] == []
+
+    def test_a_wave_of_only_not_ready_nodes_lists_them_without_an_escalation(
+        self, bare: Project
+    ) -> None:
+        shell = scripted_shell(bare, "alpha")
+        shell["shell"]["scout"] = [
+            "NODE alpha notready todo",
+            "SCOUT_LAST",
+            "SCOUT_END",
+        ]
+        out = bare.run(shell)
+        assert "error" not in out
+        assert out["result"]["notReady"] == ["alpha"]
+        assert out["result"]["escalations"] == []
 
     def test_plan_defect_triage_escalates_and_blocks_the_next_wave(
         self, bare: Project
