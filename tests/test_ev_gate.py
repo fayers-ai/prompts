@@ -301,24 +301,22 @@ class TestGateFull:
         assert not plan.stage("done").exists()
 
     @pytest.mark.parametrize(
-        ("owner_scope", "files", "tag", "reason"),
+        ("owner_scope", "files", "reason"),
         [
-            ([], ["stray.py"], "GATE_ESCALATE", "stray.py (no owner)"),
-            (["stray.py"], ["stray.py"], "GATE_FAIL", "stray.py"),
+            ([], ["stray.py"], "stray.py (no owner)"),
+            (["stray.py"], ["stray.py"], "stray.py (owner gadget)"),
             (
                 ["other.py"],
                 ["other.py", "stray.py"],
-                "GATE_ESCALATE",
-                "other.py, stray.py (no owner)",
+                "other.py (owner gadget), stray.py (no owner)",
             ),
         ],
     )
-    def test_a_file_no_node_owns_escalates_without_a_fix_round(
+    def test_a_change_outside_the_scope_escalates_without_a_fix_round(
         self,
         plan: Plan,
         owner_scope: list[str],
         files: list[str],
-        tag: str,
         reason: str,
     ) -> None:
         plan.baseline()
@@ -329,11 +327,10 @@ class TestGateFull:
             (plan.here / name).write_text("x = 1\n")
         code, out = plan.gate()
         assert code == 1
-        assert out.startswith(f"{tag} ")
+        assert out.startswith("GATE_ESCALATE ")
         assert f"outside scope: {reason}" in out
-        assert (f"focus.py link {plan.plan} widget --scope" in out) == (
-            tag == "GATE_ESCALATE"
-        )
+        assert f"focus.py link {plan.plan} widget --scope" in out
+        assert "focus.py unlink" in out
         assert (plan.plan / "nodes" / "widget.md").exists()
 
     def test_a_single_step_ignores_the_round_cap(self, plan: Plan) -> None:

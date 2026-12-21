@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 from typing import TYPE_CHECKING
 
-from ev_run import ERR_RE, UNOWNED_EXIT, HaltError, Run, run_logged
+from ev_run import ERR_RE, OUTSIDE_EXIT, HaltError, Run, run_logged
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -222,9 +222,9 @@ def check(run: Run) -> None:
             ),
             "",
         )
-        if reason and code == UNOWNED_EXIT:
+        if reason and code == OUTSIDE_EXIT:
             print(
-                f"{run.prefix}_ESCALATE {reason}: Run focus.py link {run.plan} {run.node_id} --scope <path> to widen the scope for each file with no owner"
+                f"{run.prefix}_ESCALATE {reason}: for each file, undo the node's change to it, or widen the scope with focus.py link {run.plan} {run.node_id} --scope <path>. For a file with an owner, first move it out of the owner's scope with focus.py unlink {run.plan} <owner> --scope <entry>"
             )
             raise HaltError
         raise (

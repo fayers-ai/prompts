@@ -5,7 +5,7 @@
   Forks use model classes `worker@sonnet`, `surveyor@haiku` (checks) and `reasoner@opus` (triage).
 - A writer MUST mark a checkpoint, commit its tests, rewind to the mark with a summary naming the test commit, then build.
   The gate MUST run `focus.py tests <node> --commit <sha>` and fail where test files changed since.
-- `focus.py gate` prints `<PREFIX>_ESCALATE` after 3 failed rounds and `tests` after 2. The fork MUST then stop and escalate.
+- `focus.py gate` prints `<PREFIX>_ESCALATE` after 3 failed rounds or on a change outside the node's scope, and `tests` after 2 failed rounds. The fork MUST then stop and escalate.
 - The team MUST run `focus.py waves <dir>` to list the wave's nodes.
   Before wave 1 it MUST run `focus.py probe <dir> [sub] --wave N --stamp S --worktree <path>`.
 - The base fork MUST start cold as `worker@sonnet`. Each node writer forks `from` it with role writer.

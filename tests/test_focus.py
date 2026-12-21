@@ -1100,9 +1100,21 @@ class TestCheckBase:
         self._fake_git(fake_subprocess, tmp_path, "stray.py\n")
         with pytest.raises(SystemExit) as exc_info:
             mod.cmd_check(base, "widget", "HEAD")
-        assert exc_info.value.code == mod.UNOWNED_EXIT
+        assert exc_info.value.code == mod.OUTSIDE_EXIT
         text = mod.node_path(base, "widget", "todo").read_text()
         assert "failed: outside scope: stray.py (no owner)" in text
+
+    def test_a_file_another_node_owns_exits_with_the_escalation_code_and_names_it(
+        self, mod: ModuleType, tmp_path: Path, fake_subprocess: FakeSubprocess
+    ) -> None:
+        base = self._built_widget(mod, tmp_path)
+        mod.cmd_add(base, "gadget", {"scope": ["stray.py"]})
+        self._fake_git(fake_subprocess, tmp_path, "stray.py\n")
+        with pytest.raises(SystemExit) as exc_info:
+            mod.cmd_check(base, "widget", "HEAD")
+        assert exc_info.value.code == mod.OUTSIDE_EXIT
+        text = mod.node_path(base, "widget", "todo").read_text()
+        assert "failed: outside scope: stray.py (owner gadget)" in text
 
     def test_in_scope_change_passes(
         self, mod: ModuleType, tmp_path: Path, fake_subprocess: FakeSubprocess

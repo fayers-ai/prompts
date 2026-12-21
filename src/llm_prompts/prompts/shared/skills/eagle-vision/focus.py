@@ -21,7 +21,7 @@ from typing import Any, NoReturn, TypedDict
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ev_cli
-from ev_run import UNOWNED_EXIT
+from ev_run import OUTSIDE_EXIT
 from land.prs import join_warnings, shared_file_edges, subject_type, unordered_consumers
 from land.wave import earliest_waves, is_contract
 from live.planning import activity, node_status, plan_layer
@@ -889,14 +889,26 @@ def cmd_check(
     if git_base:
         outside = outside_scope(changed_files(base, git_base), nodes[node_id]["scope"])
         if outside:
-            others = [e for i, n in nodes.items() if i != node_id for e in n["scope"]]
-            unowned = outside_scope(outside, others)
+            owners = {
+                f: next(
+                    (
+                        i
+                        for i, n in nodes.items()
+                        if i != node_id and not outside_scope([f], n["scope"])
+                    ),
+                    "",
+                )
+                for f in outside
+            }
             fail_and_exit(
                 base,
                 node_id,
                 "outside scope: "
-                + ", ".join(f"{f} (no owner)" if f in unowned else f for f in outside),
-                UNOWNED_EXIT if unowned else 1,
+                + ", ".join(
+                    f"{f} (owner {owners[f]})" if owners[f] else f"{f} (no owner)"
+                    for f in outside
+                ),
+                OUTSIDE_EXIT,
             )
     failure = next(failures([command, *([] if node_only else plan_checks(base))]), None)
     if failure:
