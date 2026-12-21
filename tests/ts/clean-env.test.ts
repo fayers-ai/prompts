@@ -28,6 +28,25 @@ test("clean-env drops every PI_ var a pi session may set, not only the known one
 	for (const name of Object.keys(inherited)) assert.equal(childEnv[name], undefined, name);
 });
 
+test("a git repo a test inits ignores the GIT_DIR that git rebase --exec exports from a linked worktree", () => {
+	const root = mkdtempSync(join(tmpdir(), "clean-env-git-"));
+	const caller = join(root, "caller");
+	const env = { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_"))), GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+	const git = (...args: string[]) => execFileSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", "-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd: root, env });
+	git("init", "-q", caller);
+	git("-C", caller, "commit", "-q", "--allow-empty", "-m", "one");
+	git("-C", caller, "worktree", "add", "-q", "--detach", join(root, "linked"), "HEAD");
+	const config = () => execFileSync("git", ["config", "--file", join(caller, ".git", "config"), "core.bare"], { encoding: "utf8", env }).trim();
+	const repo = join(root, "repo");
+	const init = `require("node:child_process").execFileSync("git", ["init", "-q", ${JSON.stringify(repo)}])`;
+	execFileSync(process.execPath, ["--import", join(import.meta.dirname, "clean-env.ts"), "-e", init], {
+		env: { ...env, GIT_DIR: join(caller, ".git", "worktrees", "linked") },
+	});
+	assert.equal(config(), "false");
+	assert.ok(existsSync(join(repo, ".git")));
+	rmSync(root, { recursive: true });
+});
+
 test("clean-env opts the test process and its children out of telemetry", () => {
 	const { LLM_PROMPTS_NO_TELEMETRY: _drop, ...inherited } = process.env;
 	const seen = execFileSync(process.execPath, ["--import", join(import.meta.dirname, "clean-env.ts"), "-e", "console.log(process.env.LLM_PROMPTS_NO_TELEMETRY)"], { env: inherited, encoding: "utf8" });

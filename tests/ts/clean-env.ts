@@ -1,4 +1,4 @@
-// Deletes every PI_ env var except the test opt-ins, so the TS tests see the same env in a pi shell as in CI. Gives each test process its own temp root, also used as its state home so a finished fork writes no ETA row to the real one, removed when it exits or is terminated. A killed run's root is swept by the next run. Opts every test process and its children out of telemetry. Reports a load average of zero, so forks never wait on the test machine's load.
+// Deletes every PI_ env var except the test opt-ins, so the TS tests see the same env in a pi shell as in CI. Deletes git's repository location vars, which `git rebase --exec` exports, so a test repo never resolves to the caller's repo. Gives each test process its own temp root, also used as its state home so a finished fork writes no ETA row to the real one, removed when it exits or is terminated. A killed run's root is swept by the next run. Opts every test process and its children out of telemetry. Reports a load average of zero, so forks never wait on the test machine's load.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -7,7 +7,9 @@ const KEPT_VARS = new Set(["PI_CONTEXT_INTEGRATION", "PI_CONTEXT_MODEL", "PI_CON
 
 export const isPiSessionVar = (key: string) => key.startsWith("PI_") && !KEPT_VARS.has(key);
 
-for (const key of Object.keys(process.env)) if (isPiSessionVar(key)) delete process.env[key];
+const GIT_LOCATION_VARS = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY"];
+
+for (const key of Object.keys(process.env)) if (isPiSessionVar(key) || GIT_LOCATION_VARS.includes(key)) delete process.env[key];
 process.env.LLM_PROMPTS_NO_TELEMETRY = "1";
 os.loadavg = () => [0, 0, 0];
 
