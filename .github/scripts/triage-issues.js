@@ -5,7 +5,7 @@
 // Env: GH_TOKEN (must reach every org repo), GITHUB_REPOSITORY, TRIAGE_ORG (default: owner of GITHUB_REPOSITORY), OPENROUTER_API_KEY, TRIAGE_MODEL, TRIAGE_FALLBACK_MODEL (OpenRouter model ids),
 // CLAUDE_CODE_OAUTH_TOKEN (optional, from `claude setup-token`: when set, the Claude Code CLI is tried first and the OpenRouter models are the fallback).
 // Issues with a linked PR or an In progress / In review project status, or with sub-issues, are never closed, but are grouped and tidied like any other issue.
-// Open issues with no type or no score flags get them from one more model request. Issues that hold flags keep them. No Status is ever written. Large issues get one split proposal comment. A human adds the label triage:split to have the pieces filed as sub-issues, deduped against open issues.
+// Open issues with no type or no score flags get them from one more model request. Issues that hold flags keep them. The only Status written is Not planned on a topic parent it closes. Large issues get one split proposal comment. A human adds the label triage:split to have the pieces filed as sub-issues, deduped against open issues.
 // Each model call is counted with its tokens and cost (see triage/model/usage.js) in the log, GITHUB_STEP_SUMMARY and the summary issue footer.
 // TRIAGE_MERGE=false writes to no issue but the summary. TRIAGE_DRY_RUN=true prints the summary and the planned changes to the log and GITHUB_STEP_SUMMARY and writes nothing to GitHub.
 const { execFileSync } = require('node:child_process');
@@ -43,7 +43,10 @@ function describe(issue) {
   const body = (issue.body || '').replace(/\s+/g, ' ').trim().slice(0, BODY_LIMIT);
   const labels = (issue.labels || []).map((l) => l.name).join(', ');
   const progress = progressOf(issue);
-  return `${refOf(issue)} ${issue.title}${labels ? ` [${labels}]` : ''}${progress ? ` [in progress: ${progress}]` : ''}\n${body}`;
+  const parent = issue.parent && /\/issues\/(\d+)$/.exec(issue.parent.url);
+  const subs = issue.subIssuesSummary ? issue.subIssuesSummary.total - (issue.subIssuesSummary.completed || 0) : 0;
+  const tree = `${parent ? ` [parent #${parent[1]}]` : ''}${subs > 0 ? ` [${subs} open sub-issues]` : ''}`;
+  return `${refOf(issue)} ${issue.title}${labels ? ` [${labels}]` : ''}${progress ? ` [in progress: ${progress}]` : ''}${tree}\n${body}`;
 }
 
 function buildBatches(issues) {
@@ -293,7 +296,7 @@ function main(env = process.env) {
       duplicates = plannedDuplicates(parsed.duplicates, issues, crossRepo);
       groupCrossRepo(parsed.groups, crossRepo);
       dissolves = plannedDissolves(issues);
-      closed = new Set([...duplicates.map((d) => d.close), ...dissolves.map((d) => d.issue)]);
+      closed = new Set([...duplicates.map((d) => d.close), ...dissolves.filter((d) => d.close).map((d) => d.issue)]);
       topics = plannedTopics(parsed.groups, issues, closed, gh, dissolves);
       if (requests < MAX_REQUESTS) {
         try {

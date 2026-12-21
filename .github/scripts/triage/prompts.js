@@ -8,7 +8,8 @@ const SYSTEM_PROMPT =
   'Under each topic heading, write one or two sentences that describe the topic before its issue lines. ' +
   'List each issue as "- <id> <title>: <one short sentence on why it belongs to the topic>", where <id> is the issue id exactly as given, such as owner/repo#12. ' +
   'An issue marked [in progress ...] is already being worked on: group it by topic like any other issue. ' +
-  'Mention every issue exactly once.';
+  'An issue line may end with [parent #<n>] or [<n> open sub-issues]. An issue with sub-issues is an epic: never group an epic under another epic, and never put an issue with a parent into a topic only to move it. ' +
+  'Leave an issue out when it fits no topic with at least one other issue. Mention no issue more than once.';
 
 const DONE_PROMPT =
   'You check whether merged pull requests cover GitHub issues. Reply with Markdown only. ' +
