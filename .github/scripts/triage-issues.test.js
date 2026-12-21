@@ -63,7 +63,7 @@ function fakeTools(t, ghCases, piOutput, tidyOutput = piOutput) {
   const cases = ghCases.includes('timeline') ? ghCases : `  *timeline*) ;;\n${ghCases}`;
   fs.writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\necho "$*" >> '${log}'\ncase "$*" in\n${cases}\nesac\n`, { mode: 0o755 });
   fs.writeFileSync(path.join(bin, 'uv'), `#!/bin/sh\necho "$*" >> '${path.join(bin, 'uv.log')}'\n`, { mode: 0o755 });
-  fs.writeFileSync(path.join(bin, 'pi'), `#!/bin/sh\nif cat | grep -q 'Label these issues'; then cat <<'EOF'\n${piEvent(tidyOutput)}\nEOF\nelse cat <<'EOF'\n${piEvent(piOutput)}\nEOF\nfi\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'pi'), `#!/bin/sh\nin=$(cat)\necho "$in" >> '${path.join(bin, 'pi.log')}'\nif echo "$in" | grep -q 'Label these issues'; then cat <<'EOF'\n${piEvent(tidyOutput)}\nEOF\nelse cat <<'EOF'\n${piEvent(piOutput)}\nEOF\nfi\n`, { mode: 0o755 });
   const oldPath = process.env.PATH;
   process.env.PATH = `${bin}:${oldPath}`;
   t.after(() => {
@@ -283,7 +283,7 @@ test('an issue that already has a type and flags is written nothing, and a dry r
   assert.doesNotMatch(fs.readFileSync(dryLog, 'utf8'), /mutation|issue (create|edit|pin)/);
 });
 
-test('a topic group makes a new parent over its loose issues in the repo holding most of them, with no member list, and comments on each issue once', (t) => {
+test('a topic group makes a new parent over its loose issues in the repo holding most of them, with links to its children, and comments on each issue once', (t) => {
   const issue = (number, extra = {}) => ({ number, title: `t${number}`, body: '', labels: [], ...extra });
   const log = fakeTools(t, `  *--search*) echo '[]' ;;
   api*) printf 'org/a\\norg/b\\n' ;;
@@ -293,7 +293,7 @@ test('a topic group makes a new parent over its loose issues in the repo holding
   *"-R org/b"*) echo '${JSON.stringify([issue(2), issue(3, { comments: [{ body: 'grouped <!-- triage-topic -->' }] })])}' ;;`, '## Duplicates\n## Hooks\nHook runs fail.\n- org/a#1 t1: crash one\n- org/b#2 t2: crash two\n- org/b#3 t3: crash three\n- org/a#4 t4: crash four');
   main({ ...repoEnv(), TRIAGE_MERGE: 'true' });
   const calls = fs.readFileSync(log, 'utf8');
-  assert.match(calls, /^issue create -R org\/b --title Hooks --body \[LLM\] Hook runs fail\.\n\n<!-- triage-topic -->$/m);
+  assert.match(calls, /^issue create -R org\/b --title Hooks --body \[LLM\] Hook runs fail\.\n\n<!-- triage-topic -->\n\n## Issues\n\n- org\/a#1\n- #2\n- #3\n\n## Success criteria\n\n- .+$/m);
   assert.match(calls, new RegExp(`^project item-add 1 --owner org --url ${url(9, 'org/b')}$`, 'm'));
   assert.match(calls, new RegExp(`^issue edit ${url(9, 'org/b')} --add-sub-issue ${url(1)},${url(2, 'org/b')},${url(3, 'org/b')}$`, 'm'));
   assert.match(calls, new RegExp(`^issue comment ${url(1)} --body \\[LLM\\] .*${url(9, 'org/b')}: crash one$`, 'm'));
@@ -503,4 +503,45 @@ test('the workflow passes the Claude token, installs Claude Code and runs withou
   assert.match(yml, /CLAUDE_CODE_OAUTH_TOKEN: \$\{\{ secrets\.CLAUDE_CODE_OAUTH_TOKEN \}\}/);
   assert.match(yml, /@anthropic-ai\/claude-code/);
   assert.match(yml, /HAS_KEY: \$\{\{ secrets\.OPENROUTER_API_KEY != '' \|\| secrets\.CLAUDE_CODE_OAUTH_TOKEN != '' \}\}/);
+});
+
+const IDS = '{"issue":{"id":"I9"},"issueTypes":{"nodes":[{"id":"TE","name":"Epic"}]},"planningStatuses":{"nodes":[{"id":"S1","name":"Not planned"}]}}';
+
+test('the topic pass keeps topics flat: no epic under a topic parent, one home per run, thin parents closed, closed parents ignored', (t) => {
+  const loose = (n, extra = {}) => ({ number: n, title: `t${n}`, body: '', labels: [], ...extra });
+  const under = (n, parent, extra = {}) => loose(n, { parent: { url: url(parent) }, ...extra });
+  const listed = [
+    loose(1, { subIssuesSummary: { total: 3 } }), under(2, 1), under(3, 1), under(5, 1), loose(4), loose(6),
+    botParent(30, 3), under(31, 30), under(32, 30), under(33, 30, { subIssuesSummary: { total: 1 } }),
+    botParent(40, 1), under(41, 40),
+    loose(50, { parent: { url: url(7, 'org/z') } }), loose(51),
+  ];
+  const log = fakeTools(t, `  *"api graphql"*) echo '${IDS}' ;;
+  *--search*) echo '[]' ;;
+  api*) echo org/a ;;
+  "issue create"*) echo ${url(9)} ;;
+  *"view ${url(1)}"*) echo '{"state":"OPEN"}' ;;
+  *"view ${url(7, 'org/z')}"*) echo '{"state":"CLOSED"}' ;;
+  *--limit*) printf '%s\n' '${JSON.stringify(listed)}' ;;`,
+  '## Duplicates\n## One\nOne.\n- org/a#1 e: a\n- org/a#2 t: b\n- org/a#6 t: c\n## Two\nTwo.\n- org/a#3 t: d\n- org/a#5 t: e\n- org/a#4 t: f\n## Three\nThree.\n- org/a#50 t: g\n- org/a#51 t: h\n## Rest\nRest.\n- org/a#30 p: i\n- org/a#31 t: j\n- org/a#32 t: k\n- org/a#33 e: l\n- org/a#40 p: m\n## Four\nFour.\n- org/a#6 t: n\n- org/a#51 t: o');
+  main({ ...repoEnv(), TRIAGE_MERGE: 'true' });
+  const calls = fs.readFileSync(log, 'utf8');
+  // The model sees each issue's parent and open sub-issue count.
+  const sent = fs.readFileSync(path.join(path.dirname(log), 'pi.log'), 'utf8');
+  assert.match(sent, /\[3 open sub-issues\]/);
+  assert.match(sent, /\[parent #1\]/);
+  const lines = (re) => calls.split('\n').filter((l) => re.test(l));
+  // The shared home takes its loose issue once, and is not reused by the next group.
+  assert.deepEqual(lines(/--add-sub-issue/), [`issue edit ${url(1)} --add-sub-issue ${url(6)}`, `issue edit ${url(9)} --add-sub-issue ${url(50)},${url(51)}`]);
+  // An issue under a closed parent counts as loose: the new topic parent is an Epic with success criteria and links to its children.
+  assert.equal(lines(/^issue create -R/).length, 1);
+  assert.match(calls, /^issue create -R [\s\S]*## Issues\n\n- #50\n- #51\n\n## Success criteria\n\n- .+$/m);
+  assert.match(calls, /<!-- triage-topic -->\n\n## Issues/);
+  assert.match(calls, /updateIssue\(input: \{id: "I9", issueTypeId: "TE"\}\)/);
+  // The epic child leaves the healthy topic parent, which stays open. The thin parent loses its child and closes with Status Not planned.
+  assert.deepEqual(lines(/--remove-sub-issue/), [`issue edit ${url(30)} --remove-sub-issue ${url(33)}`, `issue edit ${url(40)} --remove-sub-issue ${url(41)}`]);
+  assert.deepEqual(lines(/^issue close/).map((l) => l.split(' ')[2]), [url(40)]);
+  assert.match(calls, /setIssueStatus\(input: \{issueId: "I9", statusId: "S1"\}\)/);
+  // The epic child that was just unlinked is not told it was grouped under that parent.
+  assert.doesNotMatch(calls, new RegExp(`^issue comment ${url(33)} `, 'm'));
 });
