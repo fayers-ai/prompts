@@ -838,6 +838,66 @@ def test_blocks_hidden_scope_output(command: str, *, blocked: bool) -> None:
 
 @pytest.mark.usefixtures("guards_on")
 @pytest.mark.parametrize(
+    ("command", "bare", "follow_up"),
+    [
+        (
+            "python3 /s/filter_findings.py --scope --commit abc123 | head -400",
+            "python3 /s/filter_findings.py --scope --commit abc123",
+            "python3 /s/filter_findings.py --commit abc123",
+        ),
+        (
+            "S=~/s/pr-review/filter_findings.py; uv run --script $S --scope >/dev/null; echo hi",
+            "uv run --script ~/s/pr-review/filter_findings.py --scope",
+            "uv run --script ~/s/pr-review/filter_findings.py",
+        ),
+        (
+            "uv run --script /s/filter_findings.py --scope --commit=$(git rev-parse HEAD) | cat",
+            "uv run --script /s/filter_findings.py --scope --commit <commit>",
+            "uv run --script /s/filter_findings.py --commit <commit>",
+        ),
+        (
+            "python3 /s/filter_findings.py --scope --commit HEAD~1 | head",
+            "python3 /s/filter_findings.py --scope --commit HEAD~1",
+            "python3 /s/filter_findings.py --commit HEAD~1",
+        ),
+        (
+            "/s/filter_findings.py --scope | head",
+            "python3 /s/filter_findings.py --scope",
+            "python3 /s/filter_findings.py",
+        ),
+        (
+            "/usr/bin/python3 /s/filter_findings.py --scope | head",
+            "/usr/bin/python3 /s/filter_findings.py --scope",
+            "/usr/bin/python3 /s/filter_findings.py",
+        ),
+        (
+            "uv run /s/filter_findings.py --scope | head",
+            "uv run /s/filter_findings.py --scope",
+            "uv run /s/filter_findings.py",
+        ),
+        (
+            "python3 '/my dir/filter_findings.py' --scope | head",
+            "python3 '/my dir/filter_findings.py' --scope",
+            "python3 '/my dir/filter_findings.py'",
+        ),
+    ],
+)
+def test_scope_block_names_the_bare_command_and_follow_up(
+    command: str, bare: str, follow_up: str
+) -> None:
+    result = corrected(command)
+    assert result is not None
+    block = str(result.block)
+    assert f"Run this alone: `{bare}`." in block
+    assert f"run `<findings JSON or []> | {follow_up}`." in block
+    assert (
+        block.count("review its whole output") + block.count("Review its whole output")
+        == 1
+    )
+
+
+@pytest.mark.usefixtures("guards_on")
+@pytest.mark.parametrize(
     "command",
     [
         "x=$((1+2)); fuser -k 8080/tcp",
