@@ -129,3 +129,20 @@ def test_open_pushes_nothing_while_the_push_gate_blocks(
     assert pushed == []
     assert gates.opened == []
     assert "code-quality findings" in capsys.readouterr().err
+
+
+def test_open_refuses_a_title_that_is_not_conventional(
+    gates: Gates,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    gates.limit = None
+    monkeypatch.setattr(
+        "llm_prompts.github.pr_title.subprocess.run",
+        lambda *a, **kw: type("R", (), {"stdout": "feat: x\nfix: y\n"})(),
+    )
+
+    assert any_repo.run_open("o/r", "why", "Add a thing", []) == 1
+
+    assert gates.opened == []
+    assert "type(scope): subject" in capsys.readouterr().err
