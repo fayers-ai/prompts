@@ -135,20 +135,6 @@ SETTINGS = (
         per_project=True,
     ),
     Setting(
-        "quality",
-        "max_test_ratio",
-        3,
-        "Most changed test lines the code-quality checks allow for each changed source line.",
-        per_project=True,
-    ),
-    Setting(
-        "quality",
-        "min_test_ratio_lines",
-        10,
-        "Fewest source lines a change must add before the code-quality checks apply max_test_ratio.",
-        per_project=True,
-    ),
-    Setting(
         "forks",
         "max_readers",
         10,

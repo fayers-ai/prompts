@@ -139,18 +139,16 @@ agent_gate = false
 max_file_lines = 400
 max_function_size = 50
 max_complexity = 10
-max_test_ratio = 3
-min_test_ratio_lines = 10
 
 [quality.repos]
 "owner/repo" = true
 ```
 
-A new file over `max_file_lines` is flagged. An existing file may grow up to 10% over `max_file_lines`, and is flagged only when the change grows it past that. The file-length check skips test files: files under a `test`, `tests` or `__tests__` folder, `test_*.py` and `*_test.py`, and `*.test.*` or `*.spec.*` JavaScript and TypeScript files. A Python file grows when it gains statements other than imports. Any other file grows when it gains lines. A change is flagged for having over `max_test_ratio` test lines per source line only when it adds at least `min_test_ratio_lines` source lines. Every code-quality check skips files that `.gitattributes` marks `linguist-generated`.
+A new file over `max_file_lines` is flagged. An existing file may grow up to 10% over `max_file_lines`, and is flagged only when the change grows it past that. The file-length check skips test files: files under a `test`, `tests` or `__tests__` folder, `test_*.py` and `*_test.py`, and `*.test.*` or `*.spec.*` JavaScript and TypeScript files. A Python file grows when it gains statements other than imports. Any other file grows when it gains lines. Every code-quality check skips files that `.gitattributes` marks `linguist-generated`.
 
 ### Per-directory settings
 
-A `[projects."<path>".<table>]` table overrides these settings for every file and folder under `<path>`: `max_in_flight` under `[reviews]`, every `[quality]` setting, `max_in_flight` under `[work]`, and `keep_up_to_date` under `[contribute]`. The path is absolute or starts with `~`. Where keys nest, the longest one wins. A file in a linked git worktree uses the keys of the same place in its primary checkout. The work cap and the review limit use the session's or command's folder. A file check uses the file's own path, and the test-ratio check and `agent_gate` use the repo's top level. `[projects]` ranks above `[reviews.repos]` and `[quality.repos]`, which rank above the global value. Pi reads the work cap and `max_file_lines` per folder after `fai-prompts update`:
+A `[projects."<path>".<table>]` table overrides these settings for every file and folder under `<path>`: `max_in_flight` under `[reviews]`, every `[quality]` setting, `max_in_flight` under `[work]`, and `keep_up_to_date` under `[contribute]`. The path is absolute or starts with `~`. Where keys nest, the longest one wins. A file in a linked git worktree uses the keys of the same place in its primary checkout. The work cap and the review limit use the session's or command's folder. A file check uses the file's own path, and `agent_gate` uses the repo's top level. `[projects]` ranks above `[reviews.repos]` and `[quality.repos]`, which rank above the global value. Pi reads the work cap and `max_file_lines` per folder after `fai-prompts update`:
 
 ```toml
 [projects."~/git/repo".work]
