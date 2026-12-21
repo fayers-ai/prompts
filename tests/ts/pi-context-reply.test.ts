@@ -122,7 +122,8 @@ describe("the reply tool", () => {
 		const ext = await delegate("reader");
 		const result = await ext.callTool("reply", { outcome: "done", ref: "", verdict: "FINDINGS", text: "a bug" });
 		assert.deepEqual([result.isError, result.terminate], [true, undefined]);
-		assert.match(result.content[0].text, /findings field/);
+		assert.match(result.content[0].text, /`findings` field/);
+		assert.match(result.content[0].text, /not in the text/);
 		const finding = { severity: "high", location: "a.ts:1", text: "a bug" };
 		assert.equal((await ext.callTool("reply", { outcome: "done", ref: "", verdict: "FINDINGS", findings: [finding] })).terminate, true);
 	});
