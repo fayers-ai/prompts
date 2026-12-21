@@ -28,6 +28,7 @@ from llm_prompts.install.claude_statusline import (
     install_claude_statusline,
     remove_claude_statusline,
 )
+from llm_prompts.tools.unit.stale import reset_checked
 from llm_prompts.render.manifest import read_manifest, write_manifest
 
 pytestmark = pytest.mark.platform_specific
@@ -234,6 +235,11 @@ def _teardown_calls(fake: FakeSubprocess) -> list[str]:
         for argv in fake.commands
         if "--help" not in argv and argv[1] in ("uninstall", "teardown")
     ]
+
+
+@pytest.fixture(autouse=True)
+def _fresh_unit_check() -> None:
+    reset_checked()
 
 
 def _install_memory(service_exists: bool, *agents: str) -> None:

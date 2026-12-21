@@ -11,8 +11,9 @@ from typing import TYPE_CHECKING
 from llm_prompts.common.console import log
 from llm_prompts.common.exit_reason import ExitReason, Reason, error_kind
 from llm_prompts.home import old_memory_source
-from llm_prompts.install import REMOVED_AGENTS
+from llm_prompts.install import REMOVED_AGENTS, memory_binary
 from llm_prompts.tools.services import serves_another_home
+from llm_prompts.tools.unit.stale import refresh_memory_unit, unit_rerendered
 
 if TYPE_CHECKING:
     import argparse
@@ -166,10 +167,12 @@ def run_update(args: argparse.Namespace, run: telemetry.Run) -> None:
     )
 
     memory_changed = _MEMORY_TOOL in changed_sources
+    if binary := memory_binary():
+        refresh_memory_unit(binary)
     if changed_sources:
         cli._reconfigure_agents(manifest, memory_changed=memory_changed)
     if (
-        (source := old_memory_source()) or restart_memory
+        (source := old_memory_source()) or restart_memory or unit_rerendered()
     ) and not serves_another_home():
         cli._flush_memory_telemetry()
         held.update(cli._auto_migrate_memory_db(source))
