@@ -11,7 +11,7 @@ import os
 import re
 import subprocess
 import sys
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager, redirect_stdout, suppress
 from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -22,6 +22,9 @@ from typing import Any, NoReturn, TypedDict
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ev_cli
 from ev_run import UNOWNED_EXIT
+from land.prs import join_warnings, shared_file_edges, subject_type, unordered_consumers
+from land.wave import earliest_waves, is_contract
+from live.planning import activity, node_status, plan_layer
 from verify.scope import code_warnings, report_outside
 
 SECTION_ORDER = [
@@ -72,6 +75,7 @@ class Node(TypedDict):
     outputs: list[str]
     deletes: list[str]
     stage: str
+    contract: bool
 
 
 Nodes = dict[str, Node]
@@ -173,8 +177,11 @@ def load_nodes(base: Path) -> Nodes:
     for stage, suffix in STAGES.items():
         folder = base / "nodes" / suffix
         for path in sorted(folder.glob("*.md")):
-            front, _ = parse_node_file(path.read_text())
-            nodes[path.stem] = make_node(front, stage)
+            text = path.read_text()
+            front, _ = parse_node_file(text)
+            nodes[path.stem] = make_node(
+                front, stage, is_contract(front, node_test_command(text))
+            )
     return nodes
 
 
@@ -285,23 +292,11 @@ def validate_or_raise(nodes: Nodes, all_nodes: Nodes) -> None:
 
 def compute_waves(nodes: Nodes, all_nodes: Nodes) -> dict[str, int]:
     """Compute each node's wave number, spreading same-file nodes over spare waves."""
-    earliest: dict[str, int] = {}
-
-    def earliest_wave(node_id: str) -> int:
-        if node_id not in earliest:
-            earliest[node_id] = 1 + max(
-                (
-                    earliest_wave(dep)
-                    for dep in all_nodes[node_id]["depends"]
-                    if dep in all_nodes
-                ),
-                default=0,
-            )
-        return earliest[node_id]
-
-    for node_id in nodes:
-        earliest_wave(node_id)
-    last = max((earliest[node_id] for node_id in nodes), default=0)
+    earliest = earliest_waves(nodes, all_nodes)
+    last = max(
+        (earliest[node_id] for node_id in nodes if not nodes[node_id]["contract"]),
+        default=0,
+    )
     latest: dict[str, int] = {}
 
     def latest_wave(node_id: str) -> int:
@@ -310,14 +305,16 @@ def compute_waves(nodes: Nodes, all_nodes: Nodes) -> dict[str, int]:
                 (
                     latest_wave(other) - 1
                     for other, node in nodes.items()
-                    if node_id in node["depends"]
+                    if node_id in node["depends"] and not node["contract"]
                 ),
                 default=last,
             )
         return latest[node_id]
 
-    waves: dict[str, int] = {}
-    for node_id in sorted(nodes, key=lambda n: (earliest[n], n)):
+    waves = {node_id: 0 for node_id in nodes if nodes[node_id]["contract"]}
+    for node_id in sorted(
+        (n for n in nodes if not nodes[n]["contract"]), key=lambda n: (earliest[n], n)
+    ):
         start = 1 + max(
             (
                 waves.get(dep, earliest[dep])
@@ -341,8 +338,10 @@ def compute_waves(nodes: Nodes, all_nodes: Nodes) -> dict[str, int]:
 
 
 def is_done(all_nodes: Nodes, node_id: str) -> bool:
-    """Whether a node exists and is done."""
-    return node_id in all_nodes and all_nodes[node_id]["stage"] == "done"
+    """Whether a node exists and is done, or is a contract node."""
+    return node_id in all_nodes and (
+        all_nodes[node_id]["stage"] == "done" or all_nodes[node_id]["contract"]
+    )
 
 
 def render_waves(nodes: Nodes, all_nodes: Nodes) -> str:
@@ -350,7 +349,8 @@ def render_waves(nodes: Nodes, all_nodes: Nodes) -> str:
     waves = compute_waves(nodes, all_nodes)
     by_wave: dict[int, list[str]] = {}
     for node_id in sorted(nodes):
-        by_wave.setdefault(waves[node_id], []).append(node_id)
+        if not nodes[node_id]["contract"]:
+            by_wave.setdefault(waves[node_id], []).append(node_id)
     blocks = []
     for wave_num in sorted(by_wave):
         lines = [f"### Wave {wave_num}"]
@@ -501,7 +501,7 @@ def regenerate_plan(base: Path, nodes: Nodes) -> None:
     write_atomic(path, render_plan(base.name, sections))
 
 
-def make_node(links: Links, stage: str) -> Node:
+def make_node(links: Links, stage: str, contract: bool = False) -> Node:
     """Build a node, treating missing link keys as empty."""
     return Node(
         depends=links.get("depends", []),
@@ -510,6 +510,7 @@ def make_node(links: Links, stage: str) -> Node:
         outputs=links.get("outputs", []),
         deletes=links.get("deletes", []),
         stage=stage,
+        contract=contract,
     )
 
 
@@ -559,6 +560,7 @@ def join_edges(nodes: Nodes, prefix: str = "") -> list[str]:
             if dep != node_id and dep not in nodes[node_id]["depends"]
         ]
         nodes[node_id]["depends"] = merge_unique(nodes[node_id]["depends"], added)
+        nodes[node_id]["contract"] &= not added
         lines.extend(f"{prefix}{node_id} {verb} {prefix}{dep}{reason}" for dep in added)
 
     for name, (producer,) in producers.items():
@@ -566,7 +568,9 @@ def join_edges(nodes: Nodes, prefix: str = "") -> list[str]:
         if not others:
             continue
         if interface_id(name) not in nodes:
-            nodes[interface_id(name)] = make_node({"outputs": [name]}, "todo")
+            nodes[interface_id(name)] = make_node(
+                {"outputs": [name]}, "todo", contract=True
+            )
         for node_id in [producer, *others]:
             add_edges(node_id, [interface_id(name)], "depends on")
     for node_id, node in list(nodes.items()):
@@ -580,7 +584,7 @@ def join_edges(nodes: Nodes, prefix: str = "") -> list[str]:
     return lines
 
 
-def ancestors(all_nodes: Nodes, node_id: str) -> set[str]:
+def ancestors(all_nodes: Mapping[str, Mapping[str, Any]], node_id: str) -> set[str]:
     """Every node a node transitively depends on."""
     found: set[str] = set()
     pending = [node_id]
@@ -644,6 +648,9 @@ def cmd_join(base: Path, prefix: str = "") -> None:
     print("\n".join(lines) or "nothing to join")
     for warning in [
         *unlinked_mentions(base, nodes, with_siblings(base, nodes), prefix),
+        *join_warnings(base, prefix),
+        *unordered_consumers(nodes, with_siblings(base, nodes), prefix),
+        *shared_file_edges(nodes, with_siblings(base, nodes), prefix),
         *code_warnings(
             base,
             nodes,
@@ -659,6 +666,7 @@ def cmd_join(base: Path, prefix: str = "") -> None:
             for node_id, node in nodes.items()
             if node["stage"] != "done"
             and node_subject(find_node_path(base, node_id).read_text()) is None
+            and not subject_type(node)
         ),
     ]:
         print(warning, file=sys.stderr)
@@ -717,7 +725,7 @@ def cmd_add(base: Path, name: str, links: Links) -> None:
     if any(node_path(base, node_id, stage).exists() for stage in STAGES):
         raise FocusError(f"node '{node_id}' already exists")
     nodes = load_nodes(base)
-    nodes[node_id] = make_node(links, "todo")
+    nodes[node_id] = make_node(links, "todo", is_contract(links, None))
     validate_or_raise(nodes, with_siblings(base, nodes))
     body = f"# {name}\n\n## In\n\n## Out\n\n## Accept\n"
     write_atomic(path, render_node_file(links, body))
@@ -737,7 +745,11 @@ def edit_links(base: Path, node_id: str, links: Links, add: bool) -> None:
         else [v for v in front[key] if v not in links.get(key, [])]
         for key in LINK_KEYS
     }
-    nodes[node_id] = make_node(new_links, nodes[node_id]["stage"])
+    nodes[node_id] = make_node(
+        new_links,
+        nodes[node_id]["stage"],
+        is_contract(new_links, node_test_command(path.read_text())),
+    )
     validate_or_raise(nodes, with_siblings(base, nodes))
     write_atomic(path, set_links(path.read_text(), new_links))
     regenerate_plan(base, nodes)
@@ -991,16 +1003,25 @@ def node_brief(base: Path, nodes: Nodes, node_id: str) -> str:
     )
 
 
+def plan_with_parent(base: Path) -> dict[str, str]:
+    """The plan sections, with empty early layers filled from the parent plan."""
+    sections = plan_without_nodes(base)
+    up = plan_path(base.absolute().parent)
+    above = parse_sections(up.read_text()) if up.is_file() else {}
+    sections.update({n: sections.get(n) or above.get(n, "") for n in SECTION_ORDER[:4]})
+    return sections
+
+
 def cmd_show(base: Path, node_id: str) -> None:
     """Print a node brief."""
     nodes = require_known_node(base, node_id)
-    print(render_plan(base.name, plan_without_nodes(base)), end="")
+    print(render_plan(base.name, plan_with_parent(base)), end="")
     print(node_brief(base, nodes, node_id), end="")
 
 
 def cmd_briefs(base: Path, out: Path | None = None) -> None:
     """Print every node's brief as JSON, or write one brief file per node to out."""
-    sections = plan_without_nodes(base)
+    sections = plan_with_parent(base)
     sections.pop("Graph", None)
     nodes = load_nodes(base)
     plan = render_plan(base.name, sections)
@@ -1010,6 +1031,8 @@ def cmd_briefs(base: Path, out: Path | None = None) -> None:
         return
     out.mkdir(parents=True, exist_ok=True)
     for node_id, brief in briefs.items():
+        if nodes[node_id]["contract"]:
+            continue
         (out / f"{node_id}.md").write_text(plan + brief)
         print(out / f"{node_id}.md")
 
@@ -1228,7 +1251,7 @@ def load_children(plans: list[Path]) -> Nodes:
     return nodes
 
 
-def view_data(base: Path) -> dict[str, object]:
+def view_data(base: Path) -> dict[str, Any]:
     """The plan graph for the view page: repos, wave count and nodes."""
     plans = child_plans(base)
     if plans:
@@ -1243,6 +1266,8 @@ def view_data(base: Path) -> dict[str, object]:
         repo, separator, label = node_id.partition("/")
         if not separator:
             repo, label = base.resolve().name, node_id
+        path = find_node_path(plans[0], node_id)
+        text = path.read_text()
         return {
             "id": node_id,
             "repo": repo,
@@ -1250,6 +1275,13 @@ def view_data(base: Path) -> dict[str, object]:
             "wave": waves[node_id],
             "stage": nodes[node_id]["stage"],
             "depends": nodes[node_id]["depends"],
+            "plan": node_status(
+                parse_sections(parse_node_file(text)[1]),
+                (node_test_command(text), node_subject(text)),
+                nodes[node_id]["stage"],
+                path.stat().st_mtime,
+                nodes[node_id]["contract"],
+            ),
             "sections": {
                 name: node_section(plans[0], node_id, name) for name in VIEW_SECTIONS
             },
@@ -1257,6 +1289,15 @@ def view_data(base: Path) -> dict[str, object]:
 
     return {
         "repos": [plan.resolve().name for plan in plans],
+        "layer": plan_layer(
+            parse_sections(plan_path(base).read_text())
+            if plan_path(base).is_file()
+            else {},
+            SECTION_ORDER,
+            [parse_sections(plan_path(p).read_text()) for p in plans]
+            if plans != [base]
+            else None,
+        ),
         "waves": max(waves.values(), default=0),
         "nodes": [entry(node_id) for node_id in nodes],
     }
@@ -1274,9 +1315,16 @@ class ViewHandler(BaseHTTPRequestHandler):
         """Answer the page, or the plan graph as JSON."""
         if self.path == "/":
             body, content_type = VIEW_PAGE.read_bytes(), "text/html; charset=utf-8"
-        elif self.path == "/data.json":
-            body = json.dumps(view_data(self.base)).encode()
-            content_type = "application/json"
+        elif self.path in ("/data.json", "/activity.json"):
+            data = view_data(self.base)
+            body, content_type = (
+                json.dumps(
+                    data
+                    if self.path == "/data.json"
+                    else activity(self.base, {n["id"] for n in data["nodes"]})
+                ).encode(),
+                "application/json",
+            )
         else:
             self.send_error(404)
             return
@@ -1396,4 +1444,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    sys.modules["focus"] = sys.modules[__name__]
     main()

@@ -263,7 +263,7 @@ export function makeLanding({ git: run, exists, homedir, removeProvided }) {
 		return entries.find((entry) => entry.endsWith(` to ${short}`) && entry.includes(" checkout: moving from "))?.split(" ")[0];
 	}
 
-	/** Rebases the fork's clean worktree onto its base, only the commits after `replayed` when it is set, and leaves it as it was when the base no longer descends from the commit the fork started at, the rebase conflicts, or it would drop one of the fork's commits, as the base holds its changes, and then returns why, to keep the fork's branch and worktree. @param {Worktree} tree @returns {Promise<string | undefined>} */
+	/** Rebases the fork's clean worktree onto its base, only the commits after `replayed` when it is set, and leaves it as it was when the base no longer descends from the commit the fork started at, the rebase conflicts, or it would drop one of the fork's commits, as the base holds its changes, and then returns why, to keep the fork's branch and worktree, or the files the rebase conflicts in. @param {Worktree} tree @returns {Promise<string | string[] | undefined>} */
 	async function rebaseOntoBase(tree) {
 		const checkout = checkoutOf(tree);
 		if (!tree.start || (await git(checkout, "merge-base", "--is-ancestor", tree.start, tree.base)).code || (await offBranch(tree)) || (await gitOut(checkout, "status", "--porcelain")) !== "" || [tree.base, tree.replayed ? tree.base : await upstream(checkout)].includes(/** @type {string} */ (await landFrom(tree)))) return;
@@ -273,7 +273,11 @@ export function makeLanding({ git: run, exists, homedir, removeProvided }) {
 			return { sha: sha.slice(0, 7), subject };
 		});
 		const [head, before] = [await gitOut(checkout, "rev-parse", "HEAD"), await own(`${from}..HEAD`)];
-		if ((await git(checkout, "rebase", "-q", ...(tree.replayed ? ["--onto", tree.base, tree.replayed] : [tree.base]))).code) return void (await git(checkout, "rebase", "--abort"));
+		if ((await git(checkout, "rebase", "-q", ...(tree.replayed ? ["--onto", tree.base, tree.replayed] : [tree.base]))).code) {
+			const files = (await git(checkout, "diff", "--name-only", "--diff-filter=U")).out.split("\n").filter(Boolean);
+			await git(checkout, "rebase", "--abort");
+			return files.length ? files : undefined;
+		}
 		const kept = (await own(`${tree.base}..HEAD`)).map((commit) => commit.subject);
 		const gone = before.filter((commit) => {
 			const at = kept.indexOf(commit.subject);
@@ -349,6 +353,7 @@ export function makeLanding({ git: run, exists, homedir, removeProvided }) {
 		if (pushed) return { state: "landed", sha, note: [`landed on ${pushed.remote} by push`, await cleanup(tree, true)].filter(Boolean).join("; ") };
 		if (tree.own) return (await ownLanded(tree)) ? { state: "landed", note: (await keptFor(tree)) ?? (await cleanup(tree)) } : escalate(`${tree.branch} was not pushed`);
 		const dropped = (rebase || tree.replayed) && (await rebaseOntoBase(tree));
+		if (Array.isArray(dropped)) return escalate(`rebasing onto ${tree.base} conflicts in ${dropped.join(", ")}: resume the fork to rebase onto ${tree.base}, keep both changes and re-run its checks`);
 		if (dropped) return escalate(dropped, true);
 		const reason = await refusal(tree, extraNames);
 		if (reason) return escalate(reason);

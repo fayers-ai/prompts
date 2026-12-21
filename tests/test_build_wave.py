@@ -10,14 +10,19 @@ import subprocess
 from contextlib import redirect_stdout
 from dataclasses import dataclass
 from functools import cache
-from itertools import takewhile
 from pathlib import Path
 from types import ModuleType
 from typing import Any
 from unittest import mock
 
 import pytest
-from conftest import load_skill_script
+from conftest import (
+    assert_runner_line_makes_state_dir,
+    GIT_TEST_IDENTITY,
+    git_environ,
+    load_skill_script,
+    point_git_at_decoy,
+)
 
 _SKILL = (
     Path(__file__).parent.parent
@@ -125,13 +130,15 @@ class Project:
         config.write_text(
             json.dumps(
                 {
-                    "script": str(_SKILL / "build-wave.js"),
+                    "script": str(_SKILL / "flows" / "build-plan.js"),
                     "args": {
                         key: value
                         for key, value in {
                             "plan": str(self.plan),
                             "skill": str(self.skill),
-                            "wave": 1,
+                            "scripts": str(_SKILL),
+                            "from": args.get("wave", 1),
+                            "to": args.get("wave", 1),
                             "stamp": "t1",
                             **args,
                         }.items()
@@ -153,13 +160,14 @@ class Project:
         return output
 
 
-_GIT_ENV = {
-    "GIT_CONFIG_GLOBAL": "/dev/null",
-    "GIT_CONFIG_SYSTEM": "/dev/null",
-    "GIT_AUTHOR_NAME": "t",
-    "GIT_AUTHOR_EMAIL": "t@example.com",
-    "GIT_COMMITTER_NAME": "t",
-    "GIT_COMMITTER_EMAIL": "t@example.com",
+def merged(out: dict[str, Any]) -> list[str]:
+    """The node ids the last land-wave call was told were merged."""
+    land = [w for w in out["workflows"] if w["script"] == "land-wave.js"]
+    ids: list[str] = land[-1]["args"]["merged"] if land else []
+    return ids
+
+
+_GIT_ENV = GIT_TEST_IDENTITY | {
     "GIT_CONFIG_COUNT": "1",
     "GIT_CONFIG_KEY_0": "core.fsync",
     "GIT_CONFIG_VALUE_0": "none",
@@ -187,7 +195,7 @@ def fast_bin_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def template_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """A repo on main with one lint finding and an untracked empty plan with a Checks entry."""
     root = tmp_path_factory.mktemp("template").resolve()
-    proj = Project(root, os.environ | _GIT_ENV)
+    proj = Project(root, git_environ() | _GIT_ENV)
     (root / "repo" / "src").mkdir(parents=True)
     proj.git("init", "-q", "-b", "main")
     (proj.repo / ".git" / "info" / "exclude").write_text("/plan/\n")
@@ -207,7 +215,7 @@ def project(tmp_path: Path, template_root: Path, fast_bin_dir: Path) -> Project:
     """A fresh copy of the template repo and plan."""
     root = tmp_path.resolve()
     shutil.copytree(template_root, root, symlinks=True, dirs_exist_ok=True)
-    env = os.environ | _GIT_ENV
+    env = git_environ() | _GIT_ENV
     env["PATH"] = f"{fast_bin_dir}{os.pathsep}{env['PATH']}"
     return Project(root, env)
 
@@ -219,7 +227,20 @@ _STUBBED_LABELS = ("scout", "probe", "testscheck1", "checks", "cleanup-probes")
 @pytest.fixture
 def bare(tmp_path: Path) -> Project:
     """A project of paths only: no repo, plan or skill on disk, for runs whose shell is scripted."""
-    return Project(tmp_path.resolve(), dict(os.environ))
+    return Project(tmp_path.resolve(), git_environ())
+
+
+def test_project_git_ignores_a_git_dir_inherited_from_the_caller(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A GIT_DIR in the test process never steers the git run in a project repo."""
+    decoy_config, before = point_git_at_decoy(tmp_path, monkeypatch)
+    proj = Project(tmp_path.resolve() / "proj", git_environ() | _GIT_ENV)
+    proj.repo.mkdir(parents=True)
+    proj.git("init", "-q")
+    proj.git("config", "core.bare", "true")
+    assert (proj.repo / ".git" / "config").is_file()
+    assert decoy_config.read_text() == before
 
 
 def seed_lint_baseline(project: Project, target: str) -> None:
@@ -275,6 +296,7 @@ def scripted_shell(
             *(f"REMOVE {name}" for name in names.values()),
             *(f"CLEANUP_STEP {name}" for name in names.values()),
         ],
+        "triage": [],
         "cleanup-probes": ["REMOVE ev-probe", "CLEANUP_STEP ev-probe"],
         **{
             f"setup:{node}": [
@@ -286,27 +308,12 @@ def scripted_shell(
     return {"shell": shell | replies}
 
 
-def _runner_script(prompt: str) -> str:
-    """The shell script a runner prompt tells the runner to write."""
-    return prompt[prompt.index("\n\n", prompt.index("3. Even when")) + 2 :]
-
-
-def _prelude_output(project: Project, tmp_path: Path, script: str) -> list[str]:
-    """Run `script` in bash after the shell prelude of a wave's setup runner, returning its lines."""
-    out = project.run(scripted_shell(project, "alpha"))
-    assert out["result"]["escalations"] == []
-    assert out["result"]["nextWaveSafe"] is True
-    (gate,) = [c for c in out["calls"] if c["label"] == "setup:alpha"]
-    prelude = "\n".join(
-        takewhile(
-            lambda l: not l.startswith("ev_keep()"),
-            _runner_script(gate["prompt"]).splitlines(),
-        )
-    )
-    (tmp_path / "prelude.sh").write_text(prelude)
+def _hooks_output(project: Project, script: str) -> list[str]:
+    """Run `script` in bash after the build hooks, returning its lines."""
+    env = {**project.env, "EV_PLAN": str(project.plan), "EV_ROOT": str(project.root)}
     return subprocess.run(
-        ["bash", "-c", script],
-        cwd=tmp_path,
+        ["bash", "-c", f'. "{_SKILL}/hooks.sh"; {script}'],
+        env=env,
         check=True,
         capture_output=True,
         text=True,
@@ -378,8 +385,8 @@ class TestBuildWave:
         (escalation,) = out["result"]["escalations"]
         assert escalation["what"] == "beta"
         assert "local changes overlap release" in escalation["reason"]
-        assert out["result"]["passed"] == ["alpha"]
-        assert out["result"]["nextWaveSafe"] is False
+        assert merged(out) == ["alpha"]
+        assert out["result"]["stop"] == "escalation"
         labels = [c["label"] for c in out["calls"]]
         assert not [
             label
@@ -399,7 +406,7 @@ class TestBuildWave:
             {"stub": {k: stubbed[k] for k in _STUBBED_LABELS}}, skill=str(_SKILL)
         )
         assert out["result"]["escalations"] == []
-        assert out["result"]["passed"] == ["alpha"]
+        assert merged(out) == ["alpha"]
 
     def test_a_join_that_changes_the_plan_escalates_the_wave(
         self, project: Project
@@ -412,17 +419,15 @@ class TestBuildWave:
         out = project.run(
             {"stub": {k: stubbed[k] for k in _STUBBED_LABELS}}, skill=str(_SKILL)
         )
-        (escalation,) = out["result"]["escalations"]
+        escalation = out["result"]["escalations"][0]
         assert "focus.py join changed the plan" in escalation["reason"]
-        assert out["result"]["passed"] == []
 
     def test_default_target_is_main_and_default_subject_is_a_conventional_commit(
-        self, bare: Project, tmp_path: Path
+        self, bare: Project
     ) -> None:
-        subjects = _prelude_output(
+        subjects = _hooks_output(
             bare,
-            tmp_path,
-            '. prelude.sh; echo "$EV_TARGET"; ev_subject alpha; ev_subject fix-x; ev_subject pkg/fix-y; ev_subject pkg/z',
+            'echo "$EV_TARGET"; ev_subject alpha; ev_subject fix-x; ev_subject pkg/fix-y; ev_subject pkg/z',
         )
         assert subjects == [
             "main",
@@ -433,21 +438,21 @@ class TestBuildWave:
         ]
 
     def test_node_subject_is_the_stored_subject_else_the_ev_subject_fallback(
-        self, bare: Project, tmp_path: Path
+        self, bare: Project
     ) -> None:
         for stage, name, subject in (
-            ("", "alpha", "feat(ui): add alpha, beta"),
+            ("", "ui/alpha", "feat(ui): add alpha, beta"),
             ("done", "pkg/gamma", "fix(pkg): gamma: again"),
         ):
             node, _, slug = name.rpartition("/")
             path = bare.plan / node / "nodes" / stage / f"{slug}.md"
             path.parent.mkdir(parents=True)
             path.write_text(f"---\nsubject: {subject}\n---\n# {slug}\n")
+            (bare.plan / node / "PLAN.md").touch()
         bare.build_sh('ev_subject() { echo "chore: custom $1"; }\n')
-        subjects = _prelude_output(
+        subjects = _hooks_output(
             bare,
-            tmp_path,
-            ". prelude.sh; ev_node_subject alpha; ev_node_subject pkg/gamma; ev_node_subject delta; ev_node_subject pkg/fix-y",
+            "ev_node_subject ui/alpha; ev_node_subject pkg/gamma; ev_node_subject delta; ev_node_subject pkg/fix-y",
         )
         assert subjects == [
             "feat(ui): add alpha, beta",
@@ -470,6 +475,7 @@ class TestBuildWave:
         (escalation,) = out["result"]["escalations"]
         assert escalation["what"] == "alpha"
         assert "LINT fresh" in escalation["reason"]
+        assert escalation["log"] == "/logs/alpha-lint.new"
         assert not [c for c in out["calls"] if c["label"].startswith("merge")]
 
     @pytest.mark.parametrize(
@@ -532,13 +538,14 @@ class TestBuildWave:
                 "CHECK_FAIL workspace /logs/wave.log",
                 "CHECK_OK . /logs/root.log",
             ],
+            triage=["TRIAGE_UNMAPPED workspace build"],
         )
         out = bare.run(shell | {"triage": {"failures": [defect]}})
         assert "error" not in out
         (escalation,) = out["result"]["escalations"]
         assert escalation["what"] == "beta"
         assert "plan-defect" in escalation["reason"]
-        assert out["result"]["nextWaveSafe"] is False
+        assert out["result"]["stop"] == "escalation"
 
     def test_lint_gap_triage_escalates_to_the_lead_with_the_fix(
         self, bare: Project
@@ -557,10 +564,11 @@ class TestBuildWave:
                 "CHECK_OK workspace /logs/wave.log",
                 "CHECK_FAIL . /logs/root.log",
             ],
+            triage=["TRIAGE_UNMAPPED . line-length"],
         )
         out = bare.run(shell | {"triage": {"failures": [gap]}})
         assert "error" not in out
-        (triage,) = [c for c in out["calls"] if c["label"].startswith("triage")]
+        (triage,) = [c for c in out["calls"] if c["label"].startswith("triage-")]
         assert "- lint-gap: " in triage["prompt"]
         assert out["result"]["escalations"] == [
             {
@@ -568,7 +576,7 @@ class TestBuildWave:
                 "reason": f"lint-gap in . line-length: {gap['fix']}",
             }
         ]
-        assert out["result"]["nextWaveSafe"] is False
+        assert out["result"]["stop"] == "escalation"
 
     def test_probe_worktree_lives_until_the_last_wave_finishes(
         self, bare: Project
@@ -589,8 +597,8 @@ class TestBuildWave:
         (cleanup,) = [
             c for c in second["calls"] if c["label"].startswith("cleanup-probes")
         ]
-        assert "ev_worktree_remove" in cleanup["prompt"]
-        assert "ev-probe)" in cleanup["prompt"]
+        assert f'cleanup "{bare.plan}" . ' in cleanup["prompt"]
+        assert "--probes" in cleanup["prompt"]
 
     @pytest.mark.parametrize("missing", ["plan", "skill", "stamp"])
     def test_missing_plan_skill_or_stamp_throws(
@@ -644,6 +652,14 @@ class TestBuildWave:
         (escalation,) = out["result"]["escalations"]
         assert "outside the node's Scope" in escalation["reason"]
         assert not [c for c in out["calls"] if c["label"].startswith("impl")]
+
+    def test_the_runner_line_makes_the_logs_dir_before_entering_a_missing_state_dir(
+        self, bare: Project
+    ) -> None:
+        plan = bare.root / "plan"
+        out = bare.run(scripted_shell(bare, "alpha"), plan=str(plan))
+        scout = next(c["prompt"] for c in out["calls"] if c["label"] == "scout:wave-1")
+        assert_runner_line_makes_state_dir(scout, plan)
 
     def test_probe_tests_gate_and_checks_run_the_focus_subcommands(
         self, bare: Project

@@ -1,18 +1,22 @@
-// Runs the eagle-vision build-wave workflow script against fake agents.
+// Runs an eagle-vision workflow script against fake agents.
 // Usage: node build_wave_harness.mjs <config.json>
-// config: { script, args, scenario }; prints { result, error, calls } as JSON, each call with the labels running when it started.
+// config: { script, args, scenario }; prints { result, error, calls, workflows } as JSON, each call with the labels running when it started.
+// workflow() runs the called script's basename from the dir of script, else from its parent dir, with args round-tripped through JSON and no workflow() of its own, and records { script, args, result } in workflows.
+// scenario.workflow_error maps a called script's basename to the message its workflow() call throws.
 // scenario.shell and scenario.stub map a runner label (or its part before ":") to the marker
 // lines the script would print, or to a list of such lists for successive calls.
 // shell replaces every runner script (an unmapped label is an error), stub only the mapped labels.
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 
 const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor
 
 const { script, args, scenario = {} } = JSON.parse(readFileSync(process.argv[2], 'utf8'))
-const source = readFileSync(script, 'utf8').replace('export const meta', 'const meta')
+const compile = path => new AsyncFunction('args', 'agent', 'pipeline', 'phase', 'log', 'workflow', readFileSync(path, 'utf8').replace('export const meta', 'const meta'))
+const plain = value => JSON.parse(JSON.stringify(value ?? null))
 const calls = []
+const workflows = []
 const errors = []
 
 const exec = command => new Promise(resolve => {
@@ -38,7 +42,7 @@ const runner = async (prompt, label) => {
   const prefixes = [...prompt.match(/starts with (.*), verbatim/)[1].matchAll(/"([^"]*)"/g)].map(m => m[1])
   const replies = scenario.shell ?? (scriptedKey(label, scenario.stub ?? {}) === undefined ? null : scenario.stub)
   if (replies) return { lines: scripted(label, replies).filter(l => prefixes.some(p => l.startsWith(p))) }
-  const commands = [...prompt.matchAll(/^ {3}(cd \S+ && .*)$/gm)].map(m => m[1])
+  const commands = [...prompt.matchAll(/^ {3}(mkdir -p \S+ && cd \S+ && .*)$/gm)].map(m => m[1])
   const file = prompt.match(/to (\S+\.sh) with the Write tool/)?.[1]
   const log = file ? file.replace(/\.sh$/, '.log') : commands[0].match(/ (\S+\.log) 2>&1$/)[1]
   mkdirSync(dirname(log), { recursive: true })
@@ -90,10 +94,20 @@ const pipeline = (items, first, ...rest) => Promise.all(items.map(async item => 
   }
 }))
 
+const workflow = async ({ scriptPath }, childArgs) => {
+  const name = basename(scriptPath)
+  const entry = { script: name, args: plain(childArgs) }
+  workflows.push(entry)
+  if (scenario.workflow_error?.[name]) throw new Error(scenario.workflow_error[name])
+  const dir = [dirname(script), dirname(dirname(script))].find(d => existsSync(join(d, name))) ?? dirname(script)
+  entry.result = plain(await compile(join(dir, name))(plain(entry.args), agent, pipeline, () => {}, () => {}, undefined))
+  return plain(entry.result)
+}
+
 const output = {}
 try {
-  output.result = await new AsyncFunction('args', 'agent', 'pipeline', 'phase', 'log', source)(args, agent, pipeline, () => {}, () => {})
+  output.result = await compile(script)(args, agent, pipeline, () => {}, () => {}, workflow)
 } catch (e) {
   output.error = e.message
 }
-process.stdout.write(JSON.stringify({ ...output, errors, calls }))
+process.stdout.write(JSON.stringify({ ...output, errors, calls, workflows }))

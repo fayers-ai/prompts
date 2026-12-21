@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import importlib.metadata
 from importlib.metadata import EntryPoint
 import sys
 from typing import TYPE_CHECKING
 
 import pytest
 
+from llm_prompts import frontends
 from llm_prompts.install import _install_skills, _rendered_content, prompts_dir
 from llm_prompts.render.overlay import (
     PUBLIC_OVERLAY_MARKER,
@@ -47,13 +49,19 @@ def overlay(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     )
     monkeypatch.syspath_prepend(str(tmp_path / "pkgs"))
     entry = EntryPoint(name=OWNER, value="acme_overlay", group="llm_prompts")
-    monkeypatch.setattr("importlib.metadata.entry_points", lambda group: [entry])
+    real = importlib.metadata.entry_points
+    monkeypatch.setattr(
+        "importlib.metadata.entry_points",
+        lambda group: [entry] if group == "llm_prompts" else real(group=group),
+    )
     monkeypatch.delitem(sys.modules, "acme_overlay", raising=False)
     prompts_dir.cache_clear()
     internal_overlays.cache_clear()
+    frontends._load_installed.cache_clear()
     yield root
     prompts_dir.cache_clear()
     internal_overlays.cache_clear()
+    frontends._load_installed.cache_clear()
 
 
 def _installed(overlay: Path, tmp_path: Path) -> str:
@@ -93,7 +101,11 @@ def test_public_overlay_is_not_tagged(overlay: Path, tmp_path: Path) -> None:
 
 def test_own_package_overlay_is_not_internal(monkeypatch: pytest.MonkeyPatch) -> None:
     entry = EntryPoint(name="hooks", value="cline_hooks", group="llm_prompts")
-    monkeypatch.setattr("importlib.metadata.entry_points", lambda group: [entry])
+    real = importlib.metadata.entry_points
+    monkeypatch.setattr(
+        "importlib.metadata.entry_points",
+        lambda group: [entry] if group == "llm_prompts" else real(group=group),
+    )
     internal_overlays.cache_clear()
     try:
         assert internal_overlays() == ()

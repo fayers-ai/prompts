@@ -7,6 +7,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -328,6 +329,25 @@ def skill_script_path(skill: str, filename: str) -> Path:
         / skill
         / filename
     )
+
+
+def assert_runner_line_makes_state_dir(prompt: str, plan: Path) -> None:
+    """Run the runner line of a step prompt in bash and check it makes the logs dir of a missing state dir."""
+    line = re.search(r"^ {3}(.* 2>&1)$", prompt, re.MULTILINE)
+    assert line
+    state = Path(f"/tmp/eagle-vision{plan}")  # ruff: ignore[hardcoded-temp-file]
+    prefix = line[1].split(" && ")[:-1]
+    try:
+        done = subprocess.run(
+            [str(shutil.which("bash")), "-c", " && ".join([*prefix, "pwd"])],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert done.returncode == 0, done.stderr
+        assert (state / "wave-1" / "t1").is_dir()
+    finally:
+        shutil.rmtree(state, ignore_errors=True)
 
 
 def load_skill_script(skill: str, filename: str) -> ModuleType:
@@ -872,6 +892,41 @@ def no_pi_env(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv(name)
     monkeypatch.delenv("CLAUDECODE", raising=False)
     monkeypatch.delenv(tag.ENV, raising=False)
+
+
+GIT_TEST_IDENTITY = {
+    "GIT_CONFIG_GLOBAL": "/dev/null",
+    "GIT_CONFIG_SYSTEM": "/dev/null",
+    "GIT_AUTHOR_NAME": "t",
+    "GIT_AUTHOR_EMAIL": "t@example.com",
+    "GIT_COMMITTER_NAME": "t",
+    "GIT_COMMITTER_EMAIL": "t@example.com",
+}
+_INHERITED_GIT = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")
+
+
+def git_environ() -> dict[str, str]:
+    """The process environment without the variables that steer git to another repo."""
+    return {k: v for k, v in os.environ.items() if k not in _INHERITED_GIT}
+
+
+def point_git_at_decoy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> tuple[Path, str]:
+    """Export GIT_DIR and GIT_WORK_TREE for a decoy repo, returning its config path and text."""
+    decoy = tmp_path.resolve() / "decoy"
+    decoy.mkdir()
+    subprocess.run(
+        [str(shutil.which("git")), "init", "-q"],
+        cwd=decoy,
+        check=True,
+        env=git_environ(),
+    )
+    config = decoy / ".git" / "config"
+    before = config.read_text()
+    monkeypatch.setenv("GIT_DIR", str(decoy / ".git"))
+    monkeypatch.setenv("GIT_WORK_TREE", str(decoy))
+    return config, before
 
 
 _GIT_LOCATION_VARS = (
