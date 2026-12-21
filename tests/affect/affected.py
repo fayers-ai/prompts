@@ -135,6 +135,13 @@ def affected_python(root: Path, changed: list[str]) -> list[str]:
     """
     selected: set[str] = set()
     for name in changed:
+        if name.endswith(".md") and not name.startswith("src/"):
+            selected.update(
+                str(test.relative_to(root))
+                for test in python_tests(root)
+                if "size" in test.relative_to(root).parts
+            )
+            continue
         if name.endswith(".py") or not name.startswith("src/"):
             continue
         path = Path(name)

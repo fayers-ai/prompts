@@ -185,21 +185,26 @@ def _run_size_check() -> None:
             f"Warning: the current directory holds a different llm-prompts checkout ({other}). It is not measured.",
             file=sys.stderr,
         )
-    result = run_size_check(roots)
+    result = run_size_check(roots, repo_markdown=True)
     scope = _cwd_measured_root(roots)
     if scope is None:
         blocking, foreign = result.violations, []
     else:
+        checkout = _checkout_dir(scope)
         blocking = [
-            v for v in result.violations if v.source.resolve().is_relative_to(scope)
+            v
+            for v in result.violations
+            if v.source.resolve().is_relative_to(scope)
+            or (v.target == "repo" and v.source.resolve().is_relative_to(checkout))
         ]
         foreign = [v for v in result.violations if v not in blocking]
     print(format_report(blocking, result.declaration_errors))
     for v in foreign:
         owner = next(
-            (r for r in roots if v.source.resolve().is_relative_to(r.resolve())), None
+            (r for r in roots if v.source.resolve().is_relative_to(r.resolve())),
+            roots[0],
         )
-        where = _checkout_dir(owner) if owner else "unknown checkout"
+        where = _checkout_dir(owner)
         print(f"Warning: not failing, violation in {where}:", file=sys.stderr)
         print(format_report([v]), file=sys.stderr)
     if blocking or result.declaration_errors:

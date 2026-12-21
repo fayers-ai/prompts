@@ -34,6 +34,16 @@ def test_a_prompt_change_selects_the_tests_that_name_it_or_check_prompts(
     ]
 
 
+def test_a_markdown_change_outside_src_selects_the_size_check(
+    tmp_path: Path,
+) -> None:
+    _write(tmp_path, "tests/size/test_repo_markdown_lines.py")
+    _write(tmp_path, "tests/test_other.py", "def test_x(): ...\n")
+    assert select(tmp_path, "python", ["docs/pi.md"]) == [
+        "tests/size/test_repo_markdown_lines.py"
+    ]
+
+
 def test_a_data_file_selects_the_tests_that_name_it(tmp_path: Path) -> None:
     _write(tmp_path, "tests/test_bench.py", "scenarios dir\n")
     _write(tmp_path, "tests/test_other.py", "")

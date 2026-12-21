@@ -1163,10 +1163,18 @@ def resolve_skip_set(
     )
 
 
+def _repo_markdown(roots: Iterable[Path]) -> Iterator[Artifact]:
+    """Yield the long-line measurements of the roots' repo markdown outside the roots."""
+    from .repo.markdown import repo_markdown_artifacts
+
+    return repo_markdown_artifacts(roots)
+
+
 def check(
     roots: Iterable[Path],
     targets: tuple[str, ...] = CHECKED_TARGETS,
     vars_root: Path | None = None,
+    repo_markdown: bool = False,
 ) -> CheckResult:
     """Measure every checked artifact under `roots` and evaluate it.
 
@@ -1175,6 +1183,9 @@ def check(
         targets: Render targets to check.
         vars_root: Prompts directory to read variables from, instead of this
             package's own.
+        repo_markdown: Also check every markdown file of the git checkout
+            of the first root, which is this package's own, for long lines.
+            Overlay checkouts are not walked.
 
     Returns:
         The full check outcome: pass/fail, every measured artifact, any
@@ -1190,6 +1201,8 @@ def check(
             _, errors = _declared_allowances(root)
             declaration_errors.extend(errors)
         artifacts = list(iter_artifacts(roots, targets, vars_root))
+        if repo_markdown:
+            artifacts.extend(_repo_markdown(roots[:1]))
         for definition in supporting(
             map(frontends.get, targets), FrontendCapability.ROLE_BUNDLES
         ):

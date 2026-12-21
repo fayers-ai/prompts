@@ -854,7 +854,7 @@ def test_a_failed_gate_or_usage_error_is_not_reported_as_an_error(
 ) -> None:
     monkeypatch.setattr(
         "llm_prompts.size.guard.check",
-        lambda _: MagicMock(passed=False, report=""),
+        lambda _, **__: MagicMock(passed=False, report=""),
     )
     monkeypatch.setattr("llm_prompts.tools.setup._load_config", list)
 

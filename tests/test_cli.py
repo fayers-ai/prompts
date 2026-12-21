@@ -10,6 +10,7 @@ from collections.abc import Set as AbstractSet
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from importlib.metadata import version
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import ANY, MagicMock, call, patch
 
@@ -49,8 +50,13 @@ from llm_prompts.git.main_sync import RESOLVE_WORKTREE, SyncResult
 from llm_prompts.github.contribute import SyncOptions
 from llm_prompts.hooks.reinstall import _ReinstallDebouncer
 from llm_prompts.hooks.remedies import RESOLVE_WORKTREE_INSTRUCTION
-from llm_prompts.size.guard import ALLOWANCES_FILENAME, CHECKED_TARGETS, Artifact
-from llm_prompts.size.limits import FINALS, RULE_BYTES
+from llm_prompts.size.guard import (
+    ALLOWANCES_FILENAME,
+    CHECKED_TARGETS,
+    Artifact,
+    Violation,
+)
+from llm_prompts.size.limits import FINALS, NO_LONG_LINES, RULE_BYTES
 from llm_prompts.tools.services import (
     RESTART_TIMEOUT_SECONDS,
     restart_memory_service,
@@ -2721,6 +2727,7 @@ class TestRunSizeCheck:
         assert f"Measuring: {root}" in captured.out
         assert "different llm-prompts checkout" in captured.err
 
+    @pytest.mark.real_io
     def test_other_checkout_violation_warns_without_failing(
         self,
         tmp_path: Path,
@@ -2792,6 +2799,56 @@ class TestRunSizeCheck:
 
         assert exc_info.value.code == 1
         assert "big.md" in capsys.readouterr().out
+
+    def test_long_line_in_repo_markdown_outside_the_prompts_fails(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        (tmp_path / ".git").mkdir()
+        root = tmp_path / "src" / "pkg" / "prompts"
+        root.mkdir(parents=True)
+        doc = tmp_path / "docs" / "long.md"
+        violation = Violation(NO_LONG_LINES, "repo", "docs/long.md", 200, 100, doc)
+        result = SimpleNamespace(
+            violations=[violation], declaration_errors=[], artifacts=[], stale=[]
+        )
+        monkeypatch.chdir(tmp_path)
+
+        with (
+            patch("llm_prompts.cli._size_guard_roots", return_value=[root]),
+            patch("llm_prompts.size.guard.check", return_value=result),
+            pytest.raises(SystemExit) as exc_info,
+        ):
+            _run_size_check()
+
+        assert exc_info.value.code == 1
+
+    def test_violation_in_another_root_inside_the_checkout_does_not_fail(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        (tmp_path / ".git").mkdir()
+        root = tmp_path / "src" / "pkg" / "prompts"
+        other = tmp_path / ".venv" / "site-packages" / "other" / "prompts"
+        root.mkdir(parents=True)
+        other.mkdir(parents=True)
+        violation = Violation(
+            RULE_BYTES, "target", "big.md", 200, 100, other / "rules" / "big.md"
+        )
+        result = SimpleNamespace(
+            violations=[violation], declaration_errors=[], artifacts=[], stale=[]
+        )
+        monkeypatch.chdir(tmp_path)
+
+        with (
+            patch("llm_prompts.cli._size_guard_roots", return_value=[root, other]),
+            patch("llm_prompts.size.guard.check", return_value=result),
+            patch("llm_prompts.commands.sources._print_parked_state"),
+        ):
+            _run_size_check()
+
+        assert "Warning: not failing" in capsys.readouterr().err
 
     def test_stale_allowance_prints_on_a_passing_run(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
