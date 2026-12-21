@@ -10,6 +10,7 @@ import { withFetchLock } from "../core/git/fetch-lock.js";
 import { makeLanding, PUSH_REMOTE, upstreamOf, type LandOptions, type Landing, type Ran, type Worktree } from "../core/landing.js";
 import { errorMessage } from "../core/value/index.js";
 import { inUse, ownerOf } from "./forks/kept/held.ts";
+import { describeUnlanded } from "./git/unlanded.ts";
 import { refreshOwnCheckout } from "./git/fresh-checkout.ts";
 import { installedSetting, installedValue } from "./installed.ts";
 import { expandHome } from "./roles.ts";
@@ -311,9 +312,9 @@ export async function restoreWorktree(tree: Worktree, root?: string): Promise<vo
 	});
 }
 
-/** A new worktree on the existing branch `branch`, for a resumed writer. The old worktree `tree` is dropped first if it exists and is clean. A path that is already gone is skipped. The old branch is left in place. */
+/** A new worktree on the existing branch `branch`, for a resumed writer. The old worktree `tree` is dropped first if it exists and is clean or its work already landed. A path that is already gone is skipped. The old branch is left in place. */
 export async function moveWorktree(tree: Worktree, root: string, name: string, branch: string): Promise<Worktree> {
-	if (fs.existsSync(tree.path) && !(await dropIfClean(tree))) throw new Error(`worktree ${tree.path} of ${tree.branch} holds work that has not landed, so it cannot move to ${branch}. Land or push that work first, or start a new fork with branch`);
+	if (fs.existsSync(tree.path) && !(await dropIfClean(tree)) && !(await dropIfLanded(tree))) throw new Error(`worktree ${tree.path} of ${tree.branch} holds work that has not landed${await describeUnlanded((cwd, ...args) => git(cwd, ...args), tree.path, await upstream(tree.repo))}, so it cannot move to ${branch}. Land or push that work first, or start a new fork with branch`);
 	return createWorktree(tree.repo, root, name, { branch });
 }
 

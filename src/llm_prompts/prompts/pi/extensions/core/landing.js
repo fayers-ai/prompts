@@ -2,7 +2,7 @@
 
 export const PUSH_REMOTE = "origin";
 export const CANCELLED = "cancelled before landing";
-const CONTEXT_FILES = /^\?\? \.context(\/|$)/;
+export const CONTEXT_FILES = /^\?\? \.context(\/|$)/;
 const FOLD_PREFIX = /^(?:fixup|squash|amend)! /m;
 const SQUASH_SUFFIX = / \(#\d+\)$/;
 
