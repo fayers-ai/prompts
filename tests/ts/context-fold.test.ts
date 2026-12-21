@@ -80,10 +80,10 @@ describe("agent_before_settle", () => {
 			assistant("a4", text("done")),
 		];
 		const { added } = await settle(entries);
-		const edits = Object.fromEntries(added.filter((draft) => draft.type === "context_edit").map((draft) => [draft.targetId, draft.replacement.content]));
+		const edits = Object.fromEntries(added.filter((draft) => draft.type === "context_edit").map((draft) => [draft.targetId, draft.replacement?.content]));
 		assert.deepEqual(Object.keys(edits).sort(), ["a2", "a3", "r1"]);
 		assert.deepEqual(edits.a2, [text("note"), call("c2")]);
-		assert.equal(edits.a3[0].type, "text");
+		assert.equal(added.find((draft) => draft.targetId === "a3").replacement, null);
 	});
 
 	test("a capped result is stubbed with its own ref and a folded one is fetched back byte for byte", async () => {

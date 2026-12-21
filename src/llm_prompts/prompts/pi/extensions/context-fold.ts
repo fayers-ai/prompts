@@ -35,7 +35,7 @@ const ARGS_CHARS = 120;
 const ABORTED_ARGS_CHARS = 60;
 const ABORTED_TEXT_CHARS = 120;
 const ERROR_CHARS = 200;
-const NO_TEXT = "(reasoning omitted)";
+const NO_TEXT = "no text";
 const FORK_REF = /^rc-fork-/;
 
 const edit = (targetId: string, text: string): SessionBoundaryDraft => ({ type: "context_edit", targetId, replacement: { content: [{ type: "text", text }] } });
@@ -118,7 +118,7 @@ function planFold(entries: Projected[], branch: Entry[], { keepTokens, skip = ne
 		if (message?.role !== "assistant" || skip.has(sourceEntry.id) || edited.has(sourceEntry.id)) continue;
 		const kept = blocks(message).filter((block) => block.type !== "thinking");
 		if (kept.length === blocks(message).length) continue;
-		plan.drafts.push(kept.length ? { type: "context_edit", targetId: sourceEntry.id, replacement: { content: kept as unknown as ContextEditableContent } } : edit(sourceEntry.id, NO_TEXT));
+		plan.drafts.push({ type: "context_edit", targetId: sourceEntry.id, replacement: kept.length ? { content: kept as unknown as ContextEditableContent } : null });
 		plan.savedTokens += tokens(bytesOf(blocks(message)) - bytesOf(kept));
 	}
 	return plan;
