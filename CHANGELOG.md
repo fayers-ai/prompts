@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.31.0](https://github.com/fayers-ai/prompts/compare/v0.30.0...v0.31.0) (2026-12-21)
+
+
+### Features
+
+* **eagle-vision:** add no-op build hooks and a probe setup step (+33 more) ([#4315](https://github.com/fayers-ai/prompts/issues/4315)) ([917599b](https://github.com/fayers-ai/prompts/commit/917599be3139adb9f83bc32cf86102b030770a42))
+
+
+### Bug Fixes
+
+* **guards:** remove the test-to-source ratio push check ([#4327](https://github.com/fayers-ai/prompts/issues/4327)) ([6408ca7](https://github.com/fayers-ai/prompts/commit/6408ca72aaa9b170f12ca9a1d419e8a482418ae6))
+* **triage:** keep topic parents flat and one home per run ([#4326](https://github.com/fayers-ai/prompts/issues/4326)) ([bf753bc](https://github.com/fayers-ai/prompts/commit/bf753bcafa09d72786e50391c55b0051d020631d))
+
 ## [0.30.0](https://github.com/fayers-ai/prompts/compare/v0.29.0...v0.30.0) (2026-12-21)
 
 
