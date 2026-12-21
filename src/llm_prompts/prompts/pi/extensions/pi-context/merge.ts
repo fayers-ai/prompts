@@ -311,9 +311,9 @@ export async function restoreWorktree(tree: Worktree, root?: string): Promise<vo
 	});
 }
 
-/** A new worktree on the existing branch `branch`, for a resumed writer whose old worktree `tree` holds no unlanded work. The old worktree is dropped first. */
+/** A new worktree on the existing branch `branch`, for a resumed writer. The old worktree `tree` is dropped first if it exists and is clean. A path that is already gone is skipped. The old branch is left in place. */
 export async function moveWorktree(tree: Worktree, root: string, name: string, branch: string): Promise<Worktree> {
-	if (!(await dropIfClean(tree))) throw new Error(`worktree ${tree.path} of ${tree.branch} holds work that has not landed, so it cannot move to ${branch}. Land or push that work first, or start a new fork with branch`);
+	if (fs.existsSync(tree.path) && !(await dropIfClean(tree))) throw new Error(`worktree ${tree.path} of ${tree.branch} holds work that has not landed, so it cannot move to ${branch}. Land or push that work first, or start a new fork with branch`);
 	return createWorktree(tree.repo, root, name, { branch });
 }
 
