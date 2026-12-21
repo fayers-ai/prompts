@@ -410,6 +410,65 @@ class TestPullLocalSourceE2E:
         assert f"rm {lock}" in messages[1]
         assert git(clone, "rev-parse", "HEAD") == head
 
+    def test_e2e_an_old_empty_unheld_index_lock_is_removed_and_the_sync_goes_on(
+        self,
+        clone: Path,
+        other: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        monkeypatch.setattr(repo_state, "git_running", lambda *_: False)
+        push_commit(other, "upstream change", "up\n")
+        git(clone, "fetch", "-q")
+        lock = clone / ".git" / "index.lock"
+        lock.touch()
+        os.utime(lock, (1_000_000_000, 1_000_000_000))
+
+        sync(clone)
+
+        assert not lock.exists()
+        assert git(clone, "rev-parse", "HEAD") == git(clone, "rev-parse", "origin/main")
+        assert "removed the stale empty" in capsys.readouterr().err
+
+    def test_e2e_an_old_empty_index_lock_that_a_git_may_hold_stays(
+        self, clone: Path, other: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(repo_state, "git_running", lambda *_: True)
+        push_commit(other, "upstream change", "up\n")
+        git(clone, "fetch", "-q")
+        lock = clone / ".git" / "index.lock"
+        lock.touch()
+        os.utime(lock, (1_000_000_000, 1_000_000_000))
+
+        assert "may be in use" in sync(clone)[1]
+        assert lock.exists()
+
+    def test_e2e_a_lock_next_to_the_repo_is_never_removed_without_an_index_path(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(repo_state, "git_running", lambda *_: False)
+        lock = tmp_path / ".lock"
+        lock.touch()
+        os.utime(lock, (1_000_000_000, 1_000_000_000))
+
+        assert repo_state.clear_stale_lock(tmp_path, "") is None
+        assert lock.exists()
+
+    def test_e2e_a_fresh_or_non_empty_index_lock_stays(
+        self, clone: Path, other: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(repo_state, "git_running", lambda *_: False)
+        push_commit(other, "upstream change", "up\n")
+        git(clone, "fetch", "-q")
+        lock = clone / ".git" / "index.lock"
+        lock.touch()
+        assert "is stale" in sync(clone)[1]
+        assert lock.exists()
+        lock.write_text("x")
+        os.utime(lock, (1_000_000_000, 1_000_000_000))
+        assert "is stale" in sync(clone)[1]
+        assert lock.exists()
+
     def test_e2e_a_stale_index_lock_is_called_stale_only_with_no_git_process(
         self, clone: Path, other: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

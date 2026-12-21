@@ -6,6 +6,7 @@ import os
 import re
 import shlex
 import subprocess
+import sys
 import tempfile
 from collections.abc import Callable, Collection, Mapping, Sequence
 from contextlib import suppress
@@ -129,12 +130,6 @@ def _operation_in_progress(repo: Path) -> str | None:
     return repo_state.operation_in_progress(run_git, repo, _OPERATION_MARKERS)
 
 
-def _index_locked(repo: Path) -> SyncResult | None:
-    """Return a failed result naming the index lock of ``repo`` and how to remove it, or ``None`` without one."""
-    detail = repo_state.index_lock(run_git, repo)
-    return SyncResult("failed", detail=detail) if detail else None
-
-
 def _blocked(repo: Path) -> SyncResult | None:
     """Return a failed result where an operation is in progress in ``repo`` or its index is locked, or ``None``."""
     detail = repo_state.blocked(run_git, repo, _OPERATION_MARKERS)
@@ -245,8 +240,11 @@ def keep_edits(repo: Path, sync: Callable[[], SyncResult]) -> SyncResult:
 
     Edits that would not apply on the moved main put main back where it was, with the edits, and the result is ``held``.
     """
-    if locked := _index_locked(repo):
-        return locked
+    cleared, detail = repo_state.index_lock_cleared(run_git, repo)
+    if cleared:
+        sys.stderr.write(f"{cleared}\n")
+    if detail:
+        return SyncResult("failed", detail=detail)
     created = head = ""
     if run_git(repo, "status", "--porcelain").stdout.strip():
         head = run_git(repo, "rev-parse", "HEAD").stdout.strip()
