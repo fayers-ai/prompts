@@ -7,13 +7,14 @@ import re
 import shlex
 import shutil
 import subprocess
+import sys
 from dataclasses import replace
 from typing import TYPE_CHECKING, cast
 
 from cline_hooks.handlers.search_scope import effective_cwd
 
 from llm_prompts.guards.push.submission import prompt_roots
-from llm_prompts.guards.receipts import ref_gate, tree_fingerprint
+from llm_prompts.guards.receipts import ReceiptStore, ref_gate, tree_fingerprint
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -295,3 +296,44 @@ def _gate_run(
         )
         else None
     )
+
+
+_RUN_SETTINGS = re.compile(rf"{TEST_COMMAND_ENV}|PYTEST_ADDOPTS|JUST_\w*")
+
+
+def run_test_receipt(directory: Path, command: str) -> int:
+    """Run a shell command in the directory and return its exit code, storing the repo's test receipt where it is the repo's detected test command and it passed without changing the files.
+
+    A pass that changed the files returns 1.
+    """
+    repo = _repo(str(directory))
+    gate = repo and _detected_gate(repo[0], set())
+    try:
+        words = shlex.split(command)
+    except ValueError:
+        words = []
+    before = (
+        repo
+        and gate
+        and gate.command
+        and not gate.error
+        and gate.matches(words)
+        and not any(map(_RUN_SETTINGS.fullmatch, os.environ))
+        and tree_fingerprint(repo[0])
+    )
+    code = subprocess.run(  # ruff: ignore[subprocess-popen-with-shell-equals-true]
+        command, shell=True, cwd=directory, check=False
+    ).returncode
+    if code or not repo or not before:
+        return code
+    if tree_fingerprint(repo[0]) != before:
+        sys.stderr.write(
+            f"`{command}` changed files, so no test receipt was stored. Commit or drop the changes, then run it again.\n"
+        )
+        return 1
+    receipts = ReceiptStore()
+    receipts.record(repo[0], before)
+    receipts.record(
+        repo[0], _run_fingerprint(repo[0]), _run_key(repo[0], str(directory), words)
+    )
+    return 0

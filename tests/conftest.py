@@ -331,6 +331,24 @@ def skill_script_path(skill: str, filename: str) -> Path:
     )
 
 
+def ev_scripts(tmp_path: Path) -> Path:
+    """The .ev dir of assembled eagle-vision child scripts that focus.py scripts writes."""
+    plan = tmp_path / "ev-scripts"
+    plan.mkdir(exist_ok=True)
+    done = subprocess.run(
+        [
+            sys.executable,
+            str(skill_script_path("eagle-vision", "focus.py")),
+            "scripts",
+            str(plan),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return Path(done.stdout.strip())
+
+
 def assert_runner_line_makes_state_dir(prompt: str, plan: Path) -> None:
     """Run the runner line of a step prompt in bash and check it makes the logs dir of a missing state dir."""
     line = re.search(r"^ {3}(.* 2>&1)$", prompt, re.MULTILINE)

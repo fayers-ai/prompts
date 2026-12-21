@@ -18,6 +18,7 @@ from unittest import mock
 import pytest
 from conftest import (
     assert_runner_line_makes_state_dir,
+    ev_scripts,
     GIT_TEST_IDENTITY,
     git_environ,
     load_skill_script,
@@ -136,7 +137,7 @@ class Project:
                         for key, value in {
                             "plan": str(self.plan),
                             "skill": str(self.skill),
-                            "scripts": str(_SKILL),
+                            "scripts": str(ev_scripts(self.root)),
                             "from": args.get("wave", 1),
                             "to": args.get("wave", 1),
                             "stamp": "t1",
@@ -308,6 +309,17 @@ def scripted_shell(
     return {"shell": shell | replies}
 
 
+_NODE_STEPS = ("gate", "review", "reopen", "fix")
+
+
+def _findings(text: str) -> dict[str, Any]:
+    """A reviewer reply with one finding."""
+    return {
+        "verdict": "findings",
+        "findings": [{"severity": 2, "path": "src/alpha.txt:1", "text": text}],
+    }
+
+
 def _hooks_output(project: Project, script: str) -> list[str]:
     """Run `script` in bash after the build hooks, returning its lines."""
     env = {**project.env, "EV_PLAN": str(project.plan), "EV_ROOT": str(project.root)}
@@ -477,6 +489,10 @@ class TestBuildWave:
         assert "LINT fresh" in escalation["reason"]
         assert escalation["log"] == "/logs/alpha-lint.new"
         assert not [c for c in out["calls"] if c["label"].startswith("merge")]
+        (wave,) = [
+            w["result"] for w in out["workflows"] if w["script"] == "build-wave.js"
+        ]
+        assert wave["failed"] == ["alpha"]
 
     @pytest.mark.parametrize(
         ("state", "row", "escalation"),
@@ -520,6 +536,43 @@ class TestBuildWave:
             for e in out["result"]["escalations"]
         )
         assert not [c for c in out["calls"] if c["label"].startswith("merge")]
+        (wave,) = [
+            w["result"] for w in out["workflows"] if w["script"] == "build-wave.js"
+        ]
+        assert wave["failed"] == []
+
+    @pytest.mark.parametrize(
+        ("gate", "reason"),
+        [
+            (["GATE_STATE no lint baseline"], "gate state: no lint baseline"),
+            (["noise"], "gate printed no GATE_PASS"),
+        ],
+    )
+    def test_a_gate_state_or_a_markerless_gate_escalates_without_counting_it_failed(
+        self, bare: Project, gate: list[str], reason: str
+    ) -> None:
+        out = bare.run(scripted_shell(bare, "alpha", gate1=gate))
+        assert "error" not in out
+        (escalation,) = out["result"]["escalations"]
+        assert escalation["reason"].startswith(reason)
+        (wave,) = [
+            w["result"] for w in out["workflows"] if w["script"] == "build-wave.js"
+        ]
+        assert wave["failed"] == []
+
+    def test_a_wave_of_only_not_ready_nodes_lists_them_without_an_escalation(
+        self, bare: Project
+    ) -> None:
+        shell = scripted_shell(bare, "alpha")
+        shell["shell"]["scout"] = [
+            "NODE alpha notready todo",
+            "SCOUT_LAST",
+            "SCOUT_END",
+        ]
+        out = bare.run(shell)
+        assert "error" not in out
+        assert out["result"]["notReady"] == ["alpha"]
+        assert out["result"]["escalations"] == []
 
     def test_plan_defect_triage_escalates_and_blocks_the_next_wave(
         self, bare: Project
@@ -682,6 +735,18 @@ class TestBuildWave:
             f"{focus}checks {plan} cw-. {base} --touched ." in prompts["checks:wave-1"]
         )
 
+    def test_implementers_and_fixers_run_the_node_lint(self, bare: Project) -> None:
+        scenario = scripted_shell(
+            bare,
+            "alpha",
+            gate1=["GATE_FAIL build failed /logs/build.log"],
+            gate2=[f"GATE_PASS {_SHA}"],
+        )
+        prompts = {c["label"]: c["prompt"] for c in bare.run(scenario)["calls"]}
+        lint = f'focus.py" lint "{bare.plan}" alpha --wave 1 --stamp t1'
+        for label in ("impl:alpha", "fix1:alpha"):
+            assert lint in prompts[label], label
+
     def test_fixers_run_in_the_build_slot_for_two_rounds_with_the_node_test_allowed(
         self, bare: Project
     ) -> None:
@@ -712,6 +777,61 @@ class TestBuildWave:
         for call in calls:
             if call["label"].startswith(("fix", "impl")):
                 assert (allowance in call["prompt"]) == call["label"].startswith("fix")
+
+    def test_review_findings_reopen_the_node_and_send_a_fixer_then_a_clean_review_passes(
+        self, bare: Project
+    ) -> None:
+        scenario = scripted_shell(
+            bare, "alpha", reopen1=["reopen alpha"], gate2=[f"GATE_PASS {_SHA}"]
+        )
+        scenario["review"] = {
+            "review1:alpha": _findings("bug X"),
+        }
+        out = bare.run(scenario)
+        calls = [c for c in out["calls"] if c["label"].endswith(":alpha")]
+        assert [c["label"] for c in calls if c["label"].startswith(_NODE_STEPS)] == [
+            "gate1:alpha",
+            "review1:alpha",
+            "reopen1:alpha",
+            "fix1:alpha",
+            "gate2:alpha",
+            "review2:alpha",
+        ]
+        prompts = {c["label"]: c["prompt"] for c in calls}
+        assert "bug X" in prompts["fix1:alpha"]
+        assert "bug X" in prompts["review2:alpha"]
+        assert merged(out) == ["alpha"]
+
+    def test_findings_after_two_fix_rounds_fail_the_node_and_the_reviewer_model_differs_from_every_writer(
+        self, bare: Project
+    ) -> None:
+        scenario = scripted_shell(
+            bare,
+            "alpha",
+            reopen1=["reopen alpha"],
+            reopen2=["reopen alpha"],
+            gate2=[f"GATE_PASS {_SHA}"],
+            gate3=[f"GATE_PASS {_SHA}"],
+        )
+        scenario["review"] = {f"review{n}:alpha": _findings("bug X") for n in (1, 2, 3)}
+        out = bare.run(scenario)
+        (escalation,) = out["result"]["escalations"]
+        assert escalation["reason"].startswith(
+            "review still failing after 2 fix rounds"
+        )
+        models = {
+            kind: {
+                c["agentType"].split("-")[1]
+                for c in out["calls"]
+                if c["label"].startswith(prefixes)
+            }
+            for kind, prefixes in (
+                ("review", ("review",)),
+                ("writer", ("tests", "impl", "fix")),
+            )
+        }
+        assert models["review"]
+        assert not models["review"] & models["writer"]
 
     def test_gate_refusal_after_failed_rounds_escalates_without_another_fix(
         self, bare: Project

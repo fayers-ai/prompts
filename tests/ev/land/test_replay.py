@@ -34,16 +34,12 @@ def test_a_node_whose_rebase_conflicts_is_replayed_on_the_merged_target_and_land
         project.add_node(node, [f"tests/test_{node}.py", f"src/shared.txt/{node}"])
     project.focus("join")
     project.commit_on_checkout("shared", {"src/shared.txt": "base\n"})
-    project.build_sh(
-        'ev_deps() { local fp; fp=$(ev_fp "$1" "$2"); mkdir -p "$EV_ROOT/lint-base"; '
-        'echo 0 > "$EV_ROOT/lint-base/$fp.rc"; : > "$EV_ROOT/lint-base/$fp.txt"; }\n'
-    )
     stubbed = scripted_shell(project, "alpha", "beta")["shell"]
     both = {"tests/test_beta.py": "ok\n", "src/shared.txt": "alpha\nbeta\n"}
     impl = {n: {"files": {"src/shared.txt": f"{n}\n"}} for n in ("alpha", "beta")}
     out = project.run(
         {
-            "stub": {k: stubbed[k] for k in _STUBBED_LABELS},
+            "stub": {k: stubbed[k] for k in _STUBBED_LABELS if k != "probe"},
             "impl": impl,
             "replay": {"beta": {"files": both}},
         },
@@ -87,4 +83,6 @@ def test_a_blocked_replay_escalates_the_conflict_and_merges_the_rest(
     assert out["result"]["stop"] == "escalation"
     labels = [c["label"] for c in out["calls"]]
     assert "replay:beta" in labels
+    replay = next(c["prompt"] for c in out["calls"] if c["label"] == "replay:beta")
+    assert f'focus.py" lint "{bare.plan}" beta --wave 1 --stamp t1' in replay
     assert not [label for label in labels if label.startswith(("gate4", "merge3"))]

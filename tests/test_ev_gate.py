@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import os
 from pathlib import Path
 import re
 import shutil
@@ -17,7 +18,7 @@ from support.git_repo import git
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-pytestmark = pytest.mark.real_io
+pytestmark = [pytest.mark.real_io, pytest.mark.usefixtures("clean_fai_prompts")]
 ESCALATE = "widget failed {} rounds: stop and escalate to the lead, do not retry"
 HOOKS = """\
 ev_deps() { echo "$1" >> "$EV_PLAN/deps.count"; }
@@ -25,6 +26,11 @@ ev_build() { [ ! -f "$EV_PLAN/build.fail" ]; }
 ev_smoke() { [ ! -f "$EV_PLAN/smoke.fail" ]; }
 ev_setup() { echo "$1" >> "$EV_PLAN/setup.count"; }
 ev_lint() { cat "$EV_PLAN/lint.out"; [ ! -s "$EV_PLAN/lint.out" ]; }
+ev_format() {
+  shift 2
+  printf '%s\n' "$@" > "$EV_PLAN/format.args"
+  [ ! -f "$EV_PLAN/format.fail" ]
+}
 ev_wave_build() {
   echo "$@" > "$EV_PLAN/wave-build.args"
   [ ! -f "$EV_PLAN/wave.fail" ]
@@ -152,6 +158,31 @@ def plan(tmp_path: Path, plan_template: Path) -> Iterator[Plan]:
     shutil.rmtree(p.root, ignore_errors=True)
 
 
+def fake_fai_prompts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, code: int, help_code: int = 0
+) -> None:
+    """Put a fai-prompts on PATH that prints a finding and exits with code.
+
+    It exits with help_code on --help.
+    """
+    bin_dir = tmp_path / "fai-bin"
+    bin_dir.mkdir(exist_ok=True)
+    tool = bin_dir / "fai-prompts"
+    tool.write_text(
+        '#!/bin/sh\n[ "$1" = test-receipt ] && exec sh -c "$3"\n'
+        f'[ "$2" = --help ] && exit {help_code}\n'
+        f'echo "src/a.py:1: finding"\nexit {code}\n'
+    )
+    tool.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ['PATH']}")
+
+
+@pytest.fixture
+def clean_fai_prompts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make the gate's quality step find nothing, never running a real fai-prompts."""
+    fake_fai_prompts(tmp_path, monkeypatch, 0)
+
+
 class TestGateSteps:
     """The steps of `gate`, run one at a time."""
 
@@ -258,11 +289,59 @@ class TestGateSteps:
         assert (code, out) == (0, f"GATE_PASS {sha}\n")
         assert plan.git("log", "-1", "--format=%s", cwd=plan.here) == "feat: widget"
 
+    def test_commit_folds_new_edits_into_the_node_commit(self, plan: Plan) -> None:
+        plan.start()
+        plan.node_in("built", "pass")
+        (plan.here / "widget.py").write_text("x = 1\n")
+        assert plan.gate("--step", "commit")[0] == 0
+        (plan.here / "widget.py").write_text("x = 2\n")
+        code, out = plan.gate("--step", "commit")
+        sha = plan.git("rev-parse", "HEAD", cwd=plan.here)
+        assert (code, out) == (0, f"GATE_PASS {sha}\n")
+        assert plan.git("rev-list", "--count", "main..HEAD", cwd=plan.here) == "1"
+        assert plan.git("log", "-1", "--format=%s", cwd=plan.here) == "feat: widget"
+        assert plan.git("show", "HEAD:widget.py", cwd=plan.here) == "x = 2"
+
     def test_commit_refuses_a_node_that_is_not_done(self, plan: Plan) -> None:
         plan.start()
         assert plan.gate("--step", "commit") == (
             1,
             "GATE_STATE the node is not in nodes/done\n",
+        )
+
+
+class TestQuality:
+    """The gate's quality step, which runs the push guard's code-quality checks."""
+
+    def test_findings_fail_the_node_with_their_lines(
+        self, plan: Plan, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        fake_fai_prompts(tmp_path, monkeypatch, 1)
+        plan.start()
+        assert plan.gate("--step", "build")[0] == 0
+        code, out = plan.gate("--step", "quality")
+        assert code == 1
+        assert out.startswith("GATE_FAIL quality: findings ")
+        assert "GATE_DETAIL src/a.py:1: finding" in out
+        assert (plan.plan / "nodes" / "widget.md").exists()
+
+    def test_no_findings_pass(
+        self, plan: Plan, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        fake_fai_prompts(tmp_path, monkeypatch, 0)
+        plan.start()
+        assert plan.gate("--step", "build")[0] == 0
+        assert plan.gate("--step", "quality") == (0, "")
+
+    def test_a_fai_prompts_without_quality_check_is_skipped_with_a_visible_line(
+        self, plan: Plan, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        fake_fai_prompts(tmp_path, monkeypatch, 2, help_code=2)
+        plan.start()
+        assert plan.gate("--step", "build")[0] == 0
+        assert plan.gate("--step", "quality") == (
+            0,
+            "GATE_NOTE quality: skipped, installed fai-prompts has no quality-check\n",
         )
 
 
@@ -301,24 +380,22 @@ class TestGateFull:
         assert not plan.stage("done").exists()
 
     @pytest.mark.parametrize(
-        ("owner_scope", "files", "tag", "reason"),
+        ("owner_scope", "files", "reason"),
         [
-            ([], ["stray.py"], "GATE_ESCALATE", "stray.py (no owner)"),
-            (["stray.py"], ["stray.py"], "GATE_FAIL", "stray.py"),
+            ([], ["stray.py"], "stray.py (no owner)"),
+            (["stray.py"], ["stray.py"], "stray.py (owner gadget)"),
             (
                 ["other.py"],
                 ["other.py", "stray.py"],
-                "GATE_ESCALATE",
-                "other.py, stray.py (no owner)",
+                "other.py (owner gadget), stray.py (no owner)",
             ),
         ],
     )
-    def test_a_file_no_node_owns_escalates_without_a_fix_round(
+    def test_a_change_outside_the_scope_escalates_without_a_fix_round(
         self,
         plan: Plan,
         owner_scope: list[str],
         files: list[str],
-        tag: str,
         reason: str,
     ) -> None:
         plan.baseline()
@@ -329,11 +406,10 @@ class TestGateFull:
             (plan.here / name).write_text("x = 1\n")
         code, out = plan.gate()
         assert code == 1
-        assert out.startswith(f"{tag} ")
+        assert out.startswith("GATE_ESCALATE ")
         assert f"outside scope: {reason}" in out
-        assert (f"focus.py link {plan.plan} widget --scope" in out) == (
-            tag == "GATE_ESCALATE"
-        )
+        assert f"focus.py link {plan.plan} widget --scope" in out
+        assert "focus.py unlink" in out
         assert (plan.plan / "nodes" / "widget.md").exists()
 
     def test_a_single_step_ignores_the_round_cap(self, plan: Plan) -> None:
@@ -469,6 +545,77 @@ class TestLint:
         plan.gate("--step", "build")
         assert plan.focus("pass", str(plan.plan), "widget")[0] == 0
         assert plan.gate("--step", "lint") == (0, "")
+
+    def test_the_lint_command_reports_new_findings_and_keeps_the_stage(
+        self, plan: Plan
+    ) -> None:
+        plan.lint("a.py:3: E1 bad\n")
+        plan.baseline()
+        plan.start()
+        plan.node_in("built")
+        plan.lint("a.py:3: E1 bad\nb.py:1: E2 worse\n")
+        code, out = plan.focus("lint", str(plan.plan), "widget")
+        assert code == 1
+        assert out.startswith("GATE_FAIL lint: new findings ")
+        assert "b.py: E2 worse" in out
+        assert plan.stage("testing").exists()
+        assert not (plan.root / "ev0-widget.gate-rounds").exists()
+
+    def test_the_lint_command_installs_deps_and_passes_on_old_findings(
+        self, plan: Plan
+    ) -> None:
+        plan.lint("a.py:3: E1 bad\n")
+        plan.baseline()
+        plan.start()
+        plan.lint(f"{plan.here}/a.py:40: E1 bad\n")
+        (plan.here / "widget.py").write_text("x = 1\n")
+        assert plan.focus("lint", str(plan.plan), "widget") == (0, "")
+        assert (plan.plan / "deps.count").read_text().endswith("ev0-widget\n")
+        assert (plan.plan / "format.args").read_text() == "widget.py\n"
+
+    def test_new_files_are_intent_to_add_before_lint(self, plan: Plan) -> None:
+        plan.baseline()
+        plan.start()
+        (plan.here / "fresh.py").write_text("x = 1\n")
+        assert plan.gate("--step", "lint") == (0, "")
+        assert "fresh.py" in plan.git("ls-files", cwd=plan.here).split()
+
+
+class TestFormat:
+    """The gate's format step on the files the node changed."""
+
+    def test_the_format_step_gets_only_the_changed_files(self, plan: Plan) -> None:
+        plan.baseline()
+        plan.start()
+        (plan.here / "widget.py").write_text("x = 1\n")
+        assert plan.gate("--step", "format") == (0, "")
+        assert (plan.plan / "format.args").read_text() == "widget.py\n"
+
+    def test_a_failed_format_fails_the_node(self, plan: Plan) -> None:
+        plan.baseline()
+        plan.start()
+        plan.node_in("built")
+        (plan.here / "widget.py").write_text("x = 1\n")
+        plan.flag("format.fail")
+        code, out = plan.gate("--step", "format")
+        assert code == 1
+        assert out.startswith("GATE_FAIL format failed ")
+        assert (plan.plan / "nodes" / "widget.md").exists()
+
+    def test_committed_test_files_are_not_formatted(self, plan: Plan) -> None:
+        plan.start()
+        (plan.here / "widget.py").write_text("x = 1\n")
+        (plan.here / "tests").mkdir()
+        (plan.here / "tests" / "test_widget.py").write_text("def test(): ...\n")
+        head = plan.git("rev-parse", "HEAD", cwd=plan.here)
+        (plan.root / "ev0-widget.tests").write_text(f"{head} tests/test_widget.py\n")
+        assert plan.gate("--step", "format") == (0, "")
+        assert (plan.plan / "format.args").read_text() == "widget.py\n"
+
+    def test_no_changed_file_skips_the_hook(self, plan: Plan) -> None:
+        plan.start()
+        assert plan.gate("--step", "format") == (0, "")
+        assert not (plan.plan / "format.args").exists()
 
 
 class TestTests:

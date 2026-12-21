@@ -11,53 +11,7 @@ export const meta = {
   ],
 }
 
-// ---- Shared start (build-wave.js and land-wave.js), keep identical ----
-const ARGS = args !== null && typeof args === 'object' ? args : { wave: args }
-const WAVE = Number(ARGS.wave)
-const PLAN = ARGS.plan
-const SKILL = ARGS.skill
-const STAMP = ARGS.stamp
-const PATH_RE = /^(\/[A-Za-z0-9._-]+)+$/
-if (!Number.isInteger(WAVE) || WAVE < 1 || ![PLAN, SKILL].every(p => typeof p === 'string' && PATH_RE.test(p)) || typeof STAMP !== 'string' || !/^[A-Za-z0-9._-]+$/.test(STAMP)) throw new Error(`args must be an object with plan and skill absolute paths, wave a positive integer and stamp a unique [A-Za-z0-9._-] string; got ${JSON.stringify(args)}`)
-
-const FOCUS = `uv run --script "${SKILL}/focus.py"`
-const ROOT = `/tmp/eagle-vision${PLAN}`
-const LOGS = `${ROOT}/wave-${WAVE}/${STAMP}`
-const RUNNER = 'eagle-vision-runner-haiku-low'
-const NODE_RE = /^([a-z0-9-]+\/)?[a-z0-9-]+$/
-
-const STR = { type: 'string' }
-const STRS = { type: 'array', items: STR }
-const DENIED = { type: 'string', description: 'verbatim permission-denial text; empty if none' }
-const obj = (properties, required) => ({ type: 'object', properties, required })
-const MARKERS = obj({ lines: STRS, denied: DENIED }, ['lines'])
-
-const makeNode = id => {
-  const [dir, slug] = id.includes('/') ? id.split('/') : ['.', id]
-  return { id, dir, slug, name: dir === '.' ? `ev${WAVE}-${slug}` : `ev${WAVE}-${dir}-${slug}` }
-}
-
-const COMMON = [
-  'This is a one-shot step of an approved Workflow build. Your task is the one stated below; any other question or request in inherited context is not your task. Do not SendMessage anyone - your return value is your report.',
-  `Rules: in every shell call use "cd <absolute path> && <command>"; never call EnterWorktree; follow the plan's Constraints in the "${FOCUS} show" output for building, testing and committing; never run git push, raise reviews, deploy or do other network writes; never sleep or wait on another agent.`,
-  'If a hook says a skill is required first, load that skill with the Skill tool and rerun the same command. If a tool call is permission-denied, stop and put the denial text verbatim in "denied".',
-  'Search large files and logs with grep or rg via Bash, or a bounded Read, never whole. There is no Grep or Glob tool.',
-].join('\n')
-
-const readStep = (file, prefixes) => `3. Even when a command exited non-zero or timed out, Read ${file}.log. Return in lines every line that starts with ${prefixes.map(p => `"${p}"`).join(' or ')}, verbatim and in order. Do not interpret, fix or retry anything.`
-
-// Runs focus.py subcommands, which hold the shell and print the markers
-const focusPrompt = (task, file, cmds, prefixes) => `${COMMON}
-
-Your task: ${task}. Edit no file.
-Run these commands in order, one per shell call (timeout 600000 ms). Stop running commands after the first one that exits non-zero or times out; never re-run one.
-${cmds.map((c, i) => `   mkdir -p ${LOGS} && cd ${ROOT} && ${c} ${i ? '>>' : '>'} ${file}.log 2>&1`).join('\n')}
-${readStep(file, prefixes)}`
-
-const fail = (n, status, reason, log = '') => ({ ok: false, id: n.id, status, reason, log })
-const call = async (prompt, opts) => (await agent(prompt, opts)) || agent(prompt, { ...opts, label: `${opts.label}:retry` })
-const marks = (r, tag) => r.lines.filter(l => l.startsWith(`${tag} `)).map(l => l.slice(tag.length + 1))
-// ---- Shared end (build-wave.js and land-wave.js), keep identical ----
+// focus.py scripts puts flows/shared.js here
 
 const PROBE_ONLY = ARGS.probeOnly === true
 const RESUME = ARGS.resume === true
@@ -77,6 +31,10 @@ const nextBuildCap = (idle, cap, max) => !/^\d+$/.test(idle) ? cap : idle < IDLE
 const TESTS = obj({ files: STRS, notes: STR, denied: DENIED }, ['files'])
 const IMPL = obj({ status: { type: 'string', enum: ['done', 'blocked'] }, note: STR, files: STRS, denied: DENIED }, ['status', 'note'])
 const probeOf = dir => ({ dir, name: dir === '.' ? 'ev-probe' : `ev-probe-${dir}` })
+const REVIEWER = 'reviewer-opus-medium'
+const FILTER = `python3 "${SKILL.replace(/\/[^/]+$/, '')}/pr-review/filter_findings.py"`
+const FINDING = obj({ severity: { type: 'integer' }, path: STR, text: STR }, ['severity', 'path', 'text'])
+const REVIEW = obj({ verdict: { type: 'string', enum: ['clean', 'findings', 'failed'] }, findings: { type: 'array', items: FINDING }, note: STR, denied: DENIED }, ['verdict', 'findings'])
 
 // ---- Prompt builders, one per role ----
 
@@ -92,7 +50,7 @@ const resumePrompt = n => focusPrompt(`prepare the existing git worktree of plan
 
 const testWriterPrompt = (n, retry) => `${COMMON}
 
-Your task: write the acceptance tests for plan node ${n.id} in ${n.pkgDir} (a git worktree). Run "cd ${n.pkgDir} && ${FOCUS} show ${PLAN} ${n.id}" once: it prints the plan, the node brief and its dependencies' outputs. Write only the tests the testing rule keeps, where and how the brief and the package's existing tests say; reuse existing fixtures. Edit only test files in the node's Scope. Use the Edit or Write tool for every file write, never sed -i, heredocs or other shell writes. Do not write implementation code, run builds or tests, or commit. A criterion the node's test command checks without a new test (e.g. a docs-only node) needs none - say which in notes. Return the test files you wrote or changed.${retry ? ` ${retry}` : ''}`
+Your task: write the acceptance tests for plan node ${n.id} in ${n.pkgDir} (a git worktree). Run "cd ${n.pkgDir} && ${FOCUS} show ${PLAN} ${n.id}" once: it prints the plan, the node brief and its dependencies' outputs. Write only the tests the testing rule keeps, where and how the brief and the package's existing tests say; reuse existing fixtures. Write no test that only checks a literal the source assigns, because the gate's quality step fails such a Python test. Edit only test files in the node's Scope. Use the Edit or Write tool for every file write, never sed -i, heredocs or other shell writes. Do not write implementation code, run builds or tests, or commit. A criterion the node's test command checks without a new test (e.g. a docs-only node) needs none - say which in notes. Return the test files you wrote or changed.${retry ? ` ${retry}` : ''}`
 
 const nodeArgs = (n, attempt) => `"${PLAN}" ${n.id} --wave ${WAVE} --stamp ${STAMP} --attempt ${attempt}`
 
@@ -104,26 +62,36 @@ const gatePrompt = (n, attempt) => focusPrompt(`gate plan node ${n.id} (attempt 
 
 const probePrompt = p => focusPrompt(`prove the toolchain builds and smoke-tests, and record the lint baseline, in the persistent probe worktree of plan dir ${p.dir}`, `${LOGS}/probe-${p.name}`, [`{ ${FOCUS} probe "${PLAN}" ${p.dir} --wave ${WAVE} --stamp ${STAMP}; echo "GATE_EXIT $?"; }`], ['GATE_'])
 
-const implRules = (testRun = '') => 'Edit only files in the node\'s Scope. Use the Edit or Write tool for every file write, never sed -i, heredocs or other shell writes. Minimal diff in the package\'s existing style; no unrequested comments, refactors or reformatting. Run no build or test except a formatter the plan\'s Constraints name' + testRun + '. Do not commit. If the brief lacks a fact you need or contradicts the code, stop and return status "blocked" with the gap in one sentence - do not guess. When done, return status "done" with the files you changed. Load the git-usage skill before your first git add, commit or rebase.'
+const implRules = (n, testRun = '') => `Edit only files in the node's Scope. Use the Edit or Write tool for every file write, never sed -i, heredocs or other shell writes. Minimal diff in the package's existing style; no unrequested comments, refactors or reformatting. Run no build or test except a formatter the plan's Constraints name${testRun}, and the node's lint. Before you return status "done", run the node's lint in one shell call (timeout 600000 ms): cd ${ROOT} && ${FOCUS} lint "${PLAN}" ${n.id} --wave ${WAVE} --stamp ${STAMP}. It first runs the plan's auto-fixes on the files you changed. Exit 0 means no new lint findings. Otherwise fix what the file on its GATE_FAIL line lists, and run it again, at most 3 runs in all. Name each finding you left, and any GATE_STATE line, in note. Do not commit. If the brief lacks a fact you need or contradicts the code, stop and return status "blocked" with the gap in one sentence - do not guess. When done, return status "done" with the files you changed. Load the git-usage skill before your first git add, commit or rebase.`
 
 const implementerPrompt = (n, tests) => `${COMMON}
 
-Your task: implement plan node ${n.id} in ${n.pkgDir} so its acceptance tests pass. Run "cd ${n.pkgDir} && ${FOCUS} show ${PLAN} ${n.id}" once for the plan, the brief and its dependencies' outputs. The test writer wrote: ${tests.files.join(', ') || 'no new tests'}${tests.notes ? ` (${tests.notes})` : ''}. Do not change those tests unless one contradicts its criterion's text; then fix it and say so in note. ${implRules()}`
+Your task: implement plan node ${n.id} in ${n.pkgDir} so its acceptance tests pass. Run "cd ${n.pkgDir} && ${FOCUS} show ${PLAN} ${n.id}" once for the plan, the brief and its dependencies' outputs. The test writer wrote: ${tests.files.join(', ') || 'no new tests'}${tests.notes ? ` (${tests.notes})` : ''}. Do not change those tests unless one contradicts its criterion's text; then fix it and say so in note. ${implRules(n)}`
 
 const fixerPrompt = (n, g, round) => `${COMMON}
 
-Your task: fix plan node ${n.id} in ${n.pkgDir}; its gate failed (fix round ${round} of ${MAX_FIX_ROUNDS}). Failure: ${g.reason}. Full log: ${g.log} (search it, don't read it whole). Run "cd ${n.pkgDir} && ${FOCUS} show ${PLAN} ${n.id}" once for the plan, the brief and its dependencies' outputs. Fix the cause in code; change a test only where it contradicts its criterion's text, and say so. If the failure is "outside scope: <files>", undo this node's changes to those files rather than widen scope. ${implRules(" and the node's own test command, which show prints")}`
+Your task: fix plan node ${n.id} in ${n.pkgDir}; its ${g.review ? 'review' : 'gate'} failed (fix round ${round} of ${MAX_FIX_ROUNDS}). ${g.review ? `Review findings: ${g.reason}. Fix each in code. Where a finding is wrong, leave the code and say why in note.` : `Failure: ${g.reason}. Full log: ${g.log} (search it, don't read it whole).`} Run "cd ${n.pkgDir} && ${FOCUS} show ${PLAN} ${n.id}" once for the plan, the brief and its dependencies' outputs. Fix the cause in code; change a test only where it contradicts its criterion's text, and say so. ${implRules(n, " and the node's own test command, which show prints")}`
+
+const reviewPrompt = (n, sha, prior) => `${COMMON}
+
+Your task: review commit ${sha} of plan node ${n.id} in ${n.pkgDir} (a git worktree). Its writer ran on another model. Edit no file. Run "cd ${n.pkgDir} && ${FOCUS} show ${PLAN} ${n.id}" once for the plan, the brief and its dependencies' outputs.
+1. Run "cd ${n.pkgDir} && ${FILTER} --scope --commit ${sha}" alone and read its whole output, every page (--page N). Never pipe, redirect or cut it.
+2. Review that commit against the brief per the pr-review skill's Rules and the Bar of its review-loop.md. Read each changed file in full. Report only bugs, missing tests for the brief's criteria, rule breaks and needless code, never style a linter enforces.${prior ? ` An earlier review found: ${prior.reason}. The fixer said: ${prior.note || 'nothing'}. Check each earlier finding is fixed, or rightly declined, per review-loop.md's Re-review rounds. Pipe a rightly declined one with a "declined" reason.` : ''}
+3. Run "${FILTER} --help" for the severity scale. Pipe your findings as a JSON array of {"severity", "likelihood", "path", "text"} through "cd ${n.pkgDir} && ${FILTER} --commit ${sha}", or [] when you found none.
+4. Return verdict "clean" with no findings when the script printed [], else verdict "findings" with each item it printed. If a command exited non-zero, return verdict "failed" with its error in note.`
+
+const reopenPrompt = (n, attempt) => focusPrompt(`reopen plan node ${n.id} so its next gate checks the review fixes`, `${LOGS}/reopen-${n.name}-${attempt}`, [`${FOCUS} reopen "${PLAN}" ${n.id}`], ['reopen '])
 
 const replayPrepPrompt = (n, branch, target, patch) => focusPrompt(`save the change of plan node ${n.id}, reset its branch to ${target} and reopen the node for a replay`, `${LOGS}/replayprep-${n.name}`, [`${FOCUS} replay-prep "${PLAN}" ${n.id} --wave ${WAVE} --stamp ${STAMP} --branch ${branch} --patch ${patch}`], ['REPLAY_'])
 
-const replayPrompt = (n, target, patch) => `${COMMON}\n\nYour task: re-apply the change of plan node ${n.id} in ${n.pkgDir} on top of ${target}, which other nodes changed since its build. Run "cd ${n.pkgDir} && ${FOCUS} show ${PLAN} ${n.id}" once for the plan, the brief and its dependencies' outputs. 1. Run: cd ${n.pkgDir} && git apply --3way ${patch} < /dev/null. 2. For each file "cd ${n.pkgDir} && git diff --name-only --diff-filter=U" lists, edit out every conflict so the file keeps both the ${target} change and this node's change as the brief describes, then git add it. 3. Check that "cd ${n.pkgDir} && git diff --check HEAD" reports no conflict markers. Change a test only where it contradicts its criterion's text, and say so in note. If the two changes cannot both stand, return status "blocked" with the conflict in one sentence. ${implRules()}`
+const replayPrompt = (n, target, patch) => `${COMMON}\n\nYour task: re-apply the change of plan node ${n.id} in ${n.pkgDir} on top of ${target}, which other nodes changed since its build. Run "cd ${n.pkgDir} && ${FOCUS} show ${PLAN} ${n.id}" once for the plan, the brief and its dependencies' outputs. 1. Run: cd ${n.pkgDir} && git apply --3way ${patch} < /dev/null. 2. For each file "cd ${n.pkgDir} && git diff --name-only --diff-filter=U" lists, edit out every conflict so the file keeps both the ${target} change and this node's change as the brief describes, then git add it. 3. Check that "cd ${n.pkgDir} && git diff --check HEAD" reports no conflict markers. Change a test only where it contradicts its criterion's text, and say so in note. If the two changes cannot both stand, return status "blocked" with the conflict in one sentence. ${implRules(n)}`
 
 const cleanupPrompt = (ns, tag, what, probes = false) => focusPrompt(`remove the ${what} where safe`, `${LOGS}/cleanup-${tag}`, ns.map(n => `${FOCUS} cleanup "${PLAN}" ${probes ? n.dir : n.id} --wave ${WAVE} --stamp ${STAMP}${probes ? ' --probes' : ''}`), ['REMOVE', 'KEEP ', 'CLEANUP_'])
 
 // ---- Control flow ----
 
 const stopReason = (r, who) => !r ? `${who} returned nothing` : r.denied ? `denied: ${r.denied}` : `${who} blocked: ${r.note}`
-const result = extra => ({ passed: [], escalations: [], notReady: [], last: false, probeDirs: [], leadDue: [], touched: [], ...extra })
+const result = extra => ({ passed: [], escalations: [], failed: [], notReady: [], last: false, probeDirs: [], leadDue: [], touched: [], ...extra })
 const gateMarks = r => {
   const m = (marks(r, 'GATE_FAIL')[0] || '').match(/^(.*) (\/\S+)$/)
   return {
@@ -218,7 +186,7 @@ const writeTests = async (n, s) => {
     else if (c.lines.includes('TESTS_MISSING')) last = 'left no changed or added test file in the worktree'
     else return fail(n, 'escalate', `tests check printed no TESTS_COLLECTED, TESTS_EMPTY, TESTS_OUTSIDE_SCOPE or TESTS_MISSING: ${c.lines.join(' | ') || 'no markers'}`)
   }
-  return fail(n, 'escalate', `test writer ${last} after ${MAX_TEST_ATTEMPTS} attempts`)
+  return fail(n, 'failed', `test writer ${last} after ${MAX_TEST_ATTEMPTS} attempts`)
 }
 
 const implement = async (n, s) => {
@@ -227,34 +195,62 @@ const implement = async (n, s) => {
   return s
 }
 
+const review = async (n, sha, attempt, prior) => {
+  const v = await call(reviewPrompt(n, sha, prior), { label: `review${attempt}:${n.id}`, phase: 'Gate', agentType: REVIEWER, schema: REVIEW })
+  if (!v || v.denied || v.verdict === 'failed') return { stop: stopReason(v, 'reviewer') }
+  if (v.verdict === 'clean' && !v.findings.length) return null
+  if (!v.findings.length) return { stop: 'reviewer returned verdict findings without findings' }
+  return { review: true, reason: v.findings.map(f => `${f.path} (severity ${f.severity}): ${f.text}`).join(' | '), log: '' }
+}
+
 const gateLoop = async (n, s, first = 1) => {
   let last = null
+  let prior = null
   for (let round = 0; round <= MAX_FIX_ROUNDS; round++) {
-    const r = await withBuildSlot(() => call(gatePrompt(n, first + round), { label: `gate${first + round}:${n.id}`, phase: 'Gate', agentType: RUNNER, schema: MARKERS }))
+    const attempt = first + round
+    const r = await withBuildSlot(() => call(gatePrompt(n, attempt), { label: `gate${attempt}:${n.id}`, phase: 'Gate', agentType: RUNNER, schema: MARKERS }))
     if (!r || r.denied) return fail(n, 'escalate', r ? `denied: ${r.denied}` : 'gate returned nothing')
     const g = gateMarks(r)
+    for (const note of marks(r, 'GATE_NOTE')) log(`gate${attempt}:${n.id}: ${note}`)
     if (g.state) return fail(n, 'escalate', `gate state: ${g.state}`)
     if (g.escalate) return fail(n, 'failed', g.escalate)
-    if (!g.fail) return g.pass ? { ok: true, id: n.id, status: 'passed', commit: g.pass, branch: s.branch } : fail(n, 'escalate', `gate printed no GATE_PASS, GATE_FAIL or GATE_STATE (output: ${r.lines.join(' | ') || 'no markers'})`)
-    last = g.fail
+    if (!g.fail && !g.pass) return fail(n, 'escalate', `gate printed no GATE_PASS, GATE_FAIL or GATE_STATE (output: ${r.lines.join(' | ') || 'no markers'})`)
+    const found = g.fail || await review(n, g.pass, attempt, prior)
+    if (!found) return { ok: true, id: n.id, status: 'passed', commit: g.pass, branch: s.branch }
+    if (found.stop) return fail(n, 'escalate', found.stop)
+    last = found
     if (round === MAX_FIX_ROUNDS) break
-    const f = await withBuildSlot(() => call(fixerPrompt(n, g.fail, round + 1), { label: `fix${round + 1}:${n.id}`, phase: 'Build', agentType: 'worker-sonnet-high', schema: IMPL }))
-    if (!f || f.denied || f.status !== 'done') return fail(n, 'escalate', stopReason(f, 'fixer'), g.fail.log)
+    if (found.review) {
+      const o = await call(reopenPrompt(n, attempt), { label: `reopen${attempt}:${n.id}`, phase: 'Gate', agentType: RUNNER, schema: MARKERS })
+      if (!o || o.denied || !o.lines.some(l => l.startsWith('reopen '))) return fail(n, 'escalate', o?.denied ? `denied: ${o.denied}` : `reopen printed no reopen line: ${o?.lines.join(' | ') || 'nothing'}`)
+    }
+    const f = await withBuildSlot(() => call(fixerPrompt(n, found, round + 1), { label: `fix${round + 1}:${n.id}`, phase: 'Build', agentType: 'worker-sonnet-high', schema: IMPL }))
+    if (!f || f.denied || f.status !== 'done') return fail(n, 'escalate', stopReason(f, 'fixer'), found.log)
+    if (found.review) prior = { ...found, note: f.note }
   }
-  return fail(n, 'failed', `gate still failing after ${MAX_FIX_ROUNDS} fix rounds: ${last.reason}`, last.log)
+  return fail(n, 'failed', `${last.review ? 'review' : 'gate'} still failing after ${MAX_FIX_ROUNDS} fix rounds: ${last.reason}`, last.log)
+}
+
+const probeFailure = async p => {
+  const r = await withBuildSlot(() => call(probePrompt(p), { label: `probe:${p.dir}`, phase: 'Setup', agentType: RUNNER, schema: MARKERS }))
+  if (!r || r.denied) return r ? `denied: ${r.denied}` : 'probe returned nothing'
+  const g = gateMarks(r)
+  return g.state || (g.fail ? `${g.fail.reason} (log ${g.fail.log})` : g.escalate ? g.escalate : g.exit === '0' ? '' : 'probe did not finish')
 }
 
 const replayWave = async () => {
   const n = { ...makeNode(REPLAY.id), pkgDir: REPLAY.pkgDir }
   const patch = `${LOGS}/replay-${n.name}.patch`
-  const miss = (cause, saved = ` (change saved in ${patch})`) => result({ escalations: [{ what: n.id, reason: cause + saved }] })
+  const miss = (cause, saved = ` (change saved in ${patch})`, failed = false) => result({ escalations: [{ what: n.id, reason: cause + saved }], failed: failed ? [n.id] : [] })
+  const probed = await probeFailure(probeOf(n.dir))
+  if (probed) return miss(`replay probe failed: ${probed}`, '')
   const prep = await call(replayPrepPrompt(n, REPLAY.branch, 'the target branch', patch), { label: `replayprep:${n.id}`, phase: 'Replay', agentType: RUNNER, schema: MARKERS })
   const bad = !prep || prep.denied ? stopReason(prep, 'replay prep') : marks(prep, 'REPLAY_FAIL')[0] || (!marks(prep, 'REPLAY_READY').length && 'no REPLAY_READY')
   if (bad) return miss(`replay prep failed: ${bad}`, '')
   const w = await call(replayPrompt(n, 'the target branch', patch), { label: `replay:${n.id}`, phase: 'Replay', agentType: 'worker-sonnet-high', schema: IMPL })
   if (!w || w.denied || w.status !== 'done') return miss(stopReason(w, 'replay worker'))
   const g = await gateLoop(n, { branch: REPLAY.branch }, REPLAY_ATTEMPT)
-  return g.ok ? result({ passed: [{ id: n.id, branch: g.branch, commit: g.commit, pkgDir: n.pkgDir }], touched: [n.dir] }) : miss(`replay gate: ${g.reason}`)
+  return g.ok ? result({ passed: [{ id: n.id, branch: g.branch, commit: g.commit, pkgDir: n.pkgDir }], touched: [n.dir] }) : miss(`replay gate: ${g.reason}`, undefined, g.status === 'failed')
 }
 if (REPLAY) return replayWave()
 
@@ -289,18 +285,11 @@ leads.forEach((n, i) => {
   else if (marks(r, 'LEAD_DUE').length) leadDue.push(n.id)
   else if (!marks(r, 'LEAD_DONE').length) leadEscalations.push({ what: n.id, reason: `lead check printed no LEAD_DONE or LEAD_DUE: ${r.lines.join(' | ') || 'no markers'}` })
 })
-if (!nodes.length) return result({ notReady, last, probeDirs, leadDue, escalations: [...leadEscalations, ...(notReady.length && !leads.length ? [{ what: 'wave', reason: `no ready nodes; not ready: ${notReady.join(', ')}` }] : [])] })
+if (!nodes.length) return result({ notReady, last, probeDirs, leadDue, escalations: leadEscalations })
 log(`wave ${WAVE}: ${nodes.length} node(s)`)
 
 const cpus = Number(marks(scout, 'SCOUT_CPUS')[0])
 if (cpus) { buildCapMax = Math.max(1, Math.floor(cpus / 2)); buildCap = Math.max(1, Math.floor(cpus / 3)) }
-
-const probeFailure = async p => {
-  const r = await withBuildSlot(() => call(probePrompt(p), { label: `probe:${p.dir}`, phase: 'Setup', agentType: RUNNER, schema: MARKERS }))
-  if (!r || r.denied) return r ? `denied: ${r.denied}` : 'probe returned nothing'
-  const g = gateMarks(r)
-  return g.state || (g.fail ? `${g.fail.reason} (log ${g.fail.log})` : g.escalate ? g.escalate : g.exit === '0' ? '' : 'probe did not finish')
-}
 
 const probeReport = await Promise.all([...new Set(nodes.map(n => n.dir))].map(async dir => {
   const p = probeOf(dir)
@@ -318,7 +307,7 @@ const buildNode = async (s, n) => {
 }
 
 const results = (await pipeline(nodes,
-  n => probeReasons[n.dir] ? fail(n, 'escalate', `feasibility probe failed for ${n.dir}: ${probeReasons[n.dir]}`) : RESUME ? resumeNode(n) : setupNode(n),
+  n => probeReasons[n.dir] ? fail(n, 'probe', `feasibility probe failed for ${n.dir}: ${probeReasons[n.dir]}`) : RESUME ? resumeNode(n) : setupNode(n),
   (s, n) => s.ok && s.status !== 'passed' ? buildNode(s, n) : s,
 )).map((r, i) => r || fail(nodes[i], 'escalate', 'a stage threw'))
 
@@ -326,4 +315,5 @@ const byId = Object.fromEntries(nodes.map(n => [n.id, n]))
 const escalations = [...leadEscalations, ...results.filter(r => r.status !== 'passed' && r.status !== 'gone').map(r => ({ what: r.id, reason: r.reason, log: r.log }))]
 const passed = results.filter(r => r.status === 'passed').map(r => ({ id: r.id, branch: r.branch, commit: r.commit, pkgDir: byId[r.id].pkgDir }))
 log(`${passed.length}/${nodes.length} node(s) passed their gate`)
-return result({ passed, escalations, notReady, last, probeDirs, leadDue, touched: [...new Set(passed.map(p => byId[p.id].dir))].sort() })
+const failed = results.filter(r => r.status === 'failed').map(r => r.id)
+return result({ passed, escalations, failed, notReady, last, probeDirs, leadDue, touched: [...new Set(passed.map(p => byId[p.id].dir))].sort() })

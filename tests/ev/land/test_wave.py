@@ -31,12 +31,6 @@ def test_scripts_copies_the_children_into_the_ev_dir(tmp_path: Path) -> None:
             text=True,
         )
         assert done.stdout.strip() == str(plan / ".ev")
-    skill = _FOCUS.parent
-    for source, name in (
-        ("build-wave.js", "build-wave.js"),
-        ("flows/land-wave.js", "land-wave.js"),
-    ):
-        assert (plan / ".ev" / name).read_bytes() == (skill / source).read_bytes()
     assert (plan / ".ev" / ".gitignore").read_text(encoding="utf-8").strip() == "*"
 
 

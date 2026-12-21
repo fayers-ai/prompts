@@ -5,6 +5,7 @@
 // scenario.workflow_error maps a called script's basename to the message its workflow() call throws.
 // scenario.shell and scenario.stub map a runner label (or its part before ":") to the marker
 // lines the script would print, or to a list of such lists for successive calls.
+// scenario.review maps a review label (review<N>:<id>) to the reviewer's reply, clean when unmapped.
 // shell replaces every runner script (an unmapped label is an error), stub only the mapped labels.
 import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -63,6 +64,7 @@ const writeFiles = (dir, files = {}) => {
 const worker = (label, prompt) => {
   const kind = label.match(/^[a-z]+/)[0]
   if (kind === 'resolve') return { status: 'skipped', note: 'cannot resolve' }
+  if (kind === 'review') return scenario.review?.[label] || { verdict: 'clean', findings: [] }
   if (kind === 'triage') return scenario.triage || { failures: [] }
   const [, id, pkgDir] = prompt.match(/plan node (\S+) in (\/[^\s;,()]+)/)
   const slug = id.split('/').pop()
@@ -99,8 +101,7 @@ const workflow = async ({ scriptPath }, childArgs) => {
   const entry = { script: name, args: plain(childArgs) }
   workflows.push(entry)
   if (scenario.workflow_error?.[name]) throw new Error(scenario.workflow_error[name])
-  const dir = [dirname(script), dirname(dirname(script))].find(d => existsSync(join(d, name))) ?? dirname(script)
-  entry.result = plain(await compile(join(dir, name))(plain(entry.args), agent, pipeline, () => {}, () => {}, undefined))
+  entry.result = plain(await compile(scriptPath)(plain(entry.args), agent, pipeline, () => {}, () => {}, undefined))
   return plain(entry.result)
 }
 

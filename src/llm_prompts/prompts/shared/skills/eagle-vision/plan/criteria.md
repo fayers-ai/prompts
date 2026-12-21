@@ -15,6 +15,11 @@ A node's only tests - write no others. Each criterion:
 
 ## Plan shape
 
+- First: `join`'s interface nodes (contract plus mock), helpers and a `test-fixtures` node all tests reuse.
+- End-to-end and docs last. Smallest single-job nodes, shared and case-specific logic apart, parallel everywhere.
+- Scope MUST NOT list files no criterion covers.
+- Each node MUST leave Checks green, updating callers of changed signatures - red for later nodes is a plan defect.
+- Each node MUST be self-contained for a fresh session, no reasoning or history.
 - A criterion about repo-wide state MUST sit in a node that depends on every node that changes that state.
 - Each node MUST carry its own tests. Only `test-fixtures` and end-to-end nodes MAY be test-only.
 - Work that waits on other nodes MUST be a node, never a post-build step.

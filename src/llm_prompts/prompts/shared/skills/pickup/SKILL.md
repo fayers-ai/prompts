@@ -5,6 +5,8 @@ description: Resume work from an existing HANDOFF.md. Use when a HANDOFF.md is p
 
 # pickup
 
+A subagent MUST NOT run pickup. Where no handoff doc exists at the named path, pickup is done: continue with your task.
+
 An existing `HANDOFF.md` is present and the ask is to *execute* the work it
 describes, not to write a new one. This skill is the resuming half of the
 `handoff` skill - use `handoff` itself only when you are the one ending a

@@ -1,7 +1,7 @@
 export const meta = {
   name: 'eagle-vision-build-plan',
-  description: 'Build an eagle-vision plan wave by wave with build-wave and land-wave, replaying each merge conflict through the resolver, until the last wave or the first stop',
-  whenToUse: 'The one script the lead runs to build a plan; args = {plan, skill, scripts, from, to, stamp}, optionally probeOnly, resume or rebuild (they apply to wave from); plan, skill and scripts are absolute paths, scripts holds build-wave.js and land-wave.js, stamp a new unique string per run',
+  description: 'Build an eagle-vision plan wave by wave with build-wave and land-wave, replaying each merge conflict through the resolver, past failed and not-ready nodes to the last wave, or until the first other stop',
+  whenToUse: 'The one script the lead runs to build a plan; args = {plan, skill, scripts, from, to, stamp}, optionally probeOnly, resume or rebuild (they apply to wave from) and failedFrom (the earliest earlier wave a stop left to rerun); plan, skill and scripts are absolute paths, scripts holds build-wave.js and land-wave.js, stamp a new unique string per run',
 }
 
 const ARGS = args !== null && typeof args === 'object' ? args : {}
@@ -22,8 +22,10 @@ const call = async (name, childArgs) => {
 }
 
 let wave = FROM
-const resumeArgs = () => ({ ...BASE, scripts: SCRIPTS, from: wave, to: TO, stamp: STAMP, resume: true })
-const stopped = (stop, extra) => ({ stop, wave, escalations: [], notReady: [], leadDue: [], due: [], ...extra, resume: ['done', 'probe'].includes(stop) ? null : resumeArgs() })
+const FAILED_FROM = Number.isInteger(ARGS.failedFrom) && ARGS.failedFrom >= 1 && ARGS.failedFrom < FROM ? ARGS.failedFrom : 0
+const carried = { escalations: [], notReady: [], ids: [], from: FAILED_FROM }
+const resumeArgs = () => ({ ...BASE, scripts: SCRIPTS, from: wave, to: TO, stamp: STAMP, resume: true, ...(carried.from && carried.from < wave ? { failedFrom: carried.from } : {}) })
+const stopped = (stop, extra = {}) => ({ stop, wave, leadDue: [], due: [], ...extra, escalations: [...carried.escalations, ...list(extra.escalations)], notReady: [...carried.notReady, ...list(extra.notReady)], resume: ['done', 'probe'].includes(stop) ? null : resumeArgs() })
 const build = (extra, stamp = STAMP) => call('build-wave', { ...BASE, stamp, wave, resume: false, rebuild: [], probeOnly: false, ...extra })
 
 const run = async () => {
@@ -32,11 +34,15 @@ const run = async () => {
     const first = wave === FROM
     const built = await build({ resume: first && ARGS.resume === true, rebuild: first ? list(ARGS.rebuild) : [], probeOnly: PROBE_ONLY })
     if (PROBE_ONLY) return stopped('probe', { built })
+    const failed = new Set(list(built.failed))
     const state = { escalated: list(built.escalations), notReady: list(built.notReady), last: built.last, probeDirs: built.probeDirs, merged: [], unmerged: [] }
+    const stops = state.escalated.filter(e => !failed.has(e?.what))
     const landed = { escalations: [], due: [], stopped: false }
     const land = async (passed, resolve, finish) => {
-      const out = await call('land-wave', { ...BASE, stamp: STAMP, wave, ...state, passed, resolve, finish })
-      landed.escalations.push(...list(out.escalations))
+      const out = await call('land-wave', { ...BASE, stamp: STAMP, wave, ...state, unmerged: [...state.unmerged, ...carried.ids], last: state.last && !carried.from, passed, resolve, finish })
+      const raised = list(out.escalations)
+      landed.escalations.push(...raised)
+      stops.push(...raised)
       landed.due.push(...list(out.due))
       landed.stopped ||= out.stopped === true
       return list(out.conflicts)
@@ -46,20 +52,31 @@ const run = async () => {
     state.unmerged = conflicts.map(c => c.id)
     for (const c of conflicts) {
       const replay = await build({ replay: c }, `${STAMP}-${c.id.replace('/', '-')}`)
-      state.escalated.push(...list(replay.escalations).map(e => ({ ...e, reason: `rebase conflict in ${list(c.files).join(', ')}: ${e.reason}` })))
+      const replayed = list(replay.escalations).map(e => ({ ...e, reason: `rebase conflict in ${list(c.files).join(', ')}: ${e.reason}` }))
+      state.escalated.push(...replayed)
+      if (!list(replay.failed).includes(c.id)) stops.push(...replayed)
       const [g] = list(replay.passed)
-      if (!g) { if (!list(replay.escalations).length) state.escalated.push(`replay of ${c.id} built no commit`); continue }
+      if (!g) { if (!replayed.length) { const none = `replay of ${c.id} built no commit`; state.escalated.push(none); stops.push(none) } continue }
       const again = await land([g], true, false)
       if (landed.stopped) break
-      if (again.some(x => x.id === c.id)) { state.escalated.push(`${c.id} still conflicts after the resolver`); continue }
+      if (again.some(x => x.id === c.id)) { const still = `${c.id} still conflicts after the resolver`; state.escalated.push(still); stops.push(still); continue }
       state.merged.push(c.id)
       state.unmerged = state.unmerged.filter(id => id !== c.id)
     }
     if (!landed.stopped) await land([], false, true)
-    const found = { escalations: [...state.escalated, ...landed.escalations], notReady: state.notReady, leadDue: list(built.leadDue), due: landed.due }
+    const escalations = [...state.escalated, ...landed.escalations]
+    const found = { escalations: stops, leadDue: list(built.leadDue), due: landed.due }
     const reason = Object.keys(found).find(key => found[key].length)
-    if (reason) return stopped(reason === 'escalations' ? 'escalation' : reason, found)
-    if (built.last || wave >= TO) return stopped('done')
+    if (reason) return stopped(reason === 'escalations' ? 'escalation' : reason, { escalations, notReady: state.notReady, leadDue: found.leadDue, due: found.due })
+    carried.escalations.push(...escalations)
+    carried.notReady.push(...state.notReady)
+    carried.ids.push(...failed, ...state.unmerged, ...state.notReady)
+    if (!carried.from && (escalations.length || state.notReady.length)) carried.from = wave
+    if (built.last || wave >= TO) {
+      if (!carried.from) return stopped('done')
+      wave = carried.from
+      return stopped(carried.escalations.length ? 'escalation' : carried.notReady.length ? 'notReady' : 'rerun')
+    }
   }
 }
 

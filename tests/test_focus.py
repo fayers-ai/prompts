@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -35,6 +36,22 @@ def fake_shell(monkeypatch: pytest.MonkeyPatch) -> None:
         return subprocess.CompletedProcess(command, status, "", "")
 
     monkeypatch.setattr(subprocess, "run", run)
+
+
+@pytest.fixture(autouse=True)
+def fai_calls(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> Path:
+    """Put a fai-prompts on PATH that logs its arguments and runs the command it is given."""
+    bin_dir = tmp_path_factory.mktemp("fai-bin")
+    calls = bin_dir / "fai-calls"
+    fai = bin_dir / "fai-prompts"
+    fai.write_text(
+        f'#!/bin/sh\necho "$*" >> "{calls}"\nexec sh -c "$3"\n', encoding="utf-8"
+    )
+    fai.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    return calls
 
 
 @pytest.fixture
@@ -629,6 +646,7 @@ class TestCheck:
         assert mod.node_path(base, "widget", "done").exists()
 
 
+@pytest.mark.real_io
 class TestCheckWave:
     """Tests for the check-wave command."""
 
@@ -662,6 +680,23 @@ class TestCheckWave:
         assert capsys.readouterr().out == (
             "$ true\n$ false\n`false` exited 1\n$ true\n$ exit 3\n`exit 3` exited 3\n"
         )
+
+    def test_each_check_runs_through_the_test_receipt_command(
+        self,
+        mod: ModuleType,
+        tmp_path: Path,
+        fai_calls: Path,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        base = self._plan_with_checks(mod, tmp_path, "- true\n- exit 3")
+        capsys.readouterr()
+        with pytest.raises(SystemExit):
+            mod.cmd_check_wave(base)
+        assert fai_calls.read_text(encoding="utf-8").splitlines() == [
+            "test-receipt --run true",
+            "test-receipt --run exit 3",
+        ]
+        assert capsys.readouterr().out == "$ true\n$ exit 3\n`exit 3` exited 3\n"
 
 
 class TestCollect:
@@ -1100,9 +1135,21 @@ class TestCheckBase:
         self._fake_git(fake_subprocess, tmp_path, "stray.py\n")
         with pytest.raises(SystemExit) as exc_info:
             mod.cmd_check(base, "widget", "HEAD")
-        assert exc_info.value.code == mod.UNOWNED_EXIT
+        assert exc_info.value.code == mod.OUTSIDE_EXIT
         text = mod.node_path(base, "widget", "todo").read_text()
         assert "failed: outside scope: stray.py (no owner)" in text
+
+    def test_a_file_another_node_owns_exits_with_the_escalation_code_and_names_it(
+        self, mod: ModuleType, tmp_path: Path, fake_subprocess: FakeSubprocess
+    ) -> None:
+        base = self._built_widget(mod, tmp_path)
+        mod.cmd_add(base, "gadget", {"scope": ["stray.py"]})
+        self._fake_git(fake_subprocess, tmp_path, "stray.py\n")
+        with pytest.raises(SystemExit) as exc_info:
+            mod.cmd_check(base, "widget", "HEAD")
+        assert exc_info.value.code == mod.OUTSIDE_EXIT
+        text = mod.node_path(base, "widget", "todo").read_text()
+        assert "failed: outside scope: stray.py (owner gadget)" in text
 
     def test_in_scope_change_passes(
         self, mod: ModuleType, tmp_path: Path, fake_subprocess: FakeSubprocess
@@ -1849,6 +1896,7 @@ class TestParentDir:
             brief = (out / f"{name}.md").read_text()
             assert all(text in brief for text in layers.values())
 
+    @pytest.mark.real_io
     def test_join_and_check_wave_run_over_child_plans(
         self,
         mod: ModuleType,

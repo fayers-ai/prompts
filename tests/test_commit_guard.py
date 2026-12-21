@@ -143,9 +143,53 @@ def _reviewed(repo: Path, *receipts: str) -> None:
                 assert run_capturing_exit(cli.main) is None
 
 
+def _test_receipt(repo: Path, command: str) -> int | str | None:
+    """Run `llm-prompts test-receipt --run <command>` in the repo and return its exit code."""
+    with (
+        contextlib.chdir(repo),
+        patch("sys.argv", ["llm-prompts", "test-receipt", "--run", command]),
+    ):
+        return run_capturing_exit(cli.main)
+
+
 @pytest.mark.real_io
 @pytest.mark.usefixtures("guards_on")
 class TestCommitGuard:
+    def test_a_test_receipt_run_of_the_test_command_unlocks_a_push(
+        self, tested: Tested, repo: Path
+    ) -> None:
+        assert tested() is not None
+        assert _test_receipt(repo, "just") is None
+        assert tested() is None
+        (repo / "a.txt").write_text("two", encoding="utf-8")
+        assert tested() is not None
+
+    @pytest.mark.parametrize(
+        ("body", "command", "env", "code"),
+        [
+            ("", "true", {}, None),
+            ("    false\n", "just", {}, 1),
+            ("    echo two > a.txt\n", "just", {}, 1),
+            ("", "just", {"PI_CONTEXT_TEST_CMD": "just"}, None),
+        ],
+    )
+    def test_a_test_receipt_run_that_is_not_a_clean_pass_of_the_test_command_leaves_a_push_blocked(
+        self,
+        tested: Tested,
+        repo: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        body: str,
+        command: str,
+        env: dict[str, str],
+        code: int | None,
+    ) -> None:
+        (repo / "justfile").write_text(f"default:\n{body}", encoding="utf-8")
+        for name, value in env.items():
+            monkeypatch.setenv(name, value)
+        assert _test_receipt(repo, command) == code
+        monkeypatch.delenv("PI_CONTEXT_TEST_CMD", raising=False)
+        assert tested() is not None
+
     def test_push_needs_a_test_run_on_the_same_files(
         self, tested: Tested, hook: RunHook, repo: Path
     ) -> None:

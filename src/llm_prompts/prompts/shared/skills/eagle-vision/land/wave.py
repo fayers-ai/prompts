@@ -6,7 +6,6 @@ from contextlib import chdir
 import os
 from pathlib import Path
 import re
-import shutil
 import sys
 from typing import TYPE_CHECKING, Any
 
@@ -18,6 +17,7 @@ if TYPE_CHECKING:
 
 WAVE_RE = re.compile(r"### Wave (\d+)")
 NODE_RE = re.compile(r"- \[.\] (\S+)")
+_SHARED = "// focus.py scripts puts flows/shared.js here\n"
 PRE_CHECK = (
     'repo=$(ev_repo "$1") || { echo "PRE_MISSING $2 nocd"; exit 0; }; '
     'subject=$(ev_node_subject "$2"); '
@@ -137,11 +137,17 @@ def resume(run: Run, *, done: bool, rebuild: bool) -> int:
 
 
 def scripts(plan: Path) -> int:
-    """Copy the build-plan child scripts flat into <plan>/.ev and print that dir."""
+    """Write the build-plan child scripts, with flows/shared.js spliced in, flat into <plan>/.ev and print that dir."""
     out = plan / ".ev"
     out.mkdir(exist_ok=True)
+    shared = (SKILL_DIR / "flows" / "shared.js").read_text(encoding="utf-8")
     for name in ("build-wave.js", "flows/land-wave.js"):
-        shutil.copyfile(SKILL_DIR / name, out / Path(name).name)
+        text = (SKILL_DIR / name).read_text(encoding="utf-8")
+        if text.count(_SHARED) != 1:
+            raise SystemExit(f"{name} must hold the line {_SHARED.strip()!r} once")
+        (out / Path(name).name).write_text(
+            text.replace(_SHARED, shared), encoding="utf-8"
+        )
     (out / ".gitignore").write_text("*\n")
     print(out)
     return 0
@@ -219,7 +225,10 @@ def is_contract(links: Mapping[str, list[str]], test: str | None) -> bool:
 
 def add_parsers(add_cmd: Callable[[str, str], argparse.ArgumentParser]) -> None:
     """Add the scout, setup, resume and scripts commands to focus.py."""
-    add_cmd("scripts", "Copy the build-plan child scripts into the plan's .ev dir")
+    add_cmd(
+        "scripts",
+        "Write the build-plan child scripts, with flows/shared.js spliced in, flat into <plan>/.ev and print that dir.",
+    )
     for name, help_text in (
         ("scout", "List a wave's nodes and check the earlier waves"),
         ("setup", "Create the worktree of a node"),

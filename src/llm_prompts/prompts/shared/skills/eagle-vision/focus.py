@@ -9,6 +9,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from collections.abc import Callable, Iterator, Mapping
@@ -21,7 +22,7 @@ from typing import Any, NoReturn, TypedDict
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ev_cli
-from ev_run import UNOWNED_EXIT
+from ev_run import OUTSIDE_EXIT
 from land.prs import join_warnings, shared_file_edges, subject_type, unordered_consumers
 from land.wave import earliest_waves, is_contract
 from live.planning import activity, node_status, plan_layer
@@ -864,11 +865,15 @@ def plan_checks(base: Path) -> list[str]:
     return parse_checks(parse_sections(plan_path(base).read_text()).get("Checks", ""))
 
 
-def failures(commands: list[str]) -> Iterator[tuple[str, int]]:
-    """Run commands in order, lazily yielding each failing one with its exit code."""
+def failures(commands: list[str], receipt: bool = False) -> Iterator[tuple[str, int]]:
+    """Run commands in order, lazily yielding each failing one with its exit code. With ``receipt``, each runs through `fai-prompts test-receipt`."""
     for cmd in commands:
         print(f"$ {cmd}", flush=True)
-        returncode = subprocess.run(cmd, shell=True, check=False).returncode
+        returncode = subprocess.run(
+            ["fai-prompts", "test-receipt", "--run", cmd] if receipt else cmd,
+            shell=not receipt,
+            check=False,
+        ).returncode
         if returncode != 0:
             yield cmd, returncode
 
@@ -889,14 +894,26 @@ def cmd_check(
     if git_base:
         outside = outside_scope(changed_files(base, git_base), nodes[node_id]["scope"])
         if outside:
-            others = [e for i, n in nodes.items() if i != node_id for e in n["scope"]]
-            unowned = outside_scope(outside, others)
+            owners = {
+                f: next(
+                    (
+                        i
+                        for i, n in nodes.items()
+                        if i != node_id and not outside_scope([f], n["scope"])
+                    ),
+                    "",
+                )
+                for f in outside
+            }
             fail_and_exit(
                 base,
                 node_id,
                 "outside scope: "
-                + ", ".join(f"{f} (no owner)" if f in unowned else f for f in outside),
-                UNOWNED_EXIT if unowned else 1,
+                + ", ".join(
+                    f"{f} (owner {owners[f]})" if owners[f] else f"{f} (no owner)"
+                    for f in outside
+                ),
+                OUTSIDE_EXIT,
             )
     failure = next(failures([command, *([] if node_only else plan_checks(base))]), None)
     if failure:
@@ -929,10 +946,12 @@ def cmd_collect(base: Path, node_id: str) -> None:
 
 
 def cmd_check_wave(base: Path) -> None:
-    """Run every one of the plan's Checks, exiting 1 if any failed."""
+    """Run every one of the plan's Checks, exiting 1 if any failed. Where `fai-prompts` is on PATH, each runs through `fai-prompts test-receipt`."""
     require_plan(base)
     failed = False
-    for cmd, returncode in failures(plan_checks(base)):
+    for cmd, returncode in failures(
+        plan_checks(base), receipt=bool(shutil.which("fai-prompts"))
+    ):
         print(f"`{cmd}` exited {returncode}")
         failed = True
     if failed:

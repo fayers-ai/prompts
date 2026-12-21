@@ -25,9 +25,11 @@ ev_teardown() { :; }
 ev_lead() { :; }
 # ev_build <name> <dir>: build the node checkout; non-zero fails
 ev_build() { :; }
+# ev_format <name> <dir> <file>...: fix and format only the given files, paths from the node checkout root; non-zero fails
+ev_format() { :; }
 # ev_smoke <name> <dir>: smoke-test the built probe checkout, e.g. collect its tests; non-zero fails
 ev_smoke() { :; }
-# ev_lint <name> <dir>: print one finding line per lint finding in the node checkout, exit non-zero if there is any
+# ev_lint <name> <dir>: print one finding line per lint finding in the node checkout, exit non-zero if there is any. The gate marks new files intent-to-add (git add -N .) first
 ev_lint() { :; }
 # ev_wave_build <dir>=<sha> ...: build the merged target after the merge, <sha> being its tip before the merge; non-zero is red
 ev_wave_build() { :; }

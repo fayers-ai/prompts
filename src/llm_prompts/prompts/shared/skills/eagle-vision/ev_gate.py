@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from pathlib import Path
 import re
+import shutil
 from typing import TYPE_CHECKING
 
-from ev_run import ERR_RE, UNOWNED_EXIT, HaltError, Run
+from ev_run import ERR_RE, OUTSIDE_EXIT, HaltError, Run, run_logged
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -22,7 +23,7 @@ ANY_LINE_RE = re.compile(r"")
 NO_COMMIT = "-"
 UNBUILT_RE = re.compile(r"ModuleNotFoundError|ImportError|Cannot find module")
 STEPS = {
-    "GATE": ["sync", "deps", "build", "lint", "check", "commit"],
+    "GATE": ["sync", "deps", "build", "format", "lint", "quality", "check", "commit"],
     "PROBE": ["add", "sync", "deps", "setup", "build", "smoke", "baseline"],
     "TESTS": ["files", "build", "collect"],
 }
@@ -87,12 +88,60 @@ def smoke(run: Run) -> None:
         raise run.failed("smoke failed", log)
 
 
-def lint_findings(run: Run, raw: Path) -> list[str]:
-    """The sorted, unique findings of a raw lint log, without checkout paths or positions."""
-    paths = [
-        f"{line.split(' ', 1)[1]}/"
+def checkouts(run: Run) -> list[Path]:
+    """The node's checkout paths, its own first."""
+    return [
+        Path(line.split(" ", 1)[1])
         for line in run.value('ev_worktree_paths "$@"', run.name, run.dir).splitlines()
     ]
+
+
+def test_record(run: Run) -> tuple[str, list[str]]:
+    """The test commit and test files recorded by the tests check."""
+    record = run.root / f"{run.name}.tests"
+    commit, *files = (record.read_text().split() if record.exists() else []) or [""]
+    return commit, files
+
+
+def changed_files(run: Run) -> list[str]:
+    """The existing files of the node's checkout changed since the target, without committed test files."""
+    pkg = run.checkout()
+    commit, tests = test_record(run)
+    frozen = set(tests) if commit not in {"", NO_COMMIT} else set()
+    names = {
+        *run.git(
+            "diff", "--name-only", run.git("merge-base", run.target, "HEAD")
+        ).splitlines(),
+        *run.git("ls-files", "--others", "--exclude-standard").splitlines(),
+    }
+    return sorted(x for x in names if x and x not in frozen and (pkg / x).is_file())
+
+
+def keep_stage(_reason: str) -> None:
+    """Leave the node's stage alone."""
+
+
+def new_format(run: Run, on_fail: Callable[[str], None]) -> None:
+    """Run the format hook on the node's changed files."""
+    files = changed_files(run)
+    log = Path(f"{run.stem}-format.log")
+    if (
+        files
+        and run.bash('ev_format "$@"', run.name, run.dir, *files, log=log).returncode
+    ):
+        on_fail("format failed")
+        raise run.failed("format failed", log)
+
+
+def fix_format(run: Run) -> None:
+    """Fix and format the node's changed files, unless the node is done."""
+    if not run.node_file("done").exists():
+        new_format(run, run.fail_node)
+
+
+def lint_findings(run: Run, raw: Path) -> list[str]:
+    """The sorted, unique findings of a raw lint log, without checkout paths or positions."""
+    paths = [f"{p}/" for p in checkouts(run)]
     finding = re.compile(run.value('printf %s "$EV_LINT_RE"'))
     lines = [
         re.sub("|".join(map(re.escape, paths)), "", x)
@@ -109,34 +158,78 @@ def lint_base(run: Run) -> tuple[Path, Path]:
     return base / f"{run.fingerprint}.txt", base / f"{run.fingerprint}.rc"
 
 
+def lint_raw(run: Run, raw: Path) -> int:
+    """Run the lint hook into raw, with each checkout's new files intent-to-add, returning its exit code."""
+    for path in checkouts(run):
+        if run_logged(["git", "add", "-N", "."], cwd=path).returncode:
+            raise run.state(f"git add -N failed in {path}")
+    return run.hook("ev_lint", raw).returncode
+
+
 def baseline(run: Run) -> None:
     """Record the lint findings of the target, once per target."""
     found, code = lint_base(run)
     if code.exists():
         return
     raw = Path(f"{run.stem}-lint.raw")
-    exit_code = run.hook("ev_lint", raw).returncode
+    exit_code = lint_raw(run, raw)
     found.write_text("".join(f"{x}\n" for x in lint_findings(run, raw)))
     code.write_text(f"{exit_code}\n")
 
 
-def lint(run: Run) -> None:
-    """Fail on lint findings that the baseline lacks."""
-    if run.node_file("done").exists():
-        return
+def new_lint(run: Run, on_fail: Callable[[str], None]) -> None:
+    """Fail on lint findings that the baseline lacks, calling on_fail with each reason."""
     found, code = lint_base(run)
     if not code.exists():
         raise run.state(f"no lint baseline for {code.stem}")
     raw, new = Path(f"{run.stem}-lint.raw"), Path(f"{run.stem}-lint.new")
-    exit_code = run.hook("ev_lint", raw).returncode
+    exit_code = lint_raw(run, raw)
     added = sorted(set(lint_findings(run, raw)) - set(found.read_text().splitlines()))
     new.write_text("".join(f"{x}\n" for x in added))
     if added:
-        run.fail_node("lint: new findings")
-        raise run.failed("lint: new findings", new, re.compile(r""))
+        on_fail("lint: new findings")
+        raise run.failed("lint: new findings", new, ANY_LINE_RE)
     if exit_code and int(code.read_text()) == 0:
-        run.fail_node("lint exited non-zero, baseline 0")
+        on_fail("lint exited non-zero, baseline 0")
         raise run.failed(f"lint exited {exit_code}, baseline 0", raw)
+
+
+def lint(run: Run) -> None:
+    """Fail on lint findings that the baseline lacks."""
+    if not run.node_file("done").exists():
+        new_lint(run, run.fail_node)
+
+
+def lint_only(run: Run) -> None:
+    """Install the dependencies, then fail on lint findings the baseline lacks, leaving the node's stage alone."""
+    deps(run)
+    new_format(run, keep_stage)
+    new_lint(run, keep_stage)
+
+
+def quality_skip() -> str:
+    """Why the quality step cannot run, or an empty string when it can."""
+    if not shutil.which("fai-prompts"):
+        return "no fai-prompts on PATH"
+    if run_logged(["fai-prompts", "quality-check", "--help"]).returncode:
+        return "installed fai-prompts has no quality-check"
+    return ""
+
+
+def quality(run: Run) -> None:
+    """Fail on the push guard's code-quality findings in the node's changes."""
+    if run.node_file("done").exists():
+        return
+    skip = quality_skip()
+    if skip:
+        print(f"{run.prefix}_NOTE quality: skipped, {skip}")
+        return
+    log = Path(f"{run.stem}-quality.log")
+    if run_logged(
+        ["fai-prompts", "quality-check", "--base", run.target], log, cwd=run.checkout()
+    ).returncode:
+        run.fail_node("quality: findings")
+        raise run.failed("quality: findings", log, ANY_LINE_RE)
 
 
 def lost_test(run: Run, pkg: Path, file: str) -> bool:
@@ -151,8 +244,8 @@ def check(run: Run) -> None:
     """Fail on tests changed since their commit, then run the node's test and the plan's Checks."""
     if run.node_file("done").exists():
         return
-    pkg, record = run.checkout(), run.root / f"{run.name}.tests"
-    commit, *files = (record.read_text().split() if record.exists() else []) or [""]
+    pkg = run.checkout()
+    commit, files = test_record(run)
     diff = Path(f"{run.stem}-tests.diff")
     if files and commit == NO_COMMIT:
         lost = [x for x in files if lost_test(run, pkg, x)]
@@ -195,9 +288,9 @@ def check(run: Run) -> None:
             ),
             "",
         )
-        if reason and code == UNOWNED_EXIT:
+        if reason and code == OUTSIDE_EXIT:
             print(
-                f"{run.prefix}_ESCALATE {reason}: Run focus.py link {run.plan} {run.node_id} --scope <path> to widen the scope for each file with no owner"
+                f"{run.prefix}_ESCALATE {reason}: for each file, undo the node's change to it, or widen the scope with focus.py link {run.plan} {run.node_id} --scope <path>. For a file with an owner, first move it out of the owner's scope with focus.py unlink {run.plan} <owner> --scope <entry>"
             )
             raise HaltError
         raise (
@@ -221,7 +314,13 @@ def commit(run: Run) -> None:
     subject = run.value('ev_node_subject "$@"', run.node_id or "")
     if run.git("status", "--porcelain"):
         run.git("add", "-A")
-        run.git("commit", "-q", "-m", subject)
+        fold = (
+            run.git("rev-parse", "HEAD") != run.git("rev-parse", run.target)
+            and run.git("log", "-1", "--format=%s") == subject
+        )
+        run.git(
+            "commit", "-q", *(["--amend", "--no-edit"] if fold else ["-m", subject])
+        )
     elif run.git("rev-parse", "HEAD") == run.git("rev-parse", run.target):
         run.git("commit", "-q", "--allow-empty", "-m", subject)
     if run.git("log", "-1", "--format=%s") != subject:
@@ -284,7 +383,9 @@ ACTIONS: dict[str, dict[str, Callable[[Run], None]]] = {
         "build": build,
         "smoke": smoke,
         "baseline": baseline,
+        "format": fix_format,
         "lint": lint,
+        "quality": quality,
         "check": check,
         "commit": commit,
     },
