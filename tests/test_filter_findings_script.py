@@ -385,3 +385,46 @@ def test_scope_page_beyond_the_last_exits_one(
     assert code == 1
     assert "page 99" in capsys.readouterr().err.lower()
     assert not fake_subprocess.matching("fai-prompts", "review-receipt", "scope")
+
+
+def test_a_mixed_review_records_a_code_and_a_message_receipt(
+    mod: ModuleType,
+    capsys: pytest.CaptureFixture[str],
+    fake_subprocess: FakeSubprocess,
+) -> None:
+    findings = [
+        {"severity": 2, "text": "code"},
+        {"severity": 2, "text": "subject", "message": "abc123"},
+    ]
+    _run(mod, capsys, json.dumps(findings))
+    assert fake_subprocess.matching("fai-prompts") == [
+        ["fai-prompts", "review-receipt", "findings"],
+        ["fai-prompts", "review-receipt", "message-findings", "--commit", "abc123"],
+    ]
+
+
+def test_a_message_only_review_under_commit_records_that_commit(
+    mod: ModuleType,
+    capsys: pytest.CaptureFixture[str],
+    fake_subprocess: FakeSubprocess,
+) -> None:
+    _run(mod, capsys, '[{"severity": 2, "message": true}]', "--commit", "abc123")
+    assert fake_subprocess.matching("fai-prompts") == [
+        ["fai-prompts", "review-receipt", "message-findings", "--commit", "abc123"]
+    ]
+
+
+def test_a_failed_message_receipt_falls_back_to_the_findings_receipt(
+    mod: ModuleType,
+    capsys: pytest.CaptureFixture[str],
+    fake_subprocess: FakeSubprocess,
+) -> None:
+    fake_subprocess.on(
+        "fai-prompts", "review-receipt", "message-findings", returncode=1
+    )
+    _run(mod, capsys, '[{"severity": 2, "message": "nope"}]')
+    assert fake_subprocess.matching("fai-prompts")[-1] == [
+        "fai-prompts",
+        "review-receipt",
+        "findings",
+    ]

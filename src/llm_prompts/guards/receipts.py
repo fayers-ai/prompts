@@ -28,12 +28,14 @@ REVIEWED = "\0reviewed"
 REVIEW_SCOPED = "\0review scoped"
 REVIEW_FINDINGS = "\0review findings"
 REVIEW_DECLINED = "\0review declined"
+REVIEW_MESSAGE_FINDINGS = "\0review message findings"
 REVIEWED_BY = "\0reviewed by"
 REVIEW_RECEIPTS = {
     "scope": REVIEW_SCOPED,
     "clean": REVIEWED,
     "findings": REVIEW_FINDINGS,
     "declined": REVIEW_DECLINED,
+    "message-findings": REVIEW_MESSAGE_FINDINGS,
 }
 FINDINGS_REFUSED = 2
 _REVIEWS_KEPT = 64
@@ -272,10 +274,14 @@ def _drop_id(key: str, old: str | None) -> str:
     return json.dumps([id_ for id_ in json.loads(old or "[]") if id_ != key])
 
 
-def has_findings(toplevel: Path, key: str) -> bool:
-    """Report whether a review of the diff with this key left findings."""
+def has_findings(toplevel: Path, key: str, rev: str = "HEAD") -> bool:
+    """Report whether a review of the diff with this key left findings, or a commit of the revision still has a message a review flagged."""
+    from .review.commits import flagged_messages, range_shas
+
     stored = ReceiptStore().stored(review_store(toplevel), REVIEW_FINDINGS)
-    return key in json.loads(stored or "[]")
+    return key in json.loads(stored or "[]") or flagged_messages(
+        toplevel, range_shas(toplevel, rev)
+    )
 
 
 def record_review(directory: Path, command: str, commit: str = "") -> int:
@@ -289,10 +295,12 @@ def record_review(directory: Path, command: str, commit: str = "") -> int:
     if not toplevel:
         return 1
     top = Path(toplevel.strip())
-    if commit:
-        from .review.commits import record_commit_review
+    from .review import commits
 
-        return record_commit_review(top, command, commit)
+    if command == REVIEW_MESSAGE_FINDINGS:
+        return commits.record_message_findings(top, commit or "HEAD")
+    if commit:
+        return commits.record_commit_review(top, command, commit)
     key = review_key(top)
     if command == REVIEWED and has_findings(top, key):
         return FINDINGS_REFUSED
@@ -300,6 +308,7 @@ def record_review(directory: Path, command: str, commit: str = "") -> int:
         ReceiptStore().update(
             review_store(top), REVIEW_FINDINGS, partial(_drop_id, key)
         )
+        commits.drop_messages(top, commits.range_shas(top))
         command = REVIEWED
     if command == REVIEWED:
         add_clean_review(top, key, {"session": shell_session()}, [command])
@@ -321,7 +330,11 @@ def _add_by(key: str, by: dict[str, str], old: str | None) -> str:
 
 def review_by(toplevel: Path, rev: str = "HEAD") -> dict[str, str]:
     """Return the reviewer and sha of the clean review of the revision's diff, empty where none is stored."""
-    return _review_by(toplevel, review_key(toplevel, rev))
+    key = review_key(toplevel, rev)
+    receipts = ReceiptStore()
+    if key not in json.loads(receipts.stored(review_store(toplevel), REVIEWED) or "[]"):
+        return {}
+    return _review_by(toplevel, key)
 
 
 def _review_by(toplevel: Path, key: str) -> dict[str, str]:
@@ -344,7 +357,7 @@ def reviewed(toplevel: Path, rev: str = "HEAD", session: str = "") -> bool:
     return (
         not key
         or (
-            not has_findings(toplevel, key)
+            not has_findings(toplevel, key, rev)
             and all(
                 key in json.loads(receipts.stored(store, command) or "[]")
                 for command in (REVIEW_SCOPED, REVIEWED)
@@ -352,7 +365,7 @@ def reviewed(toplevel: Path, rev: str = "HEAD", session: str = "") -> bool:
             and not (session and _review_by(toplevel, key).get("session") == session)
         )
         or (
-            not has_findings(toplevel, key)
+            not has_findings(toplevel, key, rev)
             and not uncovered_commits(toplevel, rev, session)
         )
     )
