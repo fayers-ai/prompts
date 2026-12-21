@@ -220,7 +220,7 @@ def external_repo_block(command: str, root: str = "") -> str | None:
     import bashlex
     import bashlex.errors  # type: ignore[import-untyped]
 
-    if not configured("work.own_repos_guard"):
+    if not configured("work.own_repos_guard") or not configured_list("work.own_repos"):
         return None
     try:
         trees = bashlex.parse(command)

@@ -337,6 +337,17 @@ class TestExternalRepoWrites:
             "llm_prompts.guards.shell.external_repo.configured_list",
             lambda _name: ["github.com/mine/*"],
         )
+        monkeypatch.setattr(
+            "llm_prompts.guards.shell.external_repo.configured", lambda _name: True
+        )
+
+    def test_allows_a_write_with_no_own_repos(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            "llm_prompts.guards.shell.external_repo.configured_list", lambda _name: []
+        )
+        assert corrected("gh issue create -R aliou/pi-processes") is None
 
     @pytest.mark.parametrize(
         "command",

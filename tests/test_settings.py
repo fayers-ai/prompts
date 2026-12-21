@@ -87,7 +87,7 @@ def test_check_prints_values_with_defaults(
         '"feature=feature", "refactor=refactor", "docs=docs", "test=test", '
         '"chore=chore"] (default)\n'
         "eta.record_task_text = false (default)\n"
-        "work.own_repos_guard = true (default)\n"
+        "work.own_repos_guard = false (default)\n"
         "work.comment_prefix =  (default)\n"
         "work.comment_prefix_repos = [] (default)\n"
         "work.eyes_reaction = false (default)\n"

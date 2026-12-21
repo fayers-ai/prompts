@@ -246,8 +246,8 @@ SETTINGS = (
     Setting(
         "work",
         "own_repos_guard",
-        True,
-        "Whether the shell guard blocks `gh` calls that file, change, close or merge an issue, PR, review or comment in a repo that no `own_repos` pattern matches. False turns the guard off.",
+        False,
+        "Whether the shell guard blocks `gh` calls that file, change, close or merge an issue, PR, review or comment in a repo that no `own_repos` pattern matches. True turns the guard on. It does nothing while `own_repos` is empty.",
         rendered=False,
     ),
     Setting(
