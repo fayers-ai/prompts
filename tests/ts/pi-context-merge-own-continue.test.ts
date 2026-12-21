@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, test } from "vitest";
-import { createWorktree, land, restoreWorktree, moveWorktree, resumeWorktree } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/merge.ts";
+import { createWorktree, dropIfClean, land, restoreWorktree, moveWorktree, resumeWorktree } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/merge.ts";
 import { forksAgentDir, useEnv } from "./helpers.ts";
 import { commit, done, git, writer, newRepo, originRepo, own, scratch } from "./merge-helpers.ts";
 
@@ -248,6 +248,16 @@ describe("a writer that starts its own branch without a base", () => {
 		commit(tree.path, "p.txt", "1", "pr work");
 		git(tree.path, "push", "-q", "origin", "HEAD");
 		assert.equal(git(repo, "rev-parse", "origin/feature/pr"), git(tree.path, "rev-parse", "HEAD"));
+	});
+
+	test("a writer whose worktree was already removed clean moves to another branch", async () => {
+		const repo = originRepo("move-gone");
+		git(repo, "push", "-q", "origin", "HEAD:feature/pr");
+		const first = await writer(repo, "move-gone");
+		assert.ok(await dropIfClean(first));
+		assert.ok(!fs.existsSync(first.path));
+		const tree = await moveWorktree(first, path.join(scratch, "worktrees"), "move-gone", "feature/pr");
+		assert.equal(git(tree.path, "symbolic-ref", "--short", "HEAD"), "feature/pr");
 	});
 
 	test("a writer with unlanded work cannot move to another branch", async () => {
