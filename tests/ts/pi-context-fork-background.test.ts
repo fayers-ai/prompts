@@ -131,8 +131,18 @@ describe("fork tool", () => {
 			const tools: Record<string, any> = {};
 			registerForkList({ registerTool: (tool: any) => (tools[tool.name] = tool) } as any, new LiveView());
 			const text = await tools.fork_list.execute("l", {}, undefined, undefined, {}).then((result: any) => result.content[0].text, (error: Error) => error.message).finally(() => fs.writeFileSync(gate, ""));
-			assert.match(text, /^blocked \[reader \u00b7 cheap\] queued \u00b7 waits for stub-\w+ \u00b7 \d+s \u00b7 ask ask-b$/m);
+			assert.match(text, /^blocked \[reader \u00b7 cheap\] queued: waiting for stub build \u00b7 \d+s \u00b7 ask ask-b$/m);
 			await eventually(() => ["first", "blocked"].every((name) => registryOf().all().find((run) => run.name === name)?.state === "done"), SETTLE_MS);
+		});
+		test("fork_list names why a queued fork waits", async () => {
+			limit(1); const gate = path.join(agentDir, "gate-reason");
+			const { launch } = await start({ task: `STUB_GATE:${gate}`, name: "holder" }, agentDir);
+			await launch({ task: "STUB_REPORT", name: "later" });
+			const tools: Record<string, any> = {};
+			registerForkList({ registerTool: (tool: any) => (tools[tool.name] = tool) } as any, new LiveView());
+			const text = await tools.fork_list.execute("l", {}, undefined, undefined, {}).then((result: any) => result.content[0].text).finally(() => fs.writeFileSync(gate, ""));
+			assert.match(text, /^later \[.*\] queued: no (reader|writer) slot \(1\/1\)/m);
+			await eventually(() => registryOf().all().find((run) => run.name === "later")?.state === "done", SETTLE_MS);
 		});
 		test("a queued team that fails when maxLive drops below 2 is not kept as queued", async () => {
 			limit(3);

@@ -63,7 +63,7 @@ const waitOrder = (a: { priority: Priority; deadline: number }, b: { priority: P
 
 /** Lets at most `limit()` jobs run at once across every process that shares the slot files in `dir`, the root session and its delegates: the rest wait in order of priority and start as a running one ends, first giving the freed slot to other processes' waiters, which each leave a `wait-` file in `dir` holding their pid and the deadline and priority of their first waiter, for 1.5 polls of SLOT_POLL, unless a waiter here comes first in order of priority and deadline. No job takes a slot while another process's first waiter comes before it in that order. A team's slot file ends in TEAM_MARK, and teams hold at most `limit() - 1` slots, so teams that wait on their members cannot fill every slot. An urgent job may take one slot over `limit()` and ignores the load. Other jobs wait while `load()` is over MAX_LOAD_PER_CORE. */
 export class Slots {
-	private waiting: (((slot: string) => void) & { team: boolean; deadline: number; priority: Priority; fail: (error: Error) => void })[] = [];
+	private waiting: (((slot: string) => void) & { team: boolean; deadline: number; priority: Priority; tag?: string; fail: (error: Error) => void })[] = [];
 	private poll: ReturnType<typeof setInterval> | undefined;
 	private graceUntil = 0;
 
@@ -100,16 +100,33 @@ export class Slots {
 	}
 
 	/** Whether a waiting job of `priority` or higher could take a free slot first: one that is not a team, or a team while the team cap allows it. */
-	private ahead(priority: Priority): boolean {
-		const rivals = this.waiting.filter((start) => PRIORITY_RANK[start.priority] <= PRIORITY_RANK[priority]);
+	private ahead(priority: Priority, before?: number): boolean {
+		const rivals = before === undefined ? this.waiting.filter((start) => PRIORITY_RANK[start.priority] <= PRIORITY_RANK[priority]) : this.waiting.slice(0, before);
 		return rivals.some((start) => !start.team) || (rivals.length > 0 && !this.teamsCapped());
 	}
 
-	/** Whether a job of `priority` and `deadline` may take a slot now: no other process's waiter comes before it, and an urgent one while fewer than `limit() + 1` run, any other while fewer than `limit()` run, outside the grace time and the load allows. */
-	private mayClaim(team: boolean, priority: Priority, deadline = Number.POSITIVE_INFINITY): boolean {
+	/** Why a job of `priority` and `deadline` may not take a slot now, with the current value and limit, or undefined when it may: no other process's waiter comes before it, and an urgent one while fewer than `limit() + 1` run, any other while fewer than `limit()` run, outside the grace time and the load allows. `pool` names the slots in the text. */
+	private blocker(team: boolean, priority: Priority, deadline = Number.POSITIVE_INFINITY, pool = "slot"): string | undefined {
 		const urgent = priority === "urgent";
+		const cap = this.limit() + Number(urgent);
 		const other = this.othersFirst();
-		return !(team && this.teamsCapped()) && !(other && waitOrder(other, { priority, deadline }) < 0) && this.live < this.limit() + Number(urgent) && (urgent || (Date.now() >= this.graceUntil && !this.overloaded));
+		if (team && this.teamsCapped()) return `no team slot (${this.teams()}/${Math.max(0, this.limit() - 1)})`;
+		if (other && waitOrder(other, { priority, deadline }) < 0) return "another session's fork goes first";
+		if (this.live >= cap) return `no ${pool} slot (${this.live}/${cap})`;
+		if (urgent) return undefined;
+		if (Date.now() < this.graceUntil) return "giving other sessions' forks the freed slot";
+		return this.overloaded ? `load ${this.load().toFixed(1)}/core over ${installedSetting("maxLoadPerCore")}` : undefined;
+	}
+
+	/** Whether a job of `priority` and `deadline` may take a slot now. */
+	private mayClaim(team: boolean, priority: Priority, deadline = Number.POSITIVE_INFINITY): boolean {
+		return !this.blocker(team, priority, deadline);
+	}
+
+	/** Why a job of `priority` waits now, with the current value and limit, or undefined when nothing holds it. A job queued here under `tag` waits for the fork queued before it. Without a queued `tag`, any fork of its priority or higher counts. `pool` names the slots in the text. */
+	waitReason(team: boolean, priority: Priority, pool: string, deadline = Number.POSITIVE_INFINITY, tag?: string): string | undefined {
+		const at = tag === undefined ? -1 : this.waiting.findIndex((start) => start.tag === tag);
+		return this.blocker(team, priority, deadline, pool) ?? (this.ahead(priority, at < 0 ? undefined : at) ? "queued forks go first" : undefined);
 	}
 
 	/** Whether teams hold `limit() - 1` slots, so no other team may start. */
@@ -118,7 +135,7 @@ export class Slots {
 	}
 
 	/** Runs `job` once a slot is free, and a `team` job also once teams hold fewer than `limit() - 1` slots. Waiting jobs start in order of `priority`, then of `deadline`, when the prompt cache they start from expires, and jobs without one start last. A `signal` that aborts while the job waits rejects it without starting it. */
-	async run<T>(job: (slot: string) => Promise<T>, signal?: AbortSignal, team = false, deadline = Number.POSITIVE_INFINITY, priority: Priority = "normal"): Promise<T> {
+	async run<T>(job: (slot: string) => Promise<T>, signal?: AbortSignal, team = false, deadline = Number.POSITIVE_INFINITY, priority: Priority = "normal", tag?: string): Promise<T> {
 		const slot =
 			(!this.ahead(priority) && this.claim(team, priority, deadline)) ||
 			(await new Promise<string>((resolve, reject) => {
@@ -126,7 +143,7 @@ export class Slots {
 					signal?.removeEventListener("abort", leave);
 					end(value);
 				};
-				const start = Object.assign(settle(resolve), { team, deadline, priority, fail: settle(reject) });
+				const start = Object.assign(settle(resolve), { team, deadline, priority, tag, fail: settle(reject) });
 				const leave = () => {
 					this.waiting.splice(this.waiting.indexOf(start), 1);
 					this.drain();

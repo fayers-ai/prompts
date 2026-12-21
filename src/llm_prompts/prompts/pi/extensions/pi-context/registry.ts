@@ -314,6 +314,9 @@ export class Registry {
 		return this.all().filter(isLive);
 	}
 
+	/** Why the queued `run` waits for a slot, set by the fork tool, read when a line is shown so it follows the current cause. */
+	queueReason?: (run: Run) => string | undefined;
+
 	/** The cold workers waiting on a stub build that have no live run yet. */
 	waiting(): StubWaiter[] {
 		const live = new Set(this.live().map((run) => run.name));
