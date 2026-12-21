@@ -288,6 +288,19 @@ class TestGateSteps:
         assert (code, out) == (0, f"GATE_PASS {sha}\n")
         assert plan.git("log", "-1", "--format=%s", cwd=plan.here) == "feat: widget"
 
+    def test_commit_folds_new_edits_into_the_node_commit(self, plan: Plan) -> None:
+        plan.start()
+        plan.node_in("built", "pass")
+        (plan.here / "widget.py").write_text("x = 1\n")
+        assert plan.gate("--step", "commit")[0] == 0
+        (plan.here / "widget.py").write_text("x = 2\n")
+        code, out = plan.gate("--step", "commit")
+        sha = plan.git("rev-parse", "HEAD", cwd=plan.here)
+        assert (code, out) == (0, f"GATE_PASS {sha}\n")
+        assert plan.git("rev-list", "--count", "main..HEAD", cwd=plan.here) == "1"
+        assert plan.git("log", "-1", "--format=%s", cwd=plan.here) == "feat: widget"
+        assert plan.git("show", "HEAD:widget.py", cwd=plan.here) == "x = 2"
+
     def test_commit_refuses_a_node_that_is_not_done(self, plan: Plan) -> None:
         plan.start()
         assert plan.gate("--step", "commit") == (

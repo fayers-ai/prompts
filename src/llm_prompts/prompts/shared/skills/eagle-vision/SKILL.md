@@ -58,7 +58,9 @@ The current layer is the first empty `PLAN.md` section.
 ## PRs
 
 - PRs MUST follow `focus.py prs <dir>`: one per `lead: release` node, plus a tail per repo. Open, merge and `--mark` each as `--due` names it.
-  Titles MUST pass `--check-title`. Each node stays one commit: fold review fixes in with `git commit --fixup`.
+  Titles MUST pass `--check-title`. Each node stays one commit: fold each fix in with `git commit --fixup`,
+  then MUST review that commit with `--commit <sha>` per `pr-review` before the push.
+- Each node's gate ends with a different-model review of its commit, stored as a commit review receipt. A release PR with one for every commit needs no other review.
 - A release PR goes from `EV_TARGET` to the repo's default branch.
   On a squash-only repo, after each one merges, the lead MUST merge that default branch into `EV_TARGET` before later nodes build.
 

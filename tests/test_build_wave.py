@@ -309,6 +309,17 @@ def scripted_shell(
     return {"shell": shell | replies}
 
 
+_NODE_STEPS = ("gate", "review", "reopen", "fix")
+
+
+def _findings(text: str) -> dict[str, Any]:
+    """A reviewer reply with one finding."""
+    return {
+        "verdict": "findings",
+        "findings": [{"severity": 2, "path": "src/alpha.txt:1", "text": text}],
+    }
+
+
 def _hooks_output(project: Project, script: str) -> list[str]:
     """Run `script` in bash after the build hooks, returning its lines."""
     env = {**project.env, "EV_PLAN": str(project.plan), "EV_ROOT": str(project.root)}
@@ -725,6 +736,61 @@ class TestBuildWave:
         for call in calls:
             if call["label"].startswith(("fix", "impl")):
                 assert (allowance in call["prompt"]) == call["label"].startswith("fix")
+
+    def test_review_findings_reopen_the_node_and_send_a_fixer_then_a_clean_review_passes(
+        self, bare: Project
+    ) -> None:
+        scenario = scripted_shell(
+            bare, "alpha", reopen1=["reopen alpha"], gate2=[f"GATE_PASS {_SHA}"]
+        )
+        scenario["review"] = {
+            "review1:alpha": _findings("bug X"),
+        }
+        out = bare.run(scenario)
+        calls = [c for c in out["calls"] if c["label"].endswith(":alpha")]
+        assert [c["label"] for c in calls if c["label"].startswith(_NODE_STEPS)] == [
+            "gate1:alpha",
+            "review1:alpha",
+            "reopen1:alpha",
+            "fix1:alpha",
+            "gate2:alpha",
+            "review2:alpha",
+        ]
+        prompts = {c["label"]: c["prompt"] for c in calls}
+        assert "bug X" in prompts["fix1:alpha"]
+        assert "bug X" in prompts["review2:alpha"]
+        assert merged(out) == ["alpha"]
+
+    def test_findings_after_two_fix_rounds_fail_the_node_and_the_reviewer_model_differs_from_every_writer(
+        self, bare: Project
+    ) -> None:
+        scenario = scripted_shell(
+            bare,
+            "alpha",
+            reopen1=["reopen alpha"],
+            reopen2=["reopen alpha"],
+            gate2=[f"GATE_PASS {_SHA}"],
+            gate3=[f"GATE_PASS {_SHA}"],
+        )
+        scenario["review"] = {f"review{n}:alpha": _findings("bug X") for n in (1, 2, 3)}
+        out = bare.run(scenario)
+        (escalation,) = out["result"]["escalations"]
+        assert escalation["reason"].startswith(
+            "review still failing after 2 fix rounds"
+        )
+        models = {
+            kind: {
+                c["agentType"].split("-")[1]
+                for c in out["calls"]
+                if c["label"].startswith(prefixes)
+            }
+            for kind, prefixes in (
+                ("review", ("review",)),
+                ("writer", ("tests", "impl", "fix")),
+            )
+        }
+        assert models["review"]
+        assert not models["review"] & models["writer"]
 
     def test_gate_refusal_after_failed_rounds_escalates_without_another_fix(
         self, bare: Project

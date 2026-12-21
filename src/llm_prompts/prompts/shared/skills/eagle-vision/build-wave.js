@@ -31,6 +31,10 @@ const nextBuildCap = (idle, cap, max) => !/^\d+$/.test(idle) ? cap : idle < IDLE
 const TESTS = obj({ files: STRS, notes: STR, denied: DENIED }, ['files'])
 const IMPL = obj({ status: { type: 'string', enum: ['done', 'blocked'] }, note: STR, files: STRS, denied: DENIED }, ['status', 'note'])
 const probeOf = dir => ({ dir, name: dir === '.' ? 'ev-probe' : `ev-probe-${dir}` })
+const REVIEWER = 'reviewer-opus-medium'
+const FILTER = `python3 "${SKILL.replace(/\/[^/]+$/, '')}/pr-review/filter_findings.py"`
+const FINDING = obj({ severity: { type: 'integer' }, path: STR, text: STR }, ['severity', 'path', 'text'])
+const REVIEW = obj({ verdict: { type: 'string', enum: ['clean', 'findings', 'failed'] }, findings: { type: 'array', items: FINDING }, note: STR, denied: DENIED }, ['verdict', 'findings'])
 
 // ---- Prompt builders, one per role ----
 
@@ -66,7 +70,17 @@ Your task: implement plan node ${n.id} in ${n.pkgDir} so its acceptance tests pa
 
 const fixerPrompt = (n, g, round) => `${COMMON}
 
-Your task: fix plan node ${n.id} in ${n.pkgDir}; its gate failed (fix round ${round} of ${MAX_FIX_ROUNDS}). Failure: ${g.reason}. Full log: ${g.log} (search it, don't read it whole). Run "cd ${n.pkgDir} && ${FOCUS} show ${PLAN} ${n.id}" once for the plan, the brief and its dependencies' outputs. Fix the cause in code; change a test only where it contradicts its criterion's text, and say so. ${implRules(n, " and the node's own test command, which show prints")}`
+Your task: fix plan node ${n.id} in ${n.pkgDir}; its ${g.review ? 'review' : 'gate'} failed (fix round ${round} of ${MAX_FIX_ROUNDS}). ${g.review ? `Review findings: ${g.reason}. Fix each in code. Where a finding is wrong, leave the code and say why in note.` : `Failure: ${g.reason}. Full log: ${g.log} (search it, don't read it whole).`} Run "cd ${n.pkgDir} && ${FOCUS} show ${PLAN} ${n.id}" once for the plan, the brief and its dependencies' outputs. Fix the cause in code; change a test only where it contradicts its criterion's text, and say so. ${implRules(n, " and the node's own test command, which show prints")}`
+
+const reviewPrompt = (n, sha, prior) => `${COMMON}
+
+Your task: review commit ${sha} of plan node ${n.id} in ${n.pkgDir} (a git worktree). Its writer ran on another model. Edit no file. Run "cd ${n.pkgDir} && ${FOCUS} show ${PLAN} ${n.id}" once for the plan, the brief and its dependencies' outputs.
+1. Run "cd ${n.pkgDir} && ${FILTER} --scope --commit ${sha}" alone and read its whole output, every page (--page N). Never pipe, redirect or cut it.
+2. Review that commit against the brief per the pr-review skill's Rules and the Bar of its review-loop.md. Read each changed file in full. Report only bugs, missing tests for the brief's criteria, rule breaks and needless code, never style a linter enforces.${prior ? ` An earlier review found: ${prior.reason}. The fixer said: ${prior.note || 'nothing'}. Check each earlier finding is fixed, or rightly declined, per review-loop.md's Re-review rounds. Pipe a rightly declined one with a "declined" reason.` : ''}
+3. Run "${FILTER} --help" for the severity scale. Pipe your findings as a JSON array of {"severity", "likelihood", "path", "text"} through "cd ${n.pkgDir} && ${FILTER} --commit ${sha}", or [] when you found none.
+4. Return verdict "clean" with no findings when the script printed [], else verdict "findings" with each item it printed. If a command exited non-zero, return verdict "failed" with its error in note.`
+
+const reopenPrompt = (n, attempt) => focusPrompt(`reopen plan node ${n.id} so its next gate checks the review fixes`, `${LOGS}/reopen-${n.name}-${attempt}`, [`${FOCUS} reopen "${PLAN}" ${n.id}`], ['reopen '])
 
 const replayPrepPrompt = (n, branch, target, patch) => focusPrompt(`save the change of plan node ${n.id}, reset its branch to ${target} and reopen the node for a replay`, `${LOGS}/replayprep-${n.name}`, [`${FOCUS} replay-prep "${PLAN}" ${n.id} --wave ${WAVE} --stamp ${STAMP} --branch ${branch} --patch ${patch}`], ['REPLAY_'])
 
@@ -181,22 +195,40 @@ const implement = async (n, s) => {
   return s
 }
 
+const review = async (n, sha, attempt, prior) => {
+  const v = await call(reviewPrompt(n, sha, prior), { label: `review${attempt}:${n.id}`, phase: 'Gate', agentType: REVIEWER, schema: REVIEW })
+  if (!v || v.denied || v.verdict === 'failed') return { stop: stopReason(v, 'reviewer') }
+  if (v.verdict === 'clean' && !v.findings.length) return null
+  if (!v.findings.length) return { stop: 'reviewer returned verdict findings without findings' }
+  return { review: true, reason: v.findings.map(f => `${f.path} (severity ${f.severity}): ${f.text}`).join(' | '), log: '' }
+}
+
 const gateLoop = async (n, s, first = 1) => {
   let last = null
+  let prior = null
   for (let round = 0; round <= MAX_FIX_ROUNDS; round++) {
-    const r = await withBuildSlot(() => call(gatePrompt(n, first + round), { label: `gate${first + round}:${n.id}`, phase: 'Gate', agentType: RUNNER, schema: MARKERS }))
+    const attempt = first + round
+    const r = await withBuildSlot(() => call(gatePrompt(n, attempt), { label: `gate${attempt}:${n.id}`, phase: 'Gate', agentType: RUNNER, schema: MARKERS }))
     if (!r || r.denied) return fail(n, 'escalate', r ? `denied: ${r.denied}` : 'gate returned nothing')
     const g = gateMarks(r)
-    for (const note of marks(r, 'GATE_NOTE')) log(`gate${first + round}:${n.id}: ${note}`)
+    for (const note of marks(r, 'GATE_NOTE')) log(`gate${attempt}:${n.id}: ${note}`)
     if (g.state) return fail(n, 'escalate', `gate state: ${g.state}`)
     if (g.escalate) return fail(n, 'failed', g.escalate)
-    if (!g.fail) return g.pass ? { ok: true, id: n.id, status: 'passed', commit: g.pass, branch: s.branch } : fail(n, 'escalate', `gate printed no GATE_PASS, GATE_FAIL or GATE_STATE (output: ${r.lines.join(' | ') || 'no markers'})`)
-    last = g.fail
+    if (!g.fail && !g.pass) return fail(n, 'escalate', `gate printed no GATE_PASS, GATE_FAIL or GATE_STATE (output: ${r.lines.join(' | ') || 'no markers'})`)
+    const found = g.fail || await review(n, g.pass, attempt, prior)
+    if (!found) return { ok: true, id: n.id, status: 'passed', commit: g.pass, branch: s.branch }
+    if (found.stop) return fail(n, 'escalate', found.stop)
+    last = found
     if (round === MAX_FIX_ROUNDS) break
-    const f = await withBuildSlot(() => call(fixerPrompt(n, g.fail, round + 1), { label: `fix${round + 1}:${n.id}`, phase: 'Build', agentType: 'worker-sonnet-high', schema: IMPL }))
-    if (!f || f.denied || f.status !== 'done') return fail(n, 'escalate', stopReason(f, 'fixer'), g.fail.log)
+    if (found.review) {
+      const o = await call(reopenPrompt(n, attempt), { label: `reopen${attempt}:${n.id}`, phase: 'Gate', agentType: RUNNER, schema: MARKERS })
+      if (!o || o.denied || !o.lines.some(l => l.startsWith('reopen '))) return fail(n, 'escalate', o?.denied ? `denied: ${o.denied}` : `reopen printed no reopen line: ${o?.lines.join(' | ') || 'nothing'}`)
+    }
+    const f = await withBuildSlot(() => call(fixerPrompt(n, found, round + 1), { label: `fix${round + 1}:${n.id}`, phase: 'Build', agentType: 'worker-sonnet-high', schema: IMPL }))
+    if (!f || f.denied || f.status !== 'done') return fail(n, 'escalate', stopReason(f, 'fixer'), found.log)
+    if (found.review) prior = { ...found, note: f.note }
   }
-  return fail(n, 'failed', `gate still failing after ${MAX_FIX_ROUNDS} fix rounds: ${last.reason}`, last.log)
+  return fail(n, 'failed', `${last.review ? 'review' : 'gate'} still failing after ${MAX_FIX_ROUNDS} fix rounds: ${last.reason}`, last.log)
 }
 
 const probeFailure = async p => {

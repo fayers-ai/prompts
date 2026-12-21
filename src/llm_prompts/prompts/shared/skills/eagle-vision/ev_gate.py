@@ -314,7 +314,13 @@ def commit(run: Run) -> None:
     subject = run.value('ev_node_subject "$@"', run.node_id or "")
     if run.git("status", "--porcelain"):
         run.git("add", "-A")
-        run.git("commit", "-q", "-m", subject)
+        fold = (
+            run.git("rev-parse", "HEAD") != run.git("rev-parse", run.target)
+            and run.git("log", "-1", "--format=%s") == subject
+        )
+        run.git(
+            "commit", "-q", *(["--amend", "--no-edit"] if fold else ["-m", subject])
+        )
     elif run.git("rev-parse", "HEAD") == run.git("rev-parse", run.target):
         run.git("commit", "-q", "--allow-empty", "-m", subject)
     if run.git("log", "-1", "--format=%s") != subject:
