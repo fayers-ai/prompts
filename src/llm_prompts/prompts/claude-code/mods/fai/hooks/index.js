@@ -1,6 +1,6 @@
 // The one hooks module of the plugin: registers the hooks of each feature.
 import { register as registerAfk, registerCommands as registerAfkCommands, submitAfk } from './afk/mode.js'
-import { compactTurn, register as registerCompactNow, registerTools as registerCompactNowTools } from './compact/compact-now.js'
+import { compactTurn, notePrompt, register as registerCompactNow, registerTools as registerCompactNowTools } from './compact/compact-now.js'
 import { register as registerConsult, registerTools as registerConsultTools } from './consult.js'
 import { landTurn, register as registerFork, registerTools as registerForkTools } from './agents/fork.js'
 import { addFailureNote, loadFailures, register as registerFailures } from './watchers/failures.js'
@@ -44,7 +44,7 @@ export function register(on) {
     await countPrompt($)
     await submitAfk($, e)
     watchPrompt($, e)
-    return e.command ? next(e) : ((await statusShortcut($, e)) ?? next(tagPrompt(addWorkNote(addCacheNote(addReplyNote(addNoYapState(addWatcherNote(addFailureNote(e)))))))))
+    return e.command ? next(e) : ((await statusShortcut($, e)) ?? next(tagPrompt(addWorkNote(addCacheNote(addReplyNote(addNoYapState(addWatcherNote(addFailureNote(notePrompt(e))))))))))
   })
   on('turn.step', async function* ($, e, next) {
     const result = yield* timeStep($, e, next)

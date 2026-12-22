@@ -9,6 +9,9 @@ let timer
 /** The agentId of each loop with a turn running, `undefined` for the main loop. */
 const running = new Set()
 
+/** True while a turn of the main loop runs. */
+export const isTurnRunning = () => running.has(undefined)
+
 /** Re-reads the cache expiry, then waits until LEAD_MS before it or compacts once that time has come. */
 async function arm($) {
   timer?.cancel()
