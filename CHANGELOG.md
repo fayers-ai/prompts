@@ -6,20 +6,36 @@
 ### Features
 
 * give each assistant the features and prompt text its own tools support ([#4472](https://github.com/fayers-ai/prompts/issues/4472)) ([dc5ecff](https://github.com/fayers-ai/prompts/commit/dc5ecffee292ba0a0b4e710c7cdd40213263398e))
-* **work:** refuse linking an issue another live session's ask links ([#4438](https://github.com/fayers-ai/prompts/issues/4438)) ([c5e4fa1](https://github.com/fayers-ai/prompts/commit/c5e4fa15a12515e05331f846a93799b933b788bc))
+
+#### work
+
+* refuse linking an issue another live session's ask links ([#4438](https://github.com/fayers-ai/prompts/issues/4438)) ([c5e4fa1](https://github.com/fayers-ai/prompts/commit/c5e4fa15a12515e05331f846a93799b933b788bc))
 
 
 ### Bug Fixes
 
-* **claude:** show the status and asks view when it is typed as a prompt ([#4279](https://github.com/fayers-ai/prompts/issues/4279)) ([17cea08](https://github.com/fayers-ai/prompts/commit/17cea08705313815e7b392d47cfca0a531c7f05c))
-* **guards:** skip the duplicate-code check after each edit ([#4461](https://github.com/fayers-ai/prompts/issues/4461)) ([cbda24a](https://github.com/fayers-ai/prompts/commit/cbda24ad4a0ec665798c2f7aa31ca3995f4246ee))
-* **issues:** stop posting claim comments on issues ([#4466](https://github.com/fayers-ai/prompts/issues/4466)) ([2f085f4](https://github.com/fayers-ai/prompts/commit/2f085f4ea0d52f606b25e00a9c955c329229bc4f))
-* **work:** keep an ended session's ask when done is refused for its open PR ([#4469](https://github.com/fayers-ai/prompts/issues/4469)) ([cad687e](https://github.com/fayers-ai/prompts/commit/cad687eff350b6928a6e6afc07d142fd548189a7))
+#### claude
+
+* show the status and asks view when it is typed as a prompt ([#4279](https://github.com/fayers-ai/prompts/issues/4279)) ([17cea08](https://github.com/fayers-ai/prompts/commit/17cea08705313815e7b392d47cfca0a531c7f05c))
+
+#### guards
+
+* skip the duplicate-code check after each edit ([#4461](https://github.com/fayers-ai/prompts/issues/4461)) ([cbda24a](https://github.com/fayers-ai/prompts/commit/cbda24ad4a0ec665798c2f7aa31ca3995f4246ee))
+
+#### issues
+
+* stop posting claim comments on issues ([#4466](https://github.com/fayers-ai/prompts/issues/4466)) ([2f085f4](https://github.com/fayers-ai/prompts/commit/2f085f4ea0d52f606b25e00a9c955c329229bc4f))
+
+#### work
+
+* keep an ended session's ask when done is refused for its open PR ([#4469](https://github.com/fayers-ai/prompts/issues/4469)) ([cad687e](https://github.com/fayers-ai/prompts/commit/cad687eff350b6928a6e6afc07d142fd548189a7))
 
 
 ### Performance Improvements
 
-* **guards:** parse only the source files a changed test's asserts can match ([#4465](https://github.com/fayers-ai/prompts/issues/4465)) ([fb7d844](https://github.com/fayers-ai/prompts/commit/fb7d8445423602b0726440a110249a505a74241f))
+#### guards
+
+* parse only the source files a changed test's asserts can match ([#4465](https://github.com/fayers-ai/prompts/issues/4465)) ([fb7d844](https://github.com/fayers-ai/prompts/commit/fb7d8445423602b0726440a110249a505a74241f))
 
 ## [0.32.0](https://github.com/fayers-ai/prompts/compare/v0.31.0...v0.32.0) (2026-12-22)
 
