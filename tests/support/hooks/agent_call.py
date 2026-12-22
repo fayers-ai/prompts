@@ -181,7 +181,8 @@ def hook_call(
     return subprocess.run(
         [sys.executable, "-m", "cline_hooks"],
         input=stdin,
-        env=env,
+        # PYTHONPATH can expose another install's overlay plugins to the hook.
+        env={k: v for k, v in env.items() if k != "PYTHONPATH"},
         capture_output=True,
         text=True,
         timeout=60,
