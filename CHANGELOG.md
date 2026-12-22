@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.33.1](https://github.com/fayers-ai/prompts/compare/v0.33.0...v0.33.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **benchmark:** run the Claude judge in safe mode ([#4288](https://github.com/fayers-ai/prompts/issues/4288)) ([252212c](https://github.com/fayers-ai/prompts/commit/252212c36678102a6bb5e4a5738c4b240902c9b4))
+* **compact-now:** carry on the Claude Code session after compaction ([#4483](https://github.com/fayers-ai/prompts/issues/4483)) ([7fe4aad](https://github.com/fayers-ai/prompts/commit/7fe4aadc9a4c524d5e024fe992e6f825df9bf132))
+* **guards:** carry over the latest cline-hooks guard fixes ([#4491](https://github.com/fayers-ai/prompts/issues/4491)) ([600651c](https://github.com/fayers-ai/prompts/commit/600651c10e7c486399406657500c40e079d9f954))
+* stop hooks printing discovered overlay lines ([#4482](https://github.com/fayers-ai/prompts/issues/4482)) ([29e7909](https://github.com/fayers-ai/prompts/commit/29e79097eda9c1fb198368e195bbc9de56bec37a))
+
+
+### Miscellaneous Chores
+
+* **deps:** update pi extensions to v1.11.0 ([#4492](https://github.com/fayers-ai/prompts/issues/4492)) ([4824c09](https://github.com/fayers-ai/prompts/commit/4824c09ef93f0e0600b2d69d99e2f1534590a00a))
+
 ## [0.33.0](https://github.com/fayers-ai/prompts/compare/v0.32.0...v0.33.0) (2026-12-22)
 
 
