@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 from collections import UserDict
-import json
 
 from conftest import FakeSubprocess, run_cli, watch_timeout
 import pytest
-from test_github_pr import FakeGithub
+from test_github_pr import FakeGithub, queue_entry
 
 OLD = "2000-01-01T00:00:00Z"
 NEW = "2999-01-01T00:00:00Z"
@@ -22,16 +21,6 @@ class MergeOnEventsRead(UserDict[str, object]):
         if path.endswith("/events?per_page=100"):
             self.data["repos/o/r/pulls/7"]["merged"] = True  # type: ignore[index]
         return super().__getitem__(path)
-
-
-def queue_entry(fake_subprocess: FakeSubprocess, entry: object) -> None:
-    pull = {"mergeQueueEntry": entry}
-    fake_subprocess.on(
-        "gh",
-        "api",
-        "graphql",
-        stdout=json.dumps({"data": {"repository": {"pullRequest": pull}}}),
-    )
 
 
 @pytest.fixture
