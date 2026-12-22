@@ -7,7 +7,7 @@ import { git, newRepo } from "./merge-helpers.ts";
 import { childGuard, COLD_CARD, ROLES } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/roles.ts";
 import { registryOf } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
 import { STUB_LOCK } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/cache/stub-lock.ts";
-import { agentDir, limit, MAIN_TOOLS, eventually, start, fork, resetForks } from "./fork-harness.ts";
+import { agentDir, limit, MAIN_TOOLS, eventually, start, fork, resetForks, settle } from "./fork-harness.ts";
 
 describe("fork tool", () => {
 	beforeEach(resetForks);
@@ -230,6 +230,53 @@ describe("fork tool", () => {
 			await tools.fork.execute("call-2", { task: "STUB_REPORT", name: "gonekid", from: "gonesrc" }, undefined, undefined, ctx);
 			assert.equal(registryOf().all().find((run) => run.name === "gonekid")!.target, undefined);
 			await assert.rejects(tools.fork.execute("call-3", { task: "STUB_REPORT", name: "gonekid2", from: "gonesrc", target: gone }, undefined, undefined, ctx), /does not exist/);
+		});
+
+		test("resuming a finished reader whose target was removed says so instead of failing to spawn", async () => {
+			const gone = fs.realpathSync(tempDir("pi-context-resume-gone"));
+			const { tools, ctx } = await fork({ task: "STUB_REPORT", name: "gonereader", target: gone });
+			fs.rmSync(gone, { recursive: true });
+			await assert.rejects(tools.fork_resume.execute("r", { name: "gonereader", task: "again" }, undefined, undefined, ctx), new RegExp(`target ${gone} does not exist`));
+		});
+
+		test("resuming a reader whose target was a landed writer's removed worktree runs in the writer's source checkout", async () => {
+			const repo = newRepo();
+			const { tools, ctx, appended, sent } = await fork({ task: "STUB_REPORT", role: "writer", name: "landedw", branch: "topicw", base: "main" }, repo);
+			const tree = registryOf().all().find((run) => run.name === "landedw")!.tree!;
+			fs.mkdirSync(tree.path, { recursive: true });
+			await tools.fork.execute("call-2", { task: "STUB_REPORT", name: "treereader", target: tree.path }, undefined, undefined, ctx);
+			fs.rmSync(tree.path, { recursive: true, force: true });
+			const resumed = inspect(await settle(await tools.fork_resume.execute("r", { name: "treereader", task: "STUB_INSPECT" }, undefined, undefined, ctx), appended, sent));
+			assert.ok(resumed.prompt.includes(`You run in its source checkout ${tree.repo}.`), resumed.prompt);
+		});
+
+		const removedReader = async (name: string, extra: Record<string, unknown> = {}) => {
+			const repo = newRepo();
+			const started = await fork({ task: "STUB_REPORT", role: "writer", name: `${name}w`, branch: `t${name}`, base: "main" }, repo);
+			const tree = registryOf().all().find((run) => run.name === `${name}w`)!.tree!;
+			fs.mkdirSync(tree.path, { recursive: true });
+			await started.tools.fork.execute("call-2", { task: "STUB_REPORT", name, target: tree.path }, undefined, undefined, started.ctx);
+			fs.rmSync(tree.path, { recursive: true, force: true });
+			registryOf().update(registryOf().all().find((run) => run.name === name)!.id, extra);
+			return { ...started, id: registryOf().all().find((run) => run.name === name)!.id };
+		};
+
+		test("a cold resume whose directory was removed puts the summary after the note", async () => {
+			const { tools, ctx, appended, sent } = await removedReader("coldr", { context: 160_000 });
+			const resumed = inspect(await settle(await tools.fork_resume.execute("r", { name: "coldr", task: "STUB_INSPECT" }, undefined, undefined, ctx), appended, sent));
+			assert.match(resumed.prompt, /Your working directory [^\n]* was removed\. You run in its source checkout [^\n]*\.\n[\s\S]*Summary of your earlier tasks[\s\S]*SUMMARY OF MAIN/, resumed.prompt);
+			assert.equal(resumed.prompt.match(/was removed/g).length, 1);
+		});
+
+		test("a resumed queued run keeps its saved message free of the removed-directory note", async () => {
+			const { tools, ctx, id } = await removedReader("queuedr", { state: "lost", queued: { message: "Task: STUB_INSPECT", resume: false, mode: "warm" } });
+			fs.mkdirSync(registryOf().get(id)!.files!, { recursive: true });
+			fs.writeFileSync(path.join(registryOf().get(id)!.files!, "queued-entries.json"), "[]");
+			limit(1);
+			const holder = await start({ task: "STUB_HANG", name: "queueholder" });
+			await tools.fork_resume.execute("r", { name: "queuedr" }, undefined, undefined, ctx);
+			assert.equal(registryOf().get(id)?.queued?.message, "Task: STUB_INSPECT");
+			holder.background.shutdown();
 		});
 
 		describe("in another role", () => {
