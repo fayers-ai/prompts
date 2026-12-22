@@ -21,6 +21,7 @@ Before you begin the implementation (when the user switches to {{ACT_MODE}}), yo
 ## TDD
 
 Before writing code for a new user-facing goal or a reported bug, you **MUST** load the `tdd` skill. MUST NOT batch all tests first then implement.
+MUST write a test only where it can catch a real behaviour bug that no other test or check catches, never one that restates the code.
 
 ## Session End
 
