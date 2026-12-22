@@ -10,9 +10,23 @@ describe("work link wakes", () => {
 	const bin = tempDir("work-links-bin");
 	const lines = path.join(bin, "lines.jsonl");
 	const args = path.join(bin, "args.log");
-	/** A stream's watch, which `--interval` marks, prints the lines again each time they change, as `--until changed:<field>` does, and at its first poll only with the level condition `--until state=OPEN`. */
-	const stream = `case "$*" in *--interval*) case "$*" in *state=OPEN*) prev=;; *) prev=$(cat ${lines});; esac; i=0; while [ $i -lt 600 ]; do cur=$(cat ${lines}); [ "$cur" != "$prev" ] && printf '%s\\n' "$cur"; prev=$cur; i=$((i + 1)); sleep 0.05; done; exit 0;; esac\n`;
-	fs.writeFileSync(path.join(bin, "fai-prompts"), `#!/bin/sh\necho "$@" >> ${args}\n${stream}cat ${lines}\nexit 124\n`, { mode: 0o755 });
+	/** `fai-prompts watch serve`: logs each add op, prints the lines of its refs at once and again each time they change, tagged with the op's id. */
+	const serve = path.join(bin, "serve.js");
+	fs.writeFileSync(serve, `const fs = require("fs");
+const watched = new Map();
+require("readline").createInterface({ input: process.stdin }).on("line", (line) => {
+	const op = JSON.parse(line);
+	if (op.op === "remove") return watched.delete(op.id);
+	fs.appendFileSync(${JSON.stringify(args)}, op.source + " " + op.args.join(" ") + "\\n");
+	watched.set(op.id, null);
+});
+setInterval(() => {
+	const cur = fs.readFileSync(${JSON.stringify(lines)}, "utf8").trim();
+	for (const [id, prev] of watched) if (cur !== prev) { watched.set(id, cur); console.log(cur.replace(/^\\{/gm, '{"id":"' + id + '",')); }
+}, 50);
+process.stdin.on("end", () => process.exit(0));
+`);
+	fs.writeFileSync(path.join(bin, "fai-prompts"), `#!/bin/sh\necho "$@" >> ${args}\ncase "$1 $2" in "watch serve") exec node ${serve};; esac\ncat ${lines}\nexit 124\n`, { mode: 0o755 });
 	fs.writeFileSync(path.join(bin, "gh"), "#!/bin/sh\necho ok\n", { mode: 0o755 });
 	useEnv(() => ({ PI_CONTEXT_CHILD: undefined, PATH: `${bin}${path.delimiter}${process.env.PATH}` }));
 	const report = (source: string, fields: object) => fs.writeFileSync(lines, `${JSON.stringify({ source, condition: "timeout", fields })}\n`);
@@ -231,9 +245,9 @@ describe("work link wakes", () => {
 		await work({ action: "add", key: "a", text: "fix a", ref: "https://github.com/acme/widgets/pull/5" });
 		pr({ dequeued: "true" });
 		await wakes(1);
-		const [first, second] = fs.readFileSync(args, "utf8").trim().split("\n");
+		const [first, second] = fs.readFileSync(args, "utf8").trim().split("\n").filter((line) => /^(watch )?gh-pr /.test(line));
 		assert.doesNotMatch(first, /--since/);
-		assert.match(second, /--since \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ /);
+		assert.match(second, /--since \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ/);
 	});
 
 	test("a long-lived watch streams a PR's changes to the lead with no new turn", async () => {
@@ -247,7 +261,7 @@ describe("work link wakes", () => {
 		assert.match(message.content, /a: acme\/widgets#5 has a merge conflict/);
 		assert.equal(options.triggerTurn, true);
 		assert.equal(message.display, true);
-		assert.match(fs.readFileSync(args, "utf8"), /^watch gh-pr acme\/widgets#5 --follow --until changed:state .*--interval 60 --json$/m);
+		assert.match(fs.readFileSync(args, "utf8"), /^gh-pr acme\/widgets#5 --until changed:state .*--until state=OPEN/m);
 	});
 
 	test("a stream started again shows a change made while no stream ran", async () => {

@@ -3,16 +3,11 @@ import { installedSetting } from "../installed.ts";
 import { queueWake } from "./queue/wake.ts";
 import { ghReason, readUrl } from "./proc/gh-read.ts";
 import { runner } from "./proc/runner.ts";
+import { serveWatch } from "./proc/serve.ts";
 import { asAuthRejected, AuthRejected, clearRejected, setRejected } from "./proc/token.ts";
 
 /** How often the state of links another extension's source reads is read again at most. GitHub links stream instead. */
 export const LINK_REFRESH_MS = 300_000;
-/** Seconds between the polls of a stream's watch. */
-const STREAM_INTERVAL_S = "60";
-/** How long after a stream's watch ends in error it starts again (PI_CONTEXT_STREAM_RETRY_MS overrides it), doubled on each failure in a row up to STREAM_RETRY_MAX_MS. */
-const STREAM_RETRY_MS = 30_000;
-const retryMs = () => Number(process.env.PI_CONTEXT_STREAM_RETRY_MS) || STREAM_RETRY_MS;
-const STREAM_RETRY_MAX_MS = 600_000;
 const WATCH_TIMEOUT_MS = 120_000;
 const WATCH_TIMEOUT_EXIT = 124;
 const WATCH_MAX_BUFFER_BYTES = 4 * 1024 * 1024;
@@ -158,38 +153,24 @@ type GithubSource = LinkSource & {
 	stream(refs: string[], onFields: (ref: string, fields: Fields) => void, onFail: (notFound: boolean) => void, signal: AbortSignal, since?: string): void;
 };
 
-/** Runs `fai-prompts watch` with `args` until `signal` aborts, calling `onFields` with each line it prints. A watch that ends in error starts again after a backoff. One that ends cleanly, as it does once every ref reached a terminal state, does not. */
-function follow(args: string[], source: string, onFields: (ref: string, fields: Fields) => void, onFail: (notFound: boolean) => void, signal: AbortSignal, retry = retryMs()): void {
-	if (signal.aborted) return;
-	const child = runner.spawn("fai-prompts", args, { signal, stdio: ["ignore", "pipe", "pipe"] });
-	let errors = "";
-	child.stderr?.setEncoding("utf8").on("data", (chunk: string) => (errors = (errors + chunk).slice(-1000)));
-	child.unref();
-	(child.stdout as unknown as { unref(): void }).unref();
-	let buffer = "";
-	let ended = false;
-	child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
-		const lines = (buffer + chunk).split("\n");
-		buffer = lines.pop() ?? "";
-		for (const line of signal.aborted ? [] : lines) {
-			try {
-				const { source: label, fields } = JSON.parse(line) as { source: string; fields: Fields };
-				if (!label.startsWith(`${source} `)) continue;
-				retry = retryMs(); clearRejected();
-				onFields(label.slice(source.length + 1), fields);
-			} catch {}
-		}
-	});
-	const end = (failed: boolean) => {
-		if (ended || signal.aborted) return;
-		ended = true;
-		if (!failed) return;
-		const auth = asAuthRejected({ stderr: errors }); if (auth) setRejected(auth.reason);
-		onFail(auth ? false : isNotFound({ stderr: errors }));
-		setTimeout(() => follow(args, source, onFields, onFail, signal, Math.min(retry * 2, STREAM_RETRY_MAX_MS)), retry).unref();
-	};
-	child.on("error", () => end(true));
-	child.on("close", (code) => end(code !== 0));
+/** Streams `refs` of `source` through the shared serve process, calling `onFields` with each event and `onFail` with whether a watch failed with a not-found. */
+function follow(args: string[], source: string, onFields: (ref: string, fields: Fields) => void, onFail: (notFound: boolean) => void, signal: AbortSignal): void {
+	serveWatch({
+		source,
+		args,
+		onEvent(label, fields) {
+			if (!label.startsWith(`${source} `)) return;
+			clearRejected();
+			onFields(label.slice(source.length + 1), fields);
+		},
+		onError(text, stderr) {
+			if (text && !/Watch stopped\.$/.test(text)) return;
+			const failure = { stderr: `${text}\n${stderr}` };
+			const auth = asAuthRejected(failure);
+			if (auth) setRejected(auth.reason);
+			onFail(auth ? false : isNotFound(failure));
+		},
+	}, signal);
 }
 
 /** A GitHub link source for any repo, reading through `fai-prompts watch <source> --until <until>`, with `--since` where `since` is set, and streaming changes to `fields`. */
@@ -204,7 +185,7 @@ const github = (kind: string, path: string, source: string, until: string, field
 		},
 		read: (refs, signal, time) => watchAll(source, ["--until", until, ...sinceArgs(time)], refs, signal),
 		stream: (refs, onFields, onFail, signal, time) =>
-			follow(["watch", source, ...refs, "--follow", ...fields.flatMap((field) => ["--until", `changed:${field}`]), "--until", "state=OPEN", ...sinceArgs(time), "--interval", STREAM_INTERVAL_S, "--json"], source, onFields, onFail, signal),
+			follow([...refs, ...fields.flatMap((field) => ["--until", `changed:${field}`]), "--until", "state=OPEN", ...sinceArgs(time)], source, onFields, onFail, signal),
 	};
 };
 
