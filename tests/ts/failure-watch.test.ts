@@ -119,6 +119,16 @@ describe("failure-watch", () => {
 		assert.match((await note())!, /outside the worktree/);
 	});
 
+	test("ignores the memory recall block", async () => {
+		const { ext, note } = await load(true);
+		const block = "RECALLED MEMORY: this call matches a recall trigger. Check the call against these observations, then run it again if it still holds. The repeat call runs:\n- obs";
+		await ext.fire("tool_result", failed("codemode", "Error: " + block));
+		await ext.fire("tool_result", failed("codemode", "Script error: " + block));
+		assert.equal(await note(), undefined);
+		await ext.fire("tool_result", failed("codemode", "Error: MUST NOT write outside the worktree"));
+		assert.match((await note())!, /outside the worktree/);
+	});
+
 	test("ignores the refine-plan score gate exiting 1 on pass false", async () => {
 		const { ext, note } = await load(true);
 		const out = '{"pass": false, "gate_message": "BLOCKED: quality=9.0"}\n\nCommand exited with code 1';
