@@ -7,13 +7,19 @@ description: "Review pending changes against the repo's review instructions, and
 
 ## Scope
 
-- MUST run `python3 "{{SKILL_DIR}}/filter_findings.py" --scope` alone, and read every page (`--page N`) of its output directly.
-  MUST review all of it: uncommitted changes, unpushed commits, the diff against the PR base and the default branch, and untracked paths.
-  MUST NOT pipe, redirect or truncate it.
-- MUST read each untracked path and review the PR title and body where given.
-- MUST read each changed file in full, and the callers, consumers and config of each changed symbol or registry entry, as evidence.
+- MUST run `--scope` alone, with no value, pipe, redirect or truncation, and read every page. Put options after it:
+
+  ```bash
+  python3 "{{SKILL_DIR}}/filter_findings.py" --scope
+  ... --scope --commit <sha>
+  ... --scope --page 2
+  ```
+
+  MUST review all of it: uncommitted changes, unpushed commits, the diff against the PR base and default branch, and untracked paths.
+- MUST read each untracked path and review the PR title and body, where given.
+- MUST read each changed file in full, and the callers, consumers and config of each changed symbol or registry entry.
 - MUST read each issue the PR closes or refs, and check its criteria.
-- To review one commit, MUST pass `--commit <sha>` to `--scope` and to the findings step. A clean review of every commit satisfies the push guard.
+- To review one commit, MUST also pass `--commit <sha>` to the findings step. A clean review of every commit satisfies the push guard.
 
 ## Rules
 
@@ -63,8 +69,8 @@ JSON
   They live in `.github/instructions/` or `.github/copilot-instructions.md`, in the repo or its shared CI repo.
   Else MUST file an issue for it.
 - MUST NOT report style a formatter or linter enforces.
-- MUST NOT report a finding without evidence in the diff, a new file, PR text, a file read under Scope, or a linked issue.
+- MUST NOT report a finding without evidence in the diff, a new file, PR text, a Scope file or a linked issue.
 - MUST NOT report a finding that contradicts the PR's stated intent.
-- Output `[]`: say there are no findings.
+- On `[]`, say there are no findings.
 - MUST suggest fixes for the findings. MUST NOT apply them.
-- A review loop (review, fix, re-review) MUST follow `{{SKILL_DIR}}/review-loop.md`.
+- A review loop MUST follow `{{SKILL_DIR}}/review-loop.md`.
