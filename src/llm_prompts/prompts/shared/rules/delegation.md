@@ -96,6 +96,7 @@ targets: claude-code, pi
 - MUST NOT idle-wait on a background agent or command, `sleep` or placeholder. Completion wakes you, so work or end turn.{% if
   has(FrontendCapability.AGENT_MESSAGING) %} Exception: while any delegate runs,
   MUST keep ONE background `sleep 300` armed per session. On firing, MUST `SendMessage` each delegate silent since arming for status, then re-arm.{% endif +%}
+- A delegate's status summary about an issue, PR or review is not live state once it is older than this turn. MUST re-read the item before stating its state.
 {% if has(FrontendCapability.AGENT_MESSAGING) %}
 - A mid-turn message is ignored: wait or re-verify. Once idle, `SendMessage` resumes a NAMED delegate - ask for a missing section, not re-derive.
 - A resend returns a SUMMARY. Read its transcript `.jsonl` under `subagents/` - MUST NOT re-ask/re-run.
