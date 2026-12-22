@@ -201,6 +201,13 @@ SETTINGS = (
     ),
     Setting(
         "work",
+        "max_discovered",
+        5,
+        "Most queued asks that pi's issue discovery adds at once for open issues of the own repos, best Priority score first. 0 turns discovery of issues off.",
+        rendered=True,
+    ),
+    Setting(
+        "work",
         "own_repos",
         (),
         "Patterns for the repos or projects where agents may file issues, PRs, code reviews and comments without asking, and where AFK may decide reversible choices alone. These repos also track work with GitHub issues: a pi fork or `work start` on an ask in one with no linked issue is refused, naming the `work link` fix. The work watcher flags a turn that works on an open memory task of such a repo's project with no issue or ticket, as `untracked_task`. A pattern is plain text with `*` globs, matched against the repo's remote string as written, in any remote form including a local path, such as `github.com/my-org/*` or `/srv/git/*`. Empty allows none.",
@@ -681,6 +688,7 @@ COUNTS = (
     "forks.max_live",
     "forks.max_readers",
     "work.max_in_flight",
+    "work.max_discovered",
     "asks.max_pending",
     "session.compact_turns",
     "session.compact_minutes",

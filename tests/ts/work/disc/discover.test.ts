@@ -56,3 +56,35 @@ describe("work discovery", () => {
 		assert.deepEqual(readFile(file).rows.map((row) => row.key), ["pr-widgets-6"]);
 	});
 });
+
+describe("issue discovery", () => {
+	const bin = tempDir("work-discover-issues-bin");
+	const issue = (number: number) => ({ repo: "acme/widgets", number, url: "u", title: `Issue ${number}`, createdAt: "2026-01-01", score: 10 - number });
+	const out = JSON.stringify({ prs: [], issues: [issue(1), issue(2), issue(3), { ...issue(4), repo: "acme/other" }] });
+	fs.writeFileSync(path.join(bin, "fai-prompts"), `#!/bin/sh\necho '${out}'\n`, { mode: 0o755 });
+	useEnv(() => ({ PATH: `${bin}${path.delimiter}${process.env.PATH}` }));
+
+	const repoOf = async (session: string) => {
+		const { cwd } = await load();
+		execFileSync("git", ["init", "-q"], { cwd });
+		execFileSync("git", ["remote", "add", "origin", "https://github.com/acme/widgets.git"], { cwd });
+		return { cwd, file: fileOf(cwd, session) };
+	};
+
+	test("adds queued asks for issues, best first, skipping one an open ask links", async () => {
+		const { cwd, file } = await repoOf("i1");
+		fs.mkdirSync(path.dirname(fileOf(cwd, "other")), { recursive: true });
+		fs.writeFileSync(fileOf(cwd, "other"), JSON.stringify({ pid: 1, rows: [{ key: "x", text: "x", status: "doing", at: 1, links: [{ ref: "acme/widgets#1", kind: "issue" }] }] }));
+		assert.equal(await addDiscovered(cwd, file), true);
+		assert.deepEqual(readFile(file).rows.map((row) => [row.key, row.status, row.discovered]), [["issue-widgets-2", "queued", true], ["issue-widgets-3", "queued", true]]);
+	});
+
+	test("max_discovered caps the queued issue asks, and 0 turns it off", async () => {
+		const { cwd, file } = await repoOf("i2");
+		assert.equal(await addDiscovered(cwd, file, undefined, undefined, 2), true);
+		assert.deepEqual(readFile(file).rows.map((row) => row.key), ["issue-widgets-1", "issue-widgets-2"]);
+		assert.equal(await addDiscovered(cwd, file, undefined, undefined, 2), false);
+		const none = await repoOf("i3");
+		assert.equal(await addDiscovered(none.cwd, none.file, undefined, undefined, 0), false);
+	});
+});

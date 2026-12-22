@@ -30,6 +30,7 @@ OTHER_SETTINGS = {
     "forks.workspace_remove": "workspaceRemove",
     "forks.require_tier": "requireTier",
     "work.max_in_flight": "maxWork",
+    "work.max_discovered": "maxDiscovered",
     "afk.max_work": "afkMaxWork",
     "asks.max_pending": "maxPendingAsks",
     "afk.max_pending_asks": "afkMaxPendingAsks",

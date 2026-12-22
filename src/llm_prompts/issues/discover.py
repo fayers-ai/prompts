@@ -2,10 +2,17 @@
 
 from __future__ import annotations
 
+import operator
 import re
 from typing import Any
 
 from llm_prompts.github import api
+from llm_prompts.issues.fields import (
+    PRIORITY_SCORE_FIELD,
+    VALUE_FRAGMENT,
+    has_priority_fields,
+)
+from llm_prompts.issues.remote.values import stored
 
 _PATTERN = re.compile(
     r"^(?:https://|git@)?github\.com[/:](?P<owner>[\w.-]+)/(?P<name>[\w.*-]+?)(?:\.git)?$"
@@ -50,3 +57,57 @@ def own_prs(patterns: list[str]) -> list[dict[str, Any]]:
         for node in nodes
         if node and not node.get("mergeQueueEntry")
     ]
+
+
+_MAX_PAGES = 5
+_ISSUE_QUERY = (
+    "query($q: String!, $after: String) { search(query: $q, type: ISSUE, first: 100, "
+    "after: $after) { pageInfo { hasNextPage endCursor } nodes { "
+    "... on Issue { number url title createdAt repository { nameWithOwner } "
+    "closedByPullRequestsReferences(first: 1) { nodes { number } } %s } } } }"
+)
+
+
+def own_issues(patterns: list[str]) -> list[dict[str, Any]]:
+    """Return open issues of the own repos, best Priority score first.
+
+    Unscored issues follow, oldest first. An issue an open PR closes is dropped.
+    """
+    scope = qualifiers(patterns)
+    if not scope:
+        return []
+    owners = {item.split(":", 1)[1].split("/")[0] for item in scope}
+    scored = any(has_priority_fields(owner) for owner in owners)
+    selection = "issueFieldValues(first: 20) { nodes { ...V } }" if scored else ""
+    query = _ISSUE_QUERY % selection + (VALUE_FRAGMENT if scored else "")
+    nodes: list[dict[str, Any]] = []
+    after = None
+    for _ in range(_MAX_PAGES):
+        search = api.graphql(
+            query, {"q": f"is:issue is:open {' '.join(scope)}", "after": after}
+        )["search"]
+        nodes += search["nodes"]
+        if not search["pageInfo"]["hasNextPage"]:
+            break
+        after = search["pageInfo"]["endCursor"]
+    found = [
+        {
+            "repo": node["repository"]["nameWithOwner"],
+            "number": node["number"],
+            "url": node["url"],
+            "title": node["title"],
+            "createdAt": node["createdAt"],
+            "score": float(
+                stored(
+                    node.get("issueFieldValues", {}).get("nodes", []),
+                    PRIORITY_SCORE_FIELD,
+                ).get("value")
+                or 0
+            ),
+        }
+        for node in nodes
+        if node and not node["closedByPullRequestsReferences"]["nodes"]
+    ]
+    found.sort(key=operator.itemgetter("createdAt"))
+    found.sort(key=lambda issue: -issue["score"])
+    return found
