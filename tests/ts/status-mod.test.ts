@@ -44,9 +44,9 @@ async function submit(text: string, surface?: object | null) {
 	return (await Promise.all(mod.fire("prompt.submit", $, { text }, async (e) => ({ passed: e.text }))))[0];
 }
 
-test("the bare words status and asks answer without a model turn in a session something draws", async () => {
-	assert.deepEqual(await submit("status"), { text: "git: main [ahead 2], 2 dirty\nwork 0/3\ndoing: none\nqueued: none\nwaiting on you:\n  ask a1: ok to push?" });
-	assert.deepEqual(await submit(" Asks? "), { text: "a1: ok to push?" });
+test("the bare words status and asks answer by dropping the prompt with the view on one line as its reason, in a session something draws", async () => {
+	assert.deepEqual(await submit("status"), { drop: "git: main [ahead 2], 2 dirty | work 0/3 | doing: none | queued: none | waiting on you: | ask a1: ok to push?" });
+	assert.deepEqual(await submit(" Asks? "), { drop: "a1: ok to push?" });
 	assert.deepEqual(await submit("status of the build"), { passed: "status of the build" });
 	assert.deepEqual(await submit("status", null), { passed: "status" });
 });

@@ -184,8 +184,8 @@ test("the status shortcut shows the work groups with the pinned asks", async () 
 	const { work, ask, submit } = await session({ maxWork: 2 });
 	await work({ action: "add", key: "fix-login", text: "fix the login" });
 	await ask({ action: "add", text: "pick a provider" });
-	const { text } = await submit("status");
-	assert.match(text, /\nwork 1\/2\ndoing:\n {2}fix-login: fix the login\nqueued: none\nwaiting on you:\n {2}ask \S+: pick a provider$/);
+	const { drop } = await submit("status");
+	assert.match(drop, / \| work 1\/2 \| doing: \| fix-login: fix the login \| queued: none \| waiting on you: \| ask \S+: pick a provider$/);
 });
 
 test("an ask waiting on its PR ends once the PR merges, with a note on the next prompt", async () => {

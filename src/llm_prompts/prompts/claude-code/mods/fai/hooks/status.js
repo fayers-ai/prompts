@@ -37,11 +37,12 @@ async function stateView($) {
 
 const SHORTCUT = /^(status|asks)\??$/i
 
-/** Answers the bare word status or asks typed as a prompt, in a session something draws, without a model turn. Returns undefined for any other prompt. */
+/** Answers the bare word status or asks typed as a prompt, in a session something draws, without a model turn: drops the prompt with the view as the reason Claude Code shows the user, on one line because the reason shows no line breaks. Returns undefined for any other prompt. */
 export async function statusShortcut($, e) {
   const word = e.text?.trim().match(SHORTCUT)?.[1].toLowerCase()
   if (!word || (await $.session.surface()) === null) return undefined
-  return { text: word === 'asks' ? listAsks(events) : await stateView($) }
+  const view = word === 'asks' ? listAsks(events) : await stateView($)
+  return { drop: view.split('\n').map((line) => line.trim()).join(' | ') }
 }
 
 /** Adds the tokens billed for a completed turn to the total since this process started. */
