@@ -9,7 +9,7 @@ from cline_hooks.core.plugin import HookResult, HooksPlugin
 from cline_hooks.core.vocabulary import CanonicalHook, CanonicalTool
 
 from .gate import guards_active
-from .quality_gate import all_findings, capped
+from .quality_gate import capped, edit_findings
 
 if TYPE_CHECKING:
     import logging
@@ -22,9 +22,7 @@ def quality_notes(path: str | Path) -> list[str]:
     parent = Path(path).parent
     if not parent.is_dir():
         return []
-    return capped(
-        all_findings(parent, path, cached=False)
-    )  # an edit changes the tree, so the cache never hits
+    return capped(edit_findings(path))
 
 
 # Update prompts/shared/rules/hooks-llm-prompts.md if this note's behavior changes.

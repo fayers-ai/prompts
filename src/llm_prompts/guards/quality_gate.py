@@ -34,17 +34,24 @@ def all_findings(
     cwd: str | Path,
     only: str | Path | None = None,
     base: str = "HEAD",
-    *,
-    cached: bool = True,
 ) -> list[str]:
     """Return the ruff, eslint, duplicate-code, size and tautological-test findings in the changed code of the repo at ``cwd``.
 
     Returns:
-        The findings, reused from the last run on an unchanged tree unless ``cached`` is false.
+        The findings, reused from the last run on an unchanged tree.
     """
-    if not cached:
-        return _compute(cwd, only, base)
     return cached_findings(cwd, only, base, lambda: _compute(cwd, only, base))
+
+
+def edit_findings(path: str | Path) -> list[str]:
+    """Return the findings in the changed file at ``path``, without the duplicate-code checks, which read the whole repo."""
+    parent = Path(path).parent
+    return [
+        *ruff_findings(parent, path, "HEAD"),
+        *eslint_findings(parent, path, "HEAD"),
+        *limit_findings(parent, path, "HEAD", duplicates=False),
+        *tautology_findings(parent, path, "HEAD"),
+    ]
 
 
 def _compute(cwd: str | Path, only: str | Path | None, base: str) -> list[str]:

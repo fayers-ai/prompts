@@ -126,17 +126,3 @@ def test_a_moved_head_with_the_same_files_recomputes_the_findings(
     quality_gate.all_findings(repo, base="HEAD")
     quality_gate.all_findings(repo, base="HEAD")
     assert len(runs) == 2
-
-
-def test_an_uncached_run_always_recomputes(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    subprocess.run(["git", "-C", str(repo), "init", "-q"], check=True)
-    (repo / "a.py").write_text("x = 1\n")
-    runs: list[int] = []
-    monkeypatch.setattr(quality_gate, "_compute", lambda *_args: _counted(runs))
-    quality_gate.all_findings(repo, cached=False)
-    quality_gate.all_findings(repo, cached=False)
-    assert len(runs) == 2
