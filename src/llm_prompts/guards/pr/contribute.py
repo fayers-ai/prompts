@@ -130,6 +130,14 @@ _SYNC_APPLY_MESSAGE = (
 )
 
 
+def _content_text(message: dict[str, Any]) -> str:
+    """Return the joined text of a message's content."""
+    content = message.get("content")
+    blocks = content if isinstance(content, list) else [content]
+    texts = [b.get("text") if isinstance(b, dict) else b for b in blocks]
+    return "\n".join(t for t in texts if isinstance(t, str))
+
+
 def _text(entry: dict[str, Any]) -> str:
     """Return the text of a session entry's user message, else an empty string."""
     message = entry.get("message")
@@ -137,10 +145,7 @@ def _text(entry: dict[str, Any]) -> str:
         return ""
     if message.get("role") != "user":
         return ""
-    content = message.get("content")
-    blocks = content if isinstance(content, list) else [content]
-    texts = [b.get("text") if isinstance(b, dict) else b for b in blocks]
-    return "\n".join(t for t in texts if isinstance(t, str))
+    return _content_text(message)
 
 
 def _entries(transcript_path: object) -> list[dict[str, Any]]:
@@ -171,24 +176,47 @@ def _own_task(transcript_path: object) -> str | None:
     return next((text for e in rest if (text := _text(e))), None)
 
 
-def _task_allows(command: ParsedCommand, transcript_path: object) -> bool:
+def _claude_task(transcript_path: object, agent_id: object) -> str | None:
+    """Return the first user text in a Claude Code subagent's own transcript."""
+    if not isinstance(agent_id, str) or not agent_id:
+        return None
+    if not isinstance(transcript_path, str) or not transcript_path:
+        return None
+    path = Path(transcript_path)
+    folder = (
+        path.parent
+        if path.parent.name == "subagents"
+        else path.with_suffix("") / "subagents"
+    )
+    for entry in _entries(str(folder / f"agent-{agent_id}.jsonl")):
+        message = entry.get("message")
+        if entry.get("type") != "user" or not isinstance(message, dict):
+            continue
+        return _content_text(message) or None
+    return None
+
+
+def _task_allows(
+    command: ParsedCommand, transcript_path: object, agent_id: object = None
+) -> bool:
     """Return whether the delegate's own task starts with the branch's grant token."""
     only = _flag_values(command.words, {"--only"})
     if len(only) != 1 or sum(w.startswith("--only") for w in command.words) != 1:
         return False
     branch = only[0]
-    task = _own_task(transcript_path)
+    task = _own_task(transcript_path) or _claude_task(transcript_path, agent_id)
     token = f"GRANT contribute-sync-apply {branch}"
     first = task.split("\n", 1)[0].rstrip() if task is not None else ""
     return bool(branch) and first == token
 
 
 def sync_apply_block(
-    command: ParsedCommand, transcript_path: object = None
+    command: ParsedCommand, transcript_path: object = None, agent_id: object = None
 ) -> str | None:
     """Return the block for a `contribute sync --apply` call, else None.
 
-    The first user message after the fork's inherited entries allows the call when
+    The first user message after the fork's inherited entries (pi), or the first
+    user message in a Claude Code subagent's own transcript, allows the call when
     its first line is exactly `GRANT contribute-sync-apply <branch>`, for the
     `--only` branch.
     """
@@ -197,7 +225,7 @@ def sync_apply_block(
         return None
     if args[:2] != ["contribute", "sync"] or "--apply" not in command.words:
         return None
-    if _task_allows(command, transcript_path):
+    if _task_allows(command, transcript_path, agent_id):
         return None
     return _SYNC_APPLY_MESSAGE
 
@@ -223,7 +251,9 @@ class ContributeGuard(GatePlugin):
         readies = any(_is_contribute_ready(cmd) for cmd, _ in commands)
         for cmd, cwd in commands:
             if delegate and (
-                block := sync_apply_block(cmd, kwargs.get("transcript_path"))
+                block := sync_apply_block(
+                    cmd, kwargs.get("transcript_path"), kwargs.get("agent_id")
+                )
             ):
                 return merge_results([*results, HookResult(block=block)])
             if block := contribute_block(cmd, cwd):
