@@ -20,6 +20,13 @@ def _add_watch_parser(
         help="Wait until a condition holds on a PR or command, then exit.",
     )
     source_parsers = watch_parser.add_subparsers(dest="source", required=True)
+    serve_parser = source_parsers.add_parser(
+        "serve",
+        help="Read add and remove ops as JSON lines on stdin, poll all sources in one loop and print each match as a JSON line tagged with its id.",
+    )
+    serve_parser.add_argument(
+        "--interval", type=float, help="Seconds between polls (default 30)."
+    )
     for name, source in sources().items():
         source_parser = source_parsers.add_parser(
             name,
