@@ -173,7 +173,8 @@ def _own_task(transcript_path: object) -> str | None:
         if inherited not in ids:
             return None
         rest = rest[ids.index(inherited) + 1 :]
-    return next((text for e in rest if (text := _text(e))), None)
+    text = next((text for e in rest if (text := _text(e))), None)
+    return None if text is None else _task_of_message(text)
 
 
 def _claude_task(transcript_path: object, agent_id: object) -> str | None:
@@ -196,6 +197,32 @@ def _claude_task(transcript_path: object, agent_id: object) -> str | None:
     return None
 
 
+_PAST_SUMMARY_END = (
+    "\n\nYour current task is the one below. Reply with its result only.\n\n"
+)
+_COLD_SUMMARY_HEAD = "Summary of the session you fork from:\n"
+_REF_BLOCK = "\n\nText of ref "
+
+
+def _task_of_message(message: str) -> str:
+    """Return the text after a pi fork message's `Task: ` marker, else the message.
+
+    This follows `taskOfMessage` in forks/seed.ts.
+    """
+    past_end = message.rfind(_PAST_SUMMARY_END)
+    if past_end >= 0:
+        start = past_end + len(_PAST_SUMMARY_END)
+    elif _COLD_SUMMARY_HEAD in message:
+        start = message.rfind("\n\nTask: ") + 2
+    else:
+        start = 0
+    at = message.find("Task: ", start)
+    if at < 0:
+        return message
+    task = message[at + len("Task: ") :]
+    return task.split(_REF_BLOCK, 1)[0]
+
+
 def _task_allows(
     command: ParsedCommand, transcript_path: object, agent_id: object = None
 ) -> bool:
@@ -206,7 +233,9 @@ def _task_allows(
     branch = only[0]
     task = _own_task(transcript_path) or _claude_task(transcript_path, agent_id)
     token = f"GRANT contribute-sync-apply {branch}"
-    first = task.split("\n", 1)[0].rstrip() if task is not None else ""
+    first = ""
+    if task is not None:
+        first = task.split("\n", 1)[0].rstrip()
     return bool(branch) and first == token
 
 

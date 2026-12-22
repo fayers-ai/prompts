@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -12,8 +13,6 @@ from support.git_repo import git
 from llm_prompts.guards.pr.contribute import ContributeGuard
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from cline_hooks.core.plugin import HookResult
 
 
@@ -220,6 +219,44 @@ def test_delegate_sync_apply_allowed_with_token_for_its_branch(tmp_path: Path) -
     assert not _blocked(path, reordered)
 
 
+CARD = "Your context is a fork.\n\nYou are a writer. Work in your worktree.\n\n"
+
+
+def test_cold_delegate_sync_apply_allowed_after_a_role_card(tmp_path: Path) -> None:
+    path = _transcript(tmp_path, f"{CARD}Task: {GRANT_LINE}\nDo the work.")
+    assert not _blocked(path)
+
+
+def test_cold_delegate_sync_apply_blocked_for_a_grant_in_the_card(
+    tmp_path: Path,
+) -> None:
+    path = _transcript(tmp_path, f"{GRANT_LINE}\nCard.\n\nTask: Report only.")
+    assert _blocked(path)
+
+
+def test_cold_summary_quoting_a_grant_task_is_blocked(tmp_path: Path) -> None:
+    head = "Worktree: /w\n\nSummary of the session you fork from:\n"
+    summary = f"{head}Task: {GRANT_LINE}\n\nmore"
+    path = _transcript(tmp_path, f"{summary}\n\nTask: Report only.")
+    assert _blocked(path)
+
+
+def test_marker_constants_match_the_typescript_sources() -> None:
+    from llm_prompts.guards.pr import contribute
+
+    root = (
+        Path(contribute.__file__).parents[2] / "prompts/pi/extensions/pi-context/forks"
+    )
+    summary = (root / "summary.ts").read_text(encoding="utf-8")
+    seed = (root / "seed.ts").read_text(encoding="utf-8")
+    for const, text in (
+        (contribute._PAST_SUMMARY_END, summary),
+        (contribute._COLD_SUMMARY_HEAD, summary),
+        (contribute._REF_BLOCK, seed),
+    ):
+        assert json.dumps(const) in text
+
+
 def test_delegate_sync_apply_allowed_after_inherited_entries(tmp_path: Path) -> None:
     assert not _blocked(_transcript(tmp_path, GRANT_LINE, inherited=("parent chat",)))
 
@@ -349,6 +386,11 @@ def test_claude_subagent_sync_apply_allowed_from_subagent_transcript_path(
     _claude(tmp_path, [_claude_user(GRANT_LINE)])
     sub = tmp_path / "main" / "subagents" / "agent-a1.jsonl"
     assert not _claude_blocked(str(sub))
+
+
+def test_claude_subagent_task_marker_is_not_stripped(tmp_path: Path) -> None:
+    task = _claude_user(f"Card.\n\nTask: {GRANT_LINE}")
+    assert _claude_blocked(_claude(tmp_path, [task]))
 
 
 def test_claude_subagent_sync_apply_blocked_without_grant(tmp_path: Path) -> None:
