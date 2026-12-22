@@ -6,6 +6,8 @@ import re
 import subprocess
 from typing import TYPE_CHECKING
 
+from llm_prompts.common.cli.display_name import display_name
+
 from .main_sync import run_git
 
 if TYPE_CHECKING:
@@ -50,7 +52,7 @@ def fetch_source(
     fetch = run_git(repo, *args)
     if credentials_rejected(fetch):
         fetch = run_git(repo, *args)
-    error = f"[{name}] could not fetch: {fetch.stderr.strip()}"
+    error = f"[{display_name(name)}] could not fetch: {fetch.stderr.strip()}"
     if credentials_rejected(fetch):
-        error += f"\n[{name}] {_auth_fix(repo)}"
+        error += f"\n[{display_name(name)}] {_auth_fix(repo)}"
     return fetch, error

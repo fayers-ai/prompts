@@ -3357,12 +3357,12 @@ class TestPiVersionDrift:
         [
             (
                 "1.1.9",
-                "[llm-prompts] pi 1.1.9 is behind the tested 1.2.0 and the update failed, run pi update",
+                "[fai-prompts] pi 1.1.9 is behind the tested 1.2.0 and the update failed, run pi update",
             ),
             (
                 "1.10.0",
                 (
-                    "[llm-prompts] pi 1.10.0 is newer than tested 1.2.0 - if extensions break, "
+                    "[fai-prompts] pi 1.10.0 is newer than tested 1.2.0 - if extensions break, "
                     "report it with the llm-prompts skill (report-issue.md)"
                 ),
             ),

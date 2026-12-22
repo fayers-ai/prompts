@@ -188,4 +188,4 @@ def _sync_pi_version(sources: Iterable[str]) -> None:
             f"pi {installed} is newer than tested {pinned} - if extensions break, "
             "report it with the llm-prompts skill (report-issue.md)"
         )
-    print(paint(f"[llm-prompts] {message}", "grey"), file=sys.stderr)
+    print(paint(f"[fai-prompts] {message}", "grey"), file=sys.stderr)

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from llm_prompts.common.cli.display_name import display_name
+
 import contextlib
 import hashlib
 import json
@@ -715,14 +717,16 @@ def _repair_unstartable(env: SharedEnv) -> bool:
     problem = _startup_problem(env)
     if problem is None:
         return False
-    print(f"[{env.name}] Upgraded env cannot start ({problem}), refreshing it...")
+    print(
+        f"[{display_name(env.name)}] Upgraded env cannot start ({problem}), refreshing it..."
+    )
     run_keeping_scripts(
         _uv_tools_dir() / env.name, ["uv", "tool", "upgrade", env.name, "--reinstall"]
     )
     problem = _startup_problem(env)
     if problem is not None:
         print(
-            f"[{env.name}] Still cannot start: {problem}\n"
+            f"[{display_name(env.name)}] Still cannot start: {problem}\n"
             "A configured tool source may be out of date. "
             "Update every source checkout, then rerun `fai-prompts update`.",
             file=sys.stderr,
@@ -760,7 +764,7 @@ def _snapshot(env_dir: Path, snapshot: Path) -> bool:
     except OSError as error:
         shutil.rmtree(partial, ignore_errors=True)
         print(
-            f"[{env_dir.name}] Could not save the env before updating ({error}), "
+            f"[{display_name(env_dir.name)}] Could not save the env before updating ({error}), "
             "updating without a way back.",
             file=sys.stderr,
         )
@@ -769,7 +773,7 @@ def _snapshot(env_dir: Path, snapshot: Path) -> bool:
         write_recover_script(env_dir, snapshot)
     except OSError as error:
         print(
-            f"[{env_dir.name}] Could not write llm-prompts-recover: {error}",
+            f"[{display_name(env_dir.name)}] Could not write llm-prompts-recover: {error}",
             file=sys.stderr,
         )
     return True
@@ -809,7 +813,7 @@ def _restore(env: SharedEnv, env_dir: Path, snapshot: Path) -> None:
             raise
     except OSError as error:
         print(
-            f"[{env.name}] Could not restore the previous env ({error}). {recover}",
+            f"[{display_name(env.name)}] Could not restore the previous env ({error}). {recover}",
             file=sys.stderr,
         )
         return
@@ -818,11 +822,12 @@ def _restore(env: SharedEnv, env_dir: Path, snapshot: Path) -> None:
     if (problem := _env_problem(env, env_dir) or saved_env_problem(env_dir)) is None:
         _drop_snapshot(env_dir, snapshot)
         print(
-            f"[{env.name}] Update failed, restored the previous env.", file=sys.stderr
+            f"[{display_name(env.name)}] Update failed, restored the previous env.",
+            file=sys.stderr,
         )
     else:
         print(
-            f"[{env.name}] The restored env is broken ({problem}). {recover}",
+            f"[{display_name(env.name)}] The restored env is broken ({problem}). {recover}",
             file=sys.stderr,
         )
 
@@ -853,7 +858,7 @@ def _last_good(env: SharedEnv, *, dry_run: bool) -> Iterator[Callable[[], None]]
         and (problem := _env_problem(env, env_dir)) is not None
     ):
         print(
-            f"[{env.name}] The env cannot start ({problem}), "
+            f"[{display_name(env.name)}] The env cannot start ({problem}), "
             "keeping the copy saved before the last update.",
             file=sys.stderr,
         )
@@ -886,7 +891,10 @@ def _last_good(env: SharedEnv, *, dry_run: bool) -> Iterator[Callable[[], None]]
     if not kept and (
         problem := _env_problem(env, env_dir) or saved_env_problem(env_dir)
     ):
-        print(f"[{env.name}] The updated env is broken ({problem}).", file=sys.stderr)
+        print(
+            f"[{display_name(env.name)}] The updated env is broken ({problem}).",
+            file=sys.stderr,
+        )
         _restore(env, env_dir, snapshot)
         raise ToolInstallFailed(env.name, problem)
     _drop_snapshot(env_dir, snapshot)
@@ -986,11 +994,12 @@ def _validate_paths(tools: list[dict[str, Any]]) -> list[str]:
                     else ""
                 )
                 errors.append(
-                    f"[{tool.get('name')}] Path does not exist: {source}{hint}"
+                    f"[{display_name(str(tool.get('name')))}] Path does not exist: {source}{hint}"
                 )
         elif _extract_git_url(source) is None and not _INDEX_SOURCE.fullmatch(source):
             errors.append(
-                f"[{tool.get('name')}] Source must be a local path or an index "
+                f"[{display_name(str(tool.get('name')))}] "
+                "Source must be a local path or an index "
                 f"package (an old git URL source moves to a clone on update): {source}"
             )
     return [redact_credentials(error) for error in errors]
@@ -1053,14 +1062,14 @@ def _remove_member_envs(
             continue
         command = ["uv", "tool", "uninstall", member]
         if dry_run:
-            print(f"[{member}] {' '.join(command)}")
+            print(f"[{display_name(member)}] {' '.join(command)}")
             continue
         before_removal()
         result = subprocess.run(command, check=False, capture_output=True, text=True)
         if result.returncode != 0:
             print(result.stderr, end="")
         else:
-            print(f"[{member}] removed old tool env")
+            print(f"[{display_name(member)}] removed old tool env")
             removed = True
     return removed
 
@@ -1114,8 +1123,8 @@ def run_setup(
         )
         if not needs_install:
             if dry_run:
-                print(f"\n[{name}] {' '.join(env.upgrade_cmd)}")
-                print(f"[{name}] (fallback) {' '.join(env.install_cmd)}")
+                print(f"\n[{display_name(name)}] {' '.join(env.upgrade_cmd)}")
+                print(f"[{display_name(name)}] (fallback) {' '.join(env.install_cmd)}")
                 return False
             needs_install, changed = setup_run.try_upgrade(env, changed_local)
 
@@ -1129,7 +1138,7 @@ def run_setup(
             return changed
 
         if needs_install:
-            print(f"\n[{name}] {' '.join(env.install_cmd)}")
+            print(f"\n[{display_name(name)}] {' '.join(env.install_cmd)}")
             if not dry_run:
                 if not _run_install(env, held):
                     return changed

@@ -1006,3 +1006,11 @@ def test_a_dry_run_names_the_clone_it_would_make(
     assert pending == {"mcp-memory"}
     assert fake_subprocess.calls == []
     assert "[mcp-memory] would clone it to" in capsys.readouterr().out
+
+
+def test_warn_prefixes_the_core_source_as_fai_prompts(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    clones._warn("llm-prompts", "careful")
+
+    assert capsys.readouterr().err == "[fai-prompts] careful\n"

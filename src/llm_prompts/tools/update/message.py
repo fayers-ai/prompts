@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import re
 
+from llm_prompts.common.cli.display_name import display_name
+
 from ...git.squash_subject import squash_pr_number
 
 CHANGELOG_PREFIX = "Changelog: "
@@ -46,10 +48,12 @@ def _format_update_message(
     versions = f" ({local} -> {remote}{commits})" if local and remote else ""
     links = [f"{CHANGELOG_PREFIX}{changelog}"] if changelog else []
     if not entries:
-        return ["\n".join([f"[{name}] update available{versions}", *links])]
+        return [
+            "\n".join([f"[{display_name(name)}] update available{versions}", *links])
+        ]
 
     shown = sections or entries[:cap]
-    lines = [f"[{name}] update available{versions}:", *links]
+    lines = [f"[{display_name(name)}] update available{versions}:", *links]
     lines.extend("- " + subject.replace("\n", "\n  ") for subject in shown)
     if len(entries) > len(shown):
         lines.append(f"... and {len(entries) - len(shown)} more")

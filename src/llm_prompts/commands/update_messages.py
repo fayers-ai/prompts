@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from llm_prompts.common.cli.display_name import display_name
+
 import hashlib
 import json
 import subprocess
@@ -36,7 +38,7 @@ def _remote_source_messages(name: str, source: str) -> list[str]:
     """Return the note that the next update moves a git source to a clone, or nothing for any other source."""
     if _extract_git_url(source) is None:
         return []
-    return [f"[{name}] {_GIT_SOURCE_NOTE}"]
+    return [f"[{display_name(name)}] {_GIT_SOURCE_NOTE}"]
 
 
 def _source_identity(entry: dict[str, Any], kind: str = "tool") -> list[str]:
@@ -70,7 +72,7 @@ def _previous_source_messages(
     return [
         message
         for message in messages
-        if message.startswith(f"[{name}] ")
+        if message.startswith(f"[{display_name(name)}] ")
         and getattr(message, "source", identity) == identity
     ]
 
@@ -117,7 +119,7 @@ def _update_check_or_failure(
         reason = _URL_CREDENTIALS.sub(r"\1", reason)
         return [
             UpdateCheckFailure(
-                f"[{identity[0]}] update check failed: {reason}", identity
+                f"[{display_name(identity[0])}] update check failed: {reason}", identity
             )
         ]
 
@@ -152,7 +154,7 @@ def _waiting_conflict_messages(name: str, source: str) -> list[str]:
     ]:
         files = ", ".join(unmerged)
         messages.append(
-            f"[{name}] local main is waiting on a conflict in {work}: {files}."
+            f"[{display_name(name)}] local main is waiting on a conflict in {work}: {files}."
         )
         messages.append(RESOLVE_WORKTREE_INSTRUCTION)
     return messages
@@ -223,7 +225,9 @@ def _local_source_messages(
         if not unreleased(repo):
             return []
         new = run_git(repo, "symbolic-ref", "--short", UPSTREAM).stdout.strip()
-        return [f"[{name}] update available: move main back to release {new}"]
+        return [
+            f"[{display_name(name)}] update available: move main back to release {new}"
+        ]
 
     subjects = _commit_subjects_between(repo, "HEAD", UPSTREAM, SHIPPED_PATHS)
     if subjects == []:

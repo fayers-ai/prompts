@@ -93,7 +93,7 @@ def _pattern(commands: list[str]) -> re.Pattern[str]:
     names = "|".join(re.escape(name) for name in commands)
     return re.compile(
         rf"\bllm-prompts +(?:{names})\b|\brun llm-prompts\b"
-        rf"|\bcline-hook\b|\bmcp-memory +(?:{_MEMORY_COMMANDS})\b"
+        rf"|\bcline-hook\b|\[llm-prompts\]|\bmcp-memory +(?:{_MEMORY_COMMANDS})\b"
     )
 
 
@@ -110,6 +110,7 @@ def test_pattern_matches_old_names_only() -> None:
 
     assert pattern.search("run `llm-prompts contribute ready`")
     assert pattern.search("the cline-hook command")
+    assert pattern.search("[llm-prompts] update available")
     assert pattern.search("`mcp-memory install pi`")
     assert not pattern.search("the `llm-prompts` skill")
     assert not pattern.search("mcp-memory is a server")

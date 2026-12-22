@@ -36,7 +36,7 @@ RUN_EVERYTHING = (
     "src/llm_prompts/config/",
 )
 PROMPTS = "src/llm_prompts/prompts/"
-PROMPT_CHECKS = re.compile(r"tests/(size|lint)/|test_(prompt_|size_)")
+PROMPT_CHECKS = re.compile(r"tests/(size|lint)/|test_(prompt_|size_|tool_names)")
 GENERIC_STEMS = {"SKILL", "README", "index", "main"}
 CHANGED = "CHANGED"
 

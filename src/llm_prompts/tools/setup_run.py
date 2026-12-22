@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from llm_prompts.common.cli.display_name import display_name
+
 import sys
 from collections.abc import Collection, Mapping
 from typing import Any
@@ -61,18 +63,20 @@ def try_upgrade(env: Any, changed_local: Any) -> tuple[bool, bool]:
     """Upgrade the env in place, and return whether a full install is needed and whether it changed."""
     name = env.name
     changed = False
-    print(f"\n[{name}] {' '.join(env.upgrade_cmd)}")
+    print(f"\n[{display_name(name)}] {' '.join(env.upgrade_cmd)}")
     result = setup.run_keeping_scripts(setup._uv_tools_dir() / name, env.upgrade_cmd)
     if result.returncode != 0:
         print(result.stdout, end="")
-        print(f"[{name}] Upgrade failed, falling back to full install...")
+        print(f"[{display_name(name)}] Upgrade failed, falling back to full install...")
         return True, changed
     if changed_local or "Nothing to upgrade" not in result.stderr:
         print(result.stdout, end="")
         changed = True
     needs_install = setup._has_drifted(env)
     if needs_install:
-        print(f"[{name}] Missing members or scripts, running full install...")
+        print(
+            f"[{display_name(name)}] Missing members or scripts, running full install..."
+        )
     return needs_install, changed
 
 
@@ -90,7 +94,7 @@ def hold_env(env: Any, held: dict[str, Reason] | None, fetches: list[str]) -> No
     """Record the env as held, or stop where the run cannot leave it at its installed version."""
     name = env.name
     print(
-        f"[{name}] A full install would fetch {', '.join(fetches)}, whose update "
+        f"[{display_name(name)}] A full install would fetch {', '.join(fetches)}, whose update "
         "check failed. Run `fai-prompts update` once they are reachable.",
         file=sys.stderr,
     )

@@ -30,7 +30,7 @@ GIT_MARKERS = (
     "REVERT_HEAD",
 )
 CONFLICT = "llm-prompts/conflict-0123456789ab"
-SAVE_POINT = "update-ref --create-reflog -m llm-prompts: pre-sync --stdin"
+SAVE_POINT = "update-ref --create-reflog -m fai-prompts: pre-sync --stdin"
 
 
 def test_latest_release_tag_is_the_newest_stable_tag(

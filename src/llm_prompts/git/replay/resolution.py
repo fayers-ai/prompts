@@ -88,7 +88,7 @@ def record_resolution(repo: Path, replays: Collection[str]) -> Recorded:
         "commit-tree",
         _read(work, "write-tree").strip(),
         "-m",
-        "llm-prompts: hand resolution",
+        "fai-prompts: hand resolution",
         env=_EARLIER_MAINS_IDENTITY,
     ).strip()
     _read(repo, "update-ref", named.read_text(encoding="utf-8"), commit)

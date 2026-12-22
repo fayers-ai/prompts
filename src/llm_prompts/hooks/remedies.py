@@ -6,6 +6,8 @@ from pathlib import Path
 
 from cline_hooks.core.protocol import get_protocol
 
+from llm_prompts.common.cli.display_name import display_name
+
 
 def user_channel() -> bool:
     """Say whether this frontend shows user notes directly to the user.
@@ -51,7 +53,7 @@ def saved_conflict_notes(repo: Path, name: str) -> list[str]:
     """Return each ``saved_conflicts`` line tagged with the source ``name``, then the reapply instruction when there are any."""
     from ..git.main_sync import saved_conflicts
 
-    lines = [f"[{name}] {line}" for line in saved_conflicts(repo)]
+    lines = [f"[{display_name(name)}] {line}" for line in saved_conflicts(repo)]
     return [*lines, REAPPLY_INSTRUCTION] if lines else []
 
 

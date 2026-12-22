@@ -6,6 +6,7 @@ import json
 import shutil
 from typing import TYPE_CHECKING
 
+from llm_prompts.common.cli.display_name import display_name
 from llm_prompts.common.console import log
 from llm_prompts.install import _npm_names, _package_source, _pi_agent_dir
 from llm_prompts.tools.repos import TOOLS
@@ -34,5 +35,5 @@ def remove_stale_herdsman_dirs(checkouts: dict[str, Path]) -> dict[str, Path]:
     for name, repo in checkouts.items():
         if name in TOOLS and (repo / STALE_DIR).is_dir():
             shutil.rmtree(repo / STALE_DIR)
-            log("info", f"[{name}] removed the stale {repo / STALE_DIR}")
+            log("info", f"[{display_name(name)}] removed the stale {repo / STALE_DIR}")
     return checkouts

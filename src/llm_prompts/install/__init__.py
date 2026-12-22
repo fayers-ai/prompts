@@ -42,6 +42,7 @@ from jinja2 import TemplateError
 
 from llm_prompts import frontends, telemetry_core
 from llm_prompts.claude_models import catalogue as catalogue
+from llm_prompts.common.cli.display_name import display_name
 from llm_prompts.common import console
 from llm_prompts.common.console import LogLevel, log
 from llm_prompts.common.exit_reason import ExitReason, size_guard_files
@@ -4645,7 +4646,7 @@ def uninstall(agent_names: list[str] | None = None, *, verbose: bool = False) ->
     for name in targets:
         entry = manifest.get(name)
         if entry is None:
-            log("warn", f"[{name}] not installed; nothing to remove.")
+            log("warn", f"[{display_name(name)}] not installed; nothing to remove.")
             continue
         _remove_manifest_files(
             name,
@@ -4688,7 +4689,7 @@ def uninstall(agent_names: list[str] | None = None, *, verbose: bool = False) ->
         )
         if name == _CLAUDE_FRONTEND and unclean:
             log("warn", "[claude-code] Fix the settings file, then uninstall again.")
-        log("success", f"[{name}] Uninstalled.")
+        log("success", f"[{display_name(name)}] Uninstalled.")
     _teardown_memory(read_manifest())
 
 
@@ -4701,7 +4702,7 @@ def _isolated(
         with _target_scope(tool):
             yield
     except Exception as error:
-        log("error", f"[{tool}] Install failed: {error}")
+        log("error", f"[{display_name(tool)}] Install failed: {error}")
         failed_tools.add(tool)
         if tool in active_targets:
             active_targets.remove(tool)

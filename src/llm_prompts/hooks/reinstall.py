@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from llm_prompts.common.cli.display_name import display_name
+
 import fcntl
 import json
 import logging
@@ -479,7 +481,7 @@ def refresh_update_check(stamp: str) -> None:
                 reason=_auto_update_failure(fingerprint)
             ):
                 note = (
-                    f"[{blocked_source}] auto-update skipped: {reason}"
+                    f"[{display_name(blocked_source)}] auto-update skipped: {reason}"
                     if blocked_source
                     else f"Auto-update skipped: {reason}"
                 )

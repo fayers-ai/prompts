@@ -11,6 +11,8 @@ import subprocess
 import sys
 from typing import TextIO
 
+from llm_prompts.common.cli.display_name import display_name
+
 from ...config.settings import configured
 from ...git.network import with_retries
 from ...guards.review_limit import failure_note, reset_failures
@@ -420,7 +422,7 @@ def update_targets(
     status = 0
     for name, repo, _ in targets:
         if len(targets) > 1:
-            print(f"[{name}]")
+            print(f"[{display_name(name)}]")
         status = max(status, run_update(repo, apply, numbers, include_auto_merge))
         if len(targets) > 1:
             print()

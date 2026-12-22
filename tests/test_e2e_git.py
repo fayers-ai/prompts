@@ -819,6 +819,22 @@ class TestPullLocalSourceE2E:
         assert (clone / "shared.txt").read_text() == "written before the reset\n"
         assert git(clone, "show", "stash@{0}:shared.txt") == "edited"
 
+    def test_e2e_a_stash_with_the_old_subject_is_still_listed(
+        self, clone: Path, other: Path
+    ) -> None:
+        (clone / "local.txt").write_text("old\n")
+        git(
+            clone,
+            "stash",
+            "push",
+            "-q",
+            "-u",
+            "-m",
+            "llm-prompts: edits from before a sync",
+        )
+
+        assert len(main_sync.saved_conflicts(clone)) == 1
+
     def test_e2e_kept_stashes_are_listed_highest_first_so_each_command_holds(
         self, clone: Path, other: Path
     ) -> None:

@@ -6,6 +6,7 @@ from dataclasses import dataclass
 import json
 from typing import TYPE_CHECKING
 
+from llm_prompts.common.cli.display_name import display_name
 from llm_prompts.common.console import log
 from llm_prompts.common.exit_reason import ExitReason
 from llm_prompts.home import state_dir, user_home
@@ -164,12 +165,15 @@ def _gate_all_sources(
     for line in format_report(blocking).splitlines() if blocking else []:
         log("error", line)
     for name in sorted(frozen_agents):
-        log("error", f"[{name}] Frozen: collection_bytes size guard violation")
+        log(
+            "error",
+            f"[{display_name(name)}] Frozen: collection_bytes size guard violation",
+        )
         for artifact in largest_contributors(size_result.artifacts, name):
             log(
                 "error",
-                f"[{name}] Largest: {relative_to_roots(artifact.source, root_dir)}"
-                f" ({artifact.value} B)",
+                f"[{display_name(name)}] Largest: "
+                f"{relative_to_roots(artifact.source, root_dir)} ({artifact.value} B)",
             )
             collection_files.add(artifact.source.resolve())
     if pulled:
