@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, test } from "vitest";
 import { childReplyReader, FORK_TURN_EVENT, maxCallCost, registerSource, toolWatcherPrompt, watcherPrompt, watcherRegistry } from "../../../src/llm_prompts/prompts/pi/extensions/core/watcher/index.js";
-import { loadExtension, makeEvents, renderWidget, tempDir, useEnv } from "../helpers.ts";
+import { eventually, loadExtension, makeEvents, renderWidget, tempDir, useEnv } from "../helpers.ts";
 import { queueFindings, queuedFindings } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/queue/index.js";
 
 const REPLY = "Now reply with only the JSON object and no other text.";
@@ -540,11 +540,8 @@ describe("tool watchers", () => {
 	/** Every note sent until one shows a tool watcher's result or `until`, as the watcher's own findings come first. */
 	const settle = async (note: () => Promise<string | undefined>, until = /memory added|call failed|is spent/) => {
 		let shown = "";
-		for (let tries = 0; tries < 100 && !until.test(shown); tries++) {
-			shown = [shown, await note()].filter(Boolean).join("\n");
-			if (!until.test(shown)) await new Promise((resolve) => setTimeout(resolve, 20));
-		}
-		return shown || undefined;
+		await eventually(async () => until.test((shown = [shown, await note()].filter(Boolean).join("\n"))), 30_000);
+		return shown;
 	};
 	const withEnv = async (vars: Record<string, string>, body: () => Promise<void>) => {
 		Object.assign(process.env, vars);
@@ -647,7 +644,7 @@ describe("tool watchers", () => {
 		const { ext, turn, note } = await load(distill);
 		await withEnv({ FAKE_PI_HANG: "1" }, async () => {
 			await turn("always use uv");
-			for (let tries = 0; tries < 100 && !fs.existsSync(record); tries++) await new Promise((resolve) => setTimeout(resolve, 20));
+			await eventually(() => fs.existsSync(record), 30_000);
 			await ext.fire("session_shutdown", {});
 			assert.match((await settle(note))!, /Distill watcher call failed: signal SIGTERM/);
 		});
@@ -658,7 +655,7 @@ describe("tool watchers", () => {
 		const { ext, calls, turn, note } = await load({ ...distill, maintenance: true, maintenanceWatcher: true, watcherModel: "cheap/small" });
 		await withEnv({ FAKE_PI_HANG: "1" }, async () => {
 			await turn("why is this broken again, always use uv");
-			for (let tries = 0; tries < 100 && !fs.existsSync(record); tries++) await new Promise((resolve) => setTimeout(resolve, 20));
+			await eventually(() => fs.existsSync(record), 30_000);
 			assert.match((await settle(note, /ignored issue/))!, /ignored issue: "why is this broken again"/);
 			await turn("next");
 			assert.equal(calls.length, 2);
@@ -675,7 +672,7 @@ describe("tool watchers", () => {
 		fs.rmSync(record, { force: true });
 		await withEnv({ FAKE_PI_HANG: "1", FAKE_PI_START: "1" }, async () => {
 			await turn("always use uv");
-			for (let tries = 0; tries < 100 && !fs.existsSync(record); tries++) await new Promise((resolve) => setTimeout(resolve, 20));
+			await eventually(() => fs.existsSync(record), 30_000);
 			await new Promise((resolve) => setTimeout(resolve, 100));
 			await ext.fire("session_shutdown", {});
 			await settle(note);
@@ -764,7 +761,7 @@ describe("tool watchers", () => {
 		fs.rmSync(record, { force: true });
 		const { turn, note } = await load({ maintenance: false, memoryWatcher: true, memoryWatcherModel: "cheap/small", watchers: [custom] });
 		await turn("always use uv");
-		await settle(note);
+		await settle(note, /memory candidate/);
 		assert.ok(!fs.existsSync(record));
 	});
 
@@ -789,7 +786,7 @@ describe("tool watchers", () => {
 		const custom = { name: "linker", flags: { memory_added: "a fact it wrote." }, tools: ["mcp__memory__search_nodes"], after: "memory", model: "cheap/small", context: ["slow-known"] };
 		const { ext, turn, note } = await load({ maintenance: false, memoryWatcher: true, memoryWatcherModel: "cheap/small", watchers: [custom] });
 		await turn("always use uv");
-		for (let tries = 0; tries < 100 && !asked; tries++) await new Promise((resolve) => setTimeout(resolve, 20));
+		await eventually(() => asked, 30_000);
 		await ext.fire("session_shutdown", {});
 		release("issue 7 tracks uv");
 		assert.match((await settle(note, /memory candidate/))!, /- memory candidate: "always use uv"/);
