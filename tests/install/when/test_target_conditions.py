@@ -14,7 +14,7 @@ from fai_core.definitions.ai.frontends.kiro import Kiro
 from fai_core.definitions.ai.frontends.opencode import Opencode
 from fai_core.definitions.ai.frontends.pi import Pi
 import pytest
-from support.frontends import new_frontend
+from support.frontends import add_spawn_tool, new_frontend
 
 from llm_prompts.install import main as install_main
 from llm_prompts.size.guard import measured_skill_gate
@@ -92,6 +92,7 @@ def test_a_new_frontend_like_pi_installs_the_delegation_prompts(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     frontend = new_frontend(monkeypatch, like=Pi)
+    add_spawn_tool(tmp_path / "overlay", frontend)
 
     headings = _installed_headings(tmp_path, monkeypatch, frontend)
 

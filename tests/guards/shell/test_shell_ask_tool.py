@@ -9,11 +9,12 @@ from cline_hooks.handlers.commands import check_rules, extract_commands
 from fai_core import ToolRole
 from fai_core.definitions.ai.frontends.pi import Pi
 import pytest
-from support.frontends import new_frontend
+from support.frontends import new_frontend, render_text
 
 from llm_prompts import frontends
 from llm_prompts.guards import gate, shell_rules
 from llm_prompts.guards.shell_rules import ShellRules
+from llm_prompts.render.core.frontend import frontend_has_tool_role
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -30,11 +31,12 @@ def volume_message(monkeypatch: pytest.MonkeyPatch, env_key: str, value: str) ->
 
 
 ASK_TOOLS = {
-    name: frontends.get(name).tool_name(ToolRole.ASK_QUESTION)
+    name: render_text("{{ tool_name(ToolRole.ASK_QUESTION) }}", frontends.get(name))
     for name in frontends.names()
+    if frontend_has_tool_role(frontends.get(name), ToolRole.ASK_QUESTION)
 }
-WITH_ASK_TOOL = [name for name, tool in ASK_TOOLS.items() if tool]
-WITHOUT_ASK_TOOL = [name for name, tool in ASK_TOOLS.items() if not tool]
+WITH_ASK_TOOL = list(ASK_TOOLS)
+WITHOUT_ASK_TOOL = [name for name in frontends.names() if name not in ASK_TOOLS]
 SESSIONS = [("CLINE_HOOKS_FRONTEND", name, name) for name in WITH_ASK_TOOL] + [
     (key, "1", name) for key, name in gate._AGENT_SHELL_ENV.items()
 ]
@@ -53,7 +55,7 @@ def test_volume_message_names_no_tool_for_a_frontend_without_an_ask_tool(
 ) -> None:
     message = volume_message(monkeypatch, "CLINE_HOOKS_FRONTEND", frontend)
     assert "tool" not in message
-    assert not any(tool in message for tool in ASK_TOOLS.values() if tool)
+    assert not any(tool in message for tool in ASK_TOOLS.values())
 
 
 def test_volume_message_names_the_ask_tool_a_runtime_feature_gives(

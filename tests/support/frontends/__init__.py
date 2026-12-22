@@ -13,6 +13,8 @@ from llm_prompts.render.core.features import build_features
 from llm_prompts.render.template import substitute_variables
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from fai_core import Frontend
     import pytest
 
@@ -42,6 +44,16 @@ def new_frontend(  # ruff: ignore[non-empty-init-module]
         frontends.add_copy_spec(spec, name, like.name, overrides),
     )
     return frontends.get(name)
+
+
+def add_spawn_tool(overlay: Path, frontend: type[Frontend]) -> None:  # ruff: ignore[non-empty-init-module]
+    """Give ``frontend`` a fork tool that spawns agents, from an overlay extension."""
+    entry = overlay / frontend.name / "extensions" / "entry.ts"
+    entry.parent.mkdir(parents=True)
+    entry.write_text(
+        "// Entry.\n// Tools: fork (params: model) (role: spawn-agent)\n",
+        encoding="utf-8",
+    )
 
 
 def render_text(  # ruff: ignore[non-empty-init-module]

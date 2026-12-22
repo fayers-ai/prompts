@@ -6,6 +6,9 @@ resolution-markers = [
     "python_full_version < '3.15'",
 ]
 
+[manifest]
+overrides = [{ name = "fai-core", specifier = ">=0.11.0" }]
+
 [[package]]
 name = "annotated-types"
 version = "0.8.0"
@@ -99,10 +102,11 @@ wheels = [
 
 [[package]]
 name = "cline-hooks"
-version = "0.18.0"
-source = { git = "https://github.com/fayers-ai/hooks.git#9cddeacff27463d09eac10d3b275c3a324895f63" }
+version = "0.21.0"
+source = { git = "https://github.com/fayers-ai/hooks.git#1209759561d5288417d31996f6244a2e8c3e128f" }
 dependencies = [
     { name = "bashlex" },
+    { name = "fai-core" },
     { name = "pluggy" },
     { name = "pydantic" },
     { name = "pydantic-settings" },
@@ -248,11 +252,11 @@ wheels = [
 
 [[package]]
 name = "fai-core"
-version = "0.9.0"
+version = "0.11.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/9f/1a/7b1ed0398028010959dfb24a54285d681f740b8e8878d0515aa9d0b1f788/fai_core-0.9.0.tar.gz", hash = "sha256:6c5467e73fcb731adea0bec02f40a63aa21d8893c14c69e3db638222017adb97", size = 114103, upload-time = "2026-12-21T09:43:53.584Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/05/0a/e828605f35ed0cd4a96b6ac865e2cac1c4c7d73a7c0146fd209edf11a774/fai_core-0.11.0.tar.gz", hash = "sha256:81ce392813c4b8e23b9fd93c8553b4539a7aef269330aa79f3d384d2b6d6e5f1", size = 111839, upload-time = "2026-12-22T20:09:22.339Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/94/4a/08b1c400a6d2a2ce34678802d2d6f3a4373f15e028b9ee8c6ef333007391/fai_core-0.9.0-py3-none-any.whl", hash = "sha256:df72a79b09e2bac22bb6b3b048c39846f729c7759bcea532bdf728cc2c8fe8b8", size = 64901, upload-time = "2026-12-21T09:43:52.501Z" },
+    { url = "https://files.pythonhosted.org/packages/94/b0/36260aae561039000c88b8614c9262b40ef8ad4271ec128057d871caeaea/fai_core-0.11.0-py3-none-any.whl", hash = "sha256:f993af26942c0e1252da75a5ad00f45bca7b8249fa4fa9e09e3f59f20136862f", size = 59499, upload-time = "2026-12-22T20:09:21.205Z" },
 ]
 
 [[package]]
@@ -501,7 +505,7 @@ dev = [
 requires-dist = [
     { name = "bashlex", specifier = ">=0.18" },
     { name = "cline-hooks", git = "https://github.com/fayers-ai/hooks.git" },
-    { name = "fai-core", specifier = ">=0.9.0" },
+    { name = "fai-core", specifier = ">=0.11.0" },
     { name = "jinja2", specifier = ">=3.1.6" },
     { name = "rich", specifier = ">=15.0.0" },
     { name = "textual", specifier = ">=8.2.8" },

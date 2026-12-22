@@ -97,6 +97,20 @@ class TestSkillGuard:
 
 
 class TestSkillPathInBlock:
+    def test_first_read_only_git_delivers_the_git_skill_so_a_later_commit_runs(
+        self, skill_commands: Path
+    ) -> None:
+        skill = skill_commands / "git-usage" / "SKILL.md"
+        skill.parent.mkdir(parents=True)
+        skill.write_text("use git carefully")
+        result = _pre_shell("git status")
+        assert result is not None
+        assert result.block is None
+        assert result.skills is not None
+        assert "use git carefully" in result.skills["git-usage"]
+        assert _pre_shell("git status") is None
+        assert _pre_shell("git commit --fixup=abc") is None
+
     def test_pi_blocks_the_command_with_the_installed_skill_text_until_read(
         self, skill_commands: Path
     ) -> None:

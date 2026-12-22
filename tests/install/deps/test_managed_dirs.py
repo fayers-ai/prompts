@@ -1,4 +1,4 @@
-"""Tests for the fai-core 0.9 pin and the managed folders it must not widen."""
+"""Tests for the fai-core 0.11 pin and the managed folders it must not widen."""
 
 from __future__ import annotations
 
@@ -24,16 +24,16 @@ def _locked_fai_core() -> dict[str, object]:
     return dict(package)
 
 
-def test_fai_core_floor_is_0_9_0_from_pypi() -> None:
+def test_fai_core_floor_is_0_11_0_from_pypi() -> None:
     project = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))
     entries = [
         d for d in project["project"]["dependencies"] if re.match(r"fai-core\b", d)
     ]
-    assert [e.replace(" ", "") for e in entries] == ["fai-core>=0.9.0"]
+    assert [e.replace(" ", "") for e in entries] == ["fai-core>=0.11.0"]
     assert "fai-core" not in project.get("tool", {}).get("uv", {}).get("sources", {})
 
     package = _locked_fai_core()
-    assert re.fullmatch(r"0\.9\.\d+", str(package["version"]))
+    assert re.fullmatch(r"0\.11\.\d+", str(package["version"]))
     assert package["source"] == {"registry": "https://pypi.org/simple"}
 
 

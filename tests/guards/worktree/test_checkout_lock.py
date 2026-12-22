@@ -12,7 +12,12 @@ from unittest.mock import MagicMock, patch
 
 from cline_hooks._main import _run_hook, main
 from cline_hooks.core.host.install import binary_names
-from cline_hooks.core.plugin import HookResult, plugins_override
+from cline_hooks.core.plugin import (
+    HookResult,
+    HooksPlugin,
+    collect_hook_results,
+    plugins_override,
+)
 from cline_hooks.core.protocol import set_protocol
 from cline_hooks.core.vocabulary import CanonicalTool
 from cline_hooks.frontends.pi import PiProtocol
@@ -21,6 +26,7 @@ import pytest
 
 from llm_prompts.guards.worktree.checkout_lock import (
     LOCK_TTL_SECONDS,
+    UNLOCK_COMMAND,
     CheckoutLockPlugin,
     _git_dir_of,
 )
@@ -62,6 +68,9 @@ def primary(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(
         "llm_prompts.guards.worktree.checkout_lock._git_dir_of", git_dir_of
     )
+    monkeypatch.setattr(
+        "cline_hooks.core.shared.checkout_locks._git_dir_of", git_dir_of
+    )
     return trees[0]
 
 
@@ -75,17 +84,35 @@ def _fire(hook: str, root: Path, session: str, **kwargs: object) -> HookResult |
     )
 
 
-def _edit(root: Path, session: str, name: str) -> HookResult | None:
-    return _fire(
+def _accepted(
+    result: HookResult | None,
+    root: Path,
+    session: str,
+    tool: str,
+    parameters: dict[str, Any],
+) -> HookResult | None:
+    """Return the check's result, or the accepted call's lock-taking result."""
+    if result is not None and result.block:
+        return result
+    taken = _fire("ToolAccepted", root, session, tool_name=tool, parameters=parameters)
+    return taken if taken is not None and taken.block else result
+
+
+def _edit(root: Path, session: str, name: str, *extra: str) -> HookResult | None:
+    parameters: dict[str, Any] = {"path": name}
+    if extra:
+        parameters["paths"] = [name, *extra]
+    result = _fire(
         "PreToolUse",
         root,
         session,
         tool_name=CanonicalTool.EDIT,
-        parameters={"path": name},
+        parameters=parameters,
     )
+    return _accepted(result, root, session, CanonicalTool.EDIT, parameters)
 
 
-def _shell(root: Path, session: str, command: str) -> HookResult | None:
+def _check_shell(root: Path, session: str, command: str) -> HookResult | None:
     return _fire(
         "PreShell",
         root,
@@ -94,6 +121,23 @@ def _shell(root: Path, session: str, command: str) -> HookResult | None:
         command=command,
         parameters={"command": command, "timeout": 5},
     )
+
+
+def _accept(root: Path, session: str, command: str) -> HookResult | None:
+    return _fire(
+        "ToolAccepted",
+        root,
+        session,
+        tool_name=CanonicalTool.SHELL,
+        parameters={"command": command},
+    )
+
+
+def _shell(root: Path, session: str, command: str) -> HookResult | None:
+    result = _check_shell(root, session, command)
+    if result is not None and result.updated_input is not None:
+        command = str(result.updated_input["command"])
+    return _accepted(result, root, session, CanonicalTool.SHELL, {"command": command})
 
 
 @pytest.mark.parametrize("command", UNSUPPORTED_SYNTAX)
@@ -138,6 +182,13 @@ def test_another_session_is_blocked_only_by_a_conflicting_lock(
         assert _shell(primary, "s1", second) is None
 
 
+def test_an_edit_of_several_files_locks_each_of_them(primary: Path) -> None:
+    _edit(primary, "s1", "a.txt", "b.txt")
+    result = _edit(primary, "s2", "b.txt")
+    assert result is not None
+    assert result.block
+
+
 def test_lock_is_free_after_the_ttl(primary: Path) -> None:
     _shell(primary, "s1", COMMIT)
     with patch(
@@ -147,9 +198,21 @@ def test_lock_is_free_after_the_ttl(primary: Path) -> None:
         assert _edit(primary, "s2", "a.txt") is None
 
 
+def _unlock(
+    primary: Path, monkeypatch: pytest.MonkeyPatch, session: str, args: str
+) -> None:
+    rewritten = _shell(primary, session, f"{binary_names()[0]} unlock {args}".rstrip())
+    assert rewritten is not None
+    assert rewritten.updated_input is not None
+    assert rewritten.updated_input["timeout"] == 5
+    monkeypatch.chdir(primary)
+    monkeypatch.setattr("sys.argv", shlex.split(rewritten.updated_input["command"]))
+    with pytest.raises(SystemExit):
+        main()
+
+
 @pytest.mark.parametrize(
-    ("args", "freed", "kept"),
-    [("unlock a.txt", "a.txt", "b.txt"), ("unlock", "b.txt", None)],
+    ("args", "freed", "kept"), [("a.txt", "a.txt", "b.txt"), ("", "b.txt", None)]
 )
 def test_unlock_drops_the_sessions_locks(
     primary: Path,
@@ -160,16 +223,32 @@ def test_unlock_drops_the_sessions_locks(
 ) -> None:
     _edit(primary, "s1", "a.txt")
     _edit(primary, "s1", "b.txt")
-    rewritten = _shell(primary, "s1", f"{binary_names()[0]} {args}")
-    assert rewritten is not None
-    assert rewritten.updated_input is not None
-    assert rewritten.updated_input["timeout"] == 5
-    monkeypatch.chdir(primary)
-    monkeypatch.setattr("sys.argv", shlex.split(rewritten.updated_input["command"]))
-    with pytest.raises(SystemExit):
-        main()
+    _unlock(primary, monkeypatch, "s1", args)
     assert _edit(primary, "s2", freed) is None
     assert kept is None or _edit(primary, "s2", kept) is not None
+
+
+def test_unlock_never_drops_another_sessions_lock(
+    primary: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    linked = primary.with_name("linked")
+    (linked / ".git").touch()
+    _edit(primary, "s1", "a.txt")
+    _shell(primary, "s1", f"cd {linked} && {COMMIT}")
+    _unlock(primary, monkeypatch, "s2", "a.txt")
+    _unlock(primary, monkeypatch, "s2", str(linked))
+    assert _edit(primary, "s2", "a.txt") is not None
+    assert _shell(primary, "s2", f"cd {linked} && {COMMIT}") is not None
+
+
+def test_unlock_of_a_worktree_drops_the_sessions_whole_tree_lock(
+    primary: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    linked = primary.with_name("linked")
+    (linked / ".git").touch()
+    _shell(primary, "s1", f"cd {linked} && {COMMIT}")
+    _unlock(primary, monkeypatch, "s1", str(linked))
+    assert _shell(primary, "s2", f"cd {linked} && {COMMIT}") is None
 
 
 def _hook(frontend: str, session: str, cwd: Path, event: str, command: str = "") -> int:
@@ -259,3 +338,72 @@ def test_a_server_that_read_the_metadata_survives_its_removal(primary: Path) -> 
         side_effect=importlib.metadata.PackageNotFoundError,
     ):
         assert _shell(primary, "s1", "echo hi") is None
+
+
+class _Blocker(HooksPlugin):
+    def on_hook(
+        self, hook_name: str, *, logger: logging.Logger, **kwargs: object
+    ) -> HookResult | None:
+        return HookResult(block="no")
+
+
+def test_a_call_another_plugin_blocks_takes_no_lock(primary: Path) -> None:
+    result = collect_hook_results(
+        [CheckoutLockPlugin(), _Blocker()],
+        "PreToolUse",
+        task_id="s1",
+        workspace_roots=[str(primary)],
+        tool_name=CanonicalTool.EDIT,
+        parameters={"path": "a.txt"},
+    )
+    assert result.block == "no"
+    assert _edit(primary, "s2", "a.txt") is None
+
+
+def test_a_blocked_compound_command_leaves_no_lock_from_its_earlier_commands(
+    primary: Path,
+) -> None:
+    _shell(primary, "s1", "echo hi > b.txt")
+    result = _shell(primary, "s2", f"{WRITE} && echo hi > b.txt")
+    assert result is not None
+    assert result.block
+    assert _edit(primary, "s3", "a.txt") is None
+
+
+def test_a_batch_that_loses_a_race_takes_no_lock(primary: Path) -> None:
+    command = f"{WRITE} && echo hi > b.txt"
+    assert _check_shell(primary, "s2", command) is None
+    _accept(primary, "s1", "echo hi > b.txt")
+    result = _accept(primary, "s2", command)
+    assert result is not None
+    assert result.block
+    assert _accept(primary, "s3", WRITE) is None
+
+
+def test_writes_before_an_unlock_are_checked_and_locked(primary: Path) -> None:
+    command = f"{WRITE} && {UNLOCK_COMMAND}"
+    result = _shell(primary, "s1", command)
+    assert result is not None
+    assert result.updated_input is not None
+    assert _edit(primary, "s2", "a.txt") is not None
+    blocked = _check_shell(primary, "s2", command)
+    assert blocked is not None
+    assert blocked.block
+
+
+def test_only_taking_a_lock_needs_writable_lock_state(
+    primary: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _shell(primary, "s2", WRITE)
+
+    def refuse(*_: object, **__: object) -> None:
+        raise OSError("lock state is not writable")
+
+    monkeypatch.setattr(
+        "llm_prompts.guards.worktree.checkout_lock.updated_json", refuse
+    )
+    assert _shell(primary, "s1", "ls -l") is None
+    assert _edit(primary, "s1", str(primary.parent / "loose.txt")) is None
+    result = _check_shell(primary, "s1", WRITE)
+    assert result is not None
+    assert result.block

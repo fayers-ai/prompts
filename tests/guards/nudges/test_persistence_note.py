@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import logging
 
-from cline_hooks.core.vocabulary import PluginScope
+from cline_hooks.core.vocabulary import CanonicalHook, CanonicalTool, PluginScope
 from cline_hooks.state.track.memory import record_mcp_call
 import pytest
 
 from llm_prompts.guards.nudges.persistence import PersistencePlugin
+from llm_prompts.guards.nudges.tracking import TrackingPlugin
+from llm_prompts.guards.nudges.turns import mark_edited
 
 
 @pytest.mark.parametrize(
@@ -32,3 +34,23 @@ def test_failure_note_label_and_error(
     )
     got = hook_result.notes[0] if hook_result else None
     assert (got is None) if note is None else (got or "").startswith(note)
+
+
+def test_an_edit_observation_write_clears_the_session_end_warning() -> None:
+    mark_edited("task-1")
+    TrackingPlugin().on_hook(
+        PluginScope.TRACK_TOOL_USE,
+        logger=logging.getLogger("test"),
+        task_id="task-1",
+        tool_name=CanonicalTool.MCP,
+        mcp_tool_name="edit_observation",
+        parameters={"server_name": "memory", "tool_name": "edit_observation"},
+    )
+    result = PersistencePlugin().on_hook(
+        CanonicalHook.POST_TOOL_USE,
+        logger=logging.getLogger("test"),
+        task_id="task-1",
+        tool_name="use_skill",
+        parameters={"skill": "session-end"},
+    )
+    assert result is None

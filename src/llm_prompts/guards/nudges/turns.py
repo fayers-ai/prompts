@@ -1,18 +1,18 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from cline_hooks.core.state import PluginStateStore, counter
 
 
 @dataclass
 class _TurnsState:
-    """Per-session turn count, edit and ask flags, and whether subagents ran at the last Stop."""
+    """Per-session turn count, edit and ask flags, and the subagents live at the last Stop."""
 
     count: int = counter()
     edited: bool = False
     asked: bool = False
-    awaiting_delegates: bool = False
+    live_at_stop: list[str] = field(default_factory=list)
 
 
 _store: PluginStateStore[_TurnsState] = PluginStateStore(
