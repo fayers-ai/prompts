@@ -195,6 +195,10 @@ def _run_watch(args: argparse.Namespace) -> int:
     from .watch.core.runner import watch
     from .watch.core.source import WatchError
 
+    if args.source == "serve":
+        from .watch.core.serve import run
+
+        return run(args.interval)
     source_type = sources()[args.source]
     try:
         expand(args.until, source_type.aliases, getattr(source_type, "values", {}))
