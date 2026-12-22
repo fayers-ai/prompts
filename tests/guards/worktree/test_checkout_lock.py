@@ -138,6 +138,20 @@ def test_another_session_is_blocked_only_by_a_conflicting_lock(
         assert _shell(primary, "s1", second) is None
 
 
+def test_an_edit_of_several_files_locks_each_of_them(primary: Path) -> None:
+    parameters = {"path": "a.txt", "paths": ["a.txt", "b.txt"]}
+    _fire(
+        "PreToolUse",
+        primary,
+        "s1",
+        tool_name=CanonicalTool.EDIT,
+        parameters=parameters,
+    )
+    result = _edit(primary, "s2", "b.txt")
+    assert result is not None
+    assert result.block
+
+
 def test_lock_is_free_after_the_ttl(primary: Path) -> None:
     _shell(primary, "s1", COMMIT)
     with patch(

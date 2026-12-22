@@ -183,10 +183,9 @@ def _pre_tool_use(kwargs: PreToolUseKwargs) -> HookResult | None:
     if kwargs.tool_name not in FILE_EDIT_TOOLS:
         return None
     params = parameters_for(kwargs.tool_name, kwargs.parameters)
-    path = params.path if isinstance(params, FileEditParameters) else None
-    message = path and _claim(
-        [resolve_target(path, _base(kwargs.workspace_roots))], kwargs.task_id
-    )
+    edited = params.all_paths if isinstance(params, FileEditParameters) else []
+    base = _base(kwargs.workspace_roots)
+    message = _claim([resolve_target(path, base) for path in edited], kwargs.task_id)
     return HookResult(block=message) if message else None
 
 

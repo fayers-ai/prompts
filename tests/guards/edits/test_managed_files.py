@@ -114,6 +114,15 @@ class TestManagedFileWriteGuard:
         assert result is not None
         assert "source file" in cast("str", result.get("errorMessage", "")).lower()
 
+    def test_edit_of_several_files_blocked_for_a_managed_one(self) -> None:
+        unmanaged = "/Users/test/.claude/rules/my-custom-rule.md"
+        result = _run(
+            "replace_in_file",
+            {"path": unmanaged, "paths": [unmanaged, self._MANAGED_FILE]},
+        )
+        assert result is not None
+        assert self._MANAGED_FILE in cast("str", result.get("errorMessage", ""))
+
     def test_edit_blocked_message_names_resolved_source(
         self, mocker: MockerFixture
     ) -> None:
