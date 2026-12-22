@@ -2,11 +2,44 @@
 
 from __future__ import annotations
 
+import json
 from operator import itemgetter
 from typing import Any
 
+from llm_prompts.watch.sources.github_triage import _gh
+
 IDLE_SECONDS = 86400
 FAILED = frozenset({"failure", "timed_out", "startup_failure"})
+
+_ENTRY_QUERY = (
+    "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,"
+    "name:$name){pullRequest(number:$number){mergeQueueEntry{id}}}}"
+)
+
+
+def in_queue(slug: str, number: int) -> bool:
+    """Tell whether GitHub holds a merge queue entry for the pull request.
+
+    Returns:
+        True when the pull request has a ``mergeQueueEntry``.
+    """
+    owner, name = slug.split("/", 1)
+    pull = json.loads(
+        _gh(
+            "api",
+            "graphql",
+            "-f",
+            f"query={_ENTRY_QUERY}",
+            "-F",
+            f"owner={owner}",
+            "-F",
+            f"name={name}",
+            "-F",
+            f"number={number}",
+        )
+        or "{}"
+    )["data"]["repository"]["pullRequest"]
+    return bool(pull and pull.get("mergeQueueEntry"))
 
 
 def queue_failed(runs: list[dict[str, Any]], number: int, since: str = "") -> bool:

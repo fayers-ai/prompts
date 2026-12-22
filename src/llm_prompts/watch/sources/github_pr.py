@@ -24,7 +24,7 @@ from .pr.reviews import (
     review_required,
     thread_resolution_required,
 )
-from .pr.mq.queue import IDLE_SECONDS, last_activity, queue_failed
+from .pr.mq.queue import IDLE_SECONDS, in_queue, last_activity, queue_failed
 from .pr.reactions import react
 from .pr.jobs import ADVISORY_JOBS, advisory_job, ignored_statuses, workflow_run_id
 from .pr.runs import current_runs, latest_by_name
@@ -551,6 +551,7 @@ class GithubPrSource(CachedRest):
                 self._dequeues(queue_events, lambda: self._get(pulls)[0]["merged"])
                 and not pull.get("draft")
                 and not queued
+                and not in_queue(self._repo, self._number)
             ).lower(),
             "missing_checks": str(missing_checks).lower(),
             "queue_failed": str(
