@@ -40,8 +40,8 @@ REAPPLY_INSTRUCTION = (
 
 RESOLVE_WORKTREE_INSTRUCTION = (
     "Resolve the waiting conflict now, in this turn: edit its files in that worktree,"
-    " `git add` them, then rerun `fai-prompts update`, which replays"
-    " the resolution onto local main."
+    " `git add` them, then rerun `fai-prompts update` from the repo root."
+    " It replays the resolution onto local main."
     " Do it yourself in this session, never through a writer fork."
     " Ask the user only where a resolution needs their judgment."
 )

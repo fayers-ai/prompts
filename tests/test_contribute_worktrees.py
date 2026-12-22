@@ -821,7 +821,10 @@ def test_update_still_reinstalls_when_a_copy_conflicts_and_names_the_worktree(
     work = main_sync.resolve_worktree(project.repo)
     assert "[tool] left some copies out of main: " in out
     assert "feat/a: not copied into main: it conflicts" in out
-    assert f"left in {work}: resolve the files there, git add them, then rerun" in out
+    assert (
+        f"left in {work}: resolve the files there, git add them, then rerun it from the repo root"
+        in out
+    )
     assert git(work, "diff", "--name-only", "--diff-filter=U") == "base.txt"
 
 

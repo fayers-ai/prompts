@@ -30,7 +30,9 @@ _MERGE_FILE_MAX_CONFLICTS = 127
 RESOLVE_WORKTREE = "llm-prompts-resolve"
 _RESOLUTIONS_REF = "refs/llm-prompts/resolutions"
 _RESOLUTION_FILE = "llm-prompts-resolution"
-_RESOLVE_STEPS = "resolve the files there, git add them, then rerun"
+_RESOLVE_STEPS = (
+    "resolve the files there, git add them, then rerun it from the repo root"
+)
 _RERERE = ("-c", "rerere.enabled=true", "-c", "rerere.autoUpdate=true")
 UPSTREAM = "refs/llm-prompts/upstream"
 _PINNED_REF = "refs/llm-prompts/pinned"
