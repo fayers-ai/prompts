@@ -1170,7 +1170,7 @@ def test_update_warns_about_unrecorded_branches_with_work_not_on_origin_main(
             " are not recorded: feat/new, feat/s, feat/b."
             " To copy a checked-out one into main, record it with"
             " `fai-prompts contribute sync --tool tool --branch BRANCH`."
-            " To delete one that no worktree has checked out, discarding its unlanded commits, run"
+            " To delete one, discarding its unlanded commits, run"
             " `fai-prompts contribute prune-unrecorded --tool tool --drop BRANCH`."
         )
     ]
@@ -5995,15 +5995,221 @@ def test_prune_unrecorded_drop_removes_a_named_unlanded_branch_only(
 ) -> None:
     _loose_branch(project, "feat/work", "feat: work")
     _loose_branch(project, "feat/other", "feat: other")
-    project.worktree("feat/checked-out")
 
     status = contribute.prune_unrecorded_targets(
-        project.targets, False, ("feat/work", "feat/checked-out", "main")
+        project.targets, False, ("feat/work", "main")
     )
 
     assert status == 1
     assert "feat/work" not in _branches(project)
-    assert {"feat/other", "feat/checked-out", "main"} <= _branches(project)
+    assert {"feat/other", "main"} <= _branches(project)
+
+
+def test_prune_unrecorded_drop_removes_a_clean_worktree_and_keeps_its_commits(
+    project: Project,
+) -> None:
+    path = project.worktree("feat/kept", "feat: kept")
+    tip = git(project.repo, "rev-parse", "feat/kept")
+
+    assert (
+        contribute.prune_unrecorded_targets(project.targets, False, ("feat/kept",)) == 0
+    )
+
+    assert not path.exists()
+    assert "feat/kept" not in _branches(project)
+    assert git(project.repo, "rev-parse", "backup/feat/kept") == tip
+
+
+def test_prune_unrecorded_drop_refuses_a_dirty_worktree(project: Project) -> None:
+    path = project.worktree("feat/dirty", "feat: dirty")
+    (path / "scratch.txt").write_text("x\n")
+
+    assert (
+        contribute.prune_unrecorded_targets(project.targets, False, ("feat/dirty",))
+        == 1
+    )
+
+    assert path.exists()
+    assert "feat/dirty" in _branches(project)
+
+
+def test_prune_unrecorded_drop_refuses_a_worktree_with_ignored_files(
+    project: Project,
+) -> None:
+    path = project.worktree("feat/ign", "feat: ign")
+    (path / ".gitignore").write_text(".env\n")
+    git(path, "add", ".gitignore")
+    git(path, "commit", "-m", "ignore env")
+    (path / ".env").write_text("SECRET=1\n")
+
+    assert (
+        contribute.prune_unrecorded_targets(project.targets, False, ("feat/ign",)) == 1
+    )
+
+    assert (path / ".env").exists()
+    assert "feat/ign" in _branches(project)
+
+
+def test_prune_unrecorded_drop_refuses_the_worktree_it_runs_in(
+    project: Project, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = project.worktree("feat/here", "feat: here")
+    monkeypatch.chdir(path)
+
+    assert (
+        contribute.prune_unrecorded_targets(project.targets, False, ("feat/here",)) == 1
+    )
+
+    assert path.exists()
+    assert "feat/here" in _branches(project)
+    assert "backup/feat/here" not in _branches(project)
+
+
+@pytest.mark.parametrize(
+    ("marker", "content"),
+    [
+        ("rebase-merge/head-name", "refs/heads/feat/mid\n"),
+        ("rebase-apply/head-name", "refs/heads/feat/mid\n"),
+        ("BISECT_START", "feat/mid\n"),
+    ],
+)
+def test_prune_unrecorded_keeps_the_branch_of_a_detached_worktree_mid_operation(
+    project: Project, marker: str, content: str
+) -> None:
+    path = project.worktree("feat/mid")
+    git(path, "checkout", "-q", "--detach")
+    gitdir = Path(git(path, "rev-parse", "--absolute-git-dir"))
+    (gitdir / marker).parent.mkdir(exist_ok=True)
+    (gitdir / marker).write_text(content)
+
+    assert contribute.prune_unrecorded_targets(project.targets, True, ()) == 0
+    assert (
+        contribute.prune_unrecorded_targets(project.targets, False, ("feat/mid",)) == 1
+    )
+
+    assert "feat/mid" in _branches(project)
+    assert path.exists()
+
+
+def test_prune_unrecorded_refusal_names_a_missing_worktree_and_ignored_files(
+    project: Project, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _loose_branch(project, "feat/gone", "feat: gone")
+
+    contribute.prune_unrecorded_targets(project.targets, False, ("feat/missing",))
+
+    out = capsys.readouterr().out
+    assert "missing" in out
+    assert "ignored" in out
+
+
+def test_prune_unrecorded_drop_refuses_when_the_backup_name_holds_other_work(
+    project: Project,
+) -> None:
+    path = project.worktree("feat/kept", "feat: kept")
+    git(project.repo, "branch", "backup/feat/kept", "main")
+
+    assert (
+        contribute.prune_unrecorded_targets(project.targets, False, ("feat/kept",)) == 1
+    )
+
+    assert path.exists()
+    assert "feat/kept" in _branches(project)
+    assert git(project.repo, "rev-parse", "backup/feat/kept") == git(
+        project.repo, "rev-parse", "main"
+    )
+
+
+def test_prune_unrecorded_drop_refuses_a_worktree_whose_directory_is_gone(
+    project: Project,
+) -> None:
+    path = project.worktree("feat/gone", "feat: gone")
+    shutil.rmtree(path)
+
+    assert (
+        contribute.prune_unrecorded_targets(project.targets, False, ("feat/gone",)) == 1
+    )
+
+    assert "feat/gone" in _branches(project)
+
+
+def test_prune_unrecorded_drop_keeps_the_branch_when_the_worktree_cannot_be_removed(
+    project: Project,
+) -> None:
+    path = project.worktree("feat/locked", "feat: locked")
+    git(project.repo, "worktree", "lock", str(path))
+
+    assert (
+        contribute.prune_unrecorded_targets(project.targets, False, ("feat/locked",))
+        == 1
+    )
+
+    assert path.exists()
+    assert "feat/locked" in _branches(project)
+    assert "backup/feat/locked" not in _branches(project)
+
+
+def test_prune_unrecorded_drop_refuses_a_branch_checked_out_in_the_primary_checkout(
+    project: Project,
+) -> None:
+    _loose_branch(project, "feat/here", "feat: here")
+    git(project.repo, "checkout", "-q", "feat/here")
+
+    assert (
+        contribute.prune_unrecorded_targets(project.targets, False, ("feat/here",)) == 1
+    )
+
+    assert "feat/here" in _branches(project)
+
+
+def test_prune_unrecorded_drop_refuses_a_branch_also_checked_out_in_the_primary(
+    project: Project, tmp_path: Path
+) -> None:
+    _loose_branch(project, "feat/both", "feat: both")
+    git(project.repo, "checkout", "-q", "feat/both")
+    extra = tmp_path / "forced-primary"
+    git(project.repo, "worktree", "add", "--force", str(extra), "feat/both")
+
+    assert (
+        contribute.prune_unrecorded_targets(project.targets, False, ("feat/both",)) == 1
+    )
+
+    assert extra.exists()
+    assert "feat/both" in _branches(project)
+
+
+def test_prune_unrecorded_drop_refuses_a_branch_that_has_a_dirty_second_worktree(
+    project: Project, tmp_path: Path
+) -> None:
+    dirty = project.worktree("feat/two", "feat: two")
+    (dirty / "scratch.txt").write_text("work\n")
+    clean = tmp_path / "forced-clean"
+    git(project.repo, "worktree", "add", "--force", str(clean), "feat/two")
+
+    assert (
+        contribute.prune_unrecorded_targets(project.targets, False, ("feat/two",)) == 1
+    )
+
+    assert (dirty / "scratch.txt").exists()
+    assert clean.exists()
+    assert "feat/two" in _branches(project)
+
+
+@pytest.mark.parametrize("flag", ["--assume-unchanged", "--skip-worktree"])
+def test_prune_unrecorded_drop_refuses_a_worktree_with_hidden_edits(
+    project: Project, flag: str
+) -> None:
+    path = project.worktree("feat/hid", "feat: hid")
+    tracked = next(f for f in git(path, "ls-files").split() if f)
+    git(path, "update-index", flag, tracked)
+    (path / tracked).write_text("local edit\n")
+
+    assert (
+        contribute.prune_unrecorded_targets(project.targets, False, ("feat/hid",)) == 1
+    )
+
+    assert (path / tracked).read_text() == "local edit\n"
+    assert "feat/hid" in _branches(project)
 
 
 def test_unrecorded_warning_names_the_commands_that_act_on_the_named_branches(

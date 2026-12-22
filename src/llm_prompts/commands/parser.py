@@ -363,7 +363,7 @@ def _add_contribute_parser(
         "--drop",
         action="append",
         metavar="BRANCH",
-        help="Also delete this unrecorded branch even with unlanded work; repeatable. A checked-out, recorded or open-PR branch is refused.",
+        help="Also delete this unrecorded branch even with unlanded work; repeatable. A branch in a clean linked worktree is saved as backup/BRANCH and its worktree removed. A recorded, open-PR, primary-checkout, dirty-worktree or ignored-files worktree branch is refused.",
     )
 
     update_parser = contribute_sub.add_parser(
