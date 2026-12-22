@@ -457,6 +457,22 @@ def test_dates_spread_unstarted_issues_over_parallel_lanes(
     assert targets == {"2026-01-11"}
 
 
+def test_dates_in_progress_issue_holds_its_lane_before_unstarted_issues(
+    calls: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(batch, "configured", lambda name: 1)
+    big = 2000
+    calls["issues"]["OPEN"] += [
+        _node(1, [], Extra(status="In Progress", lines=big)),
+        _node(2, [], Extra(lines=big)),
+        _node(3, [], Extra(lines=big)),
+    ]
+    batch.run(["acme/app"], write=True, dates=True, today=TODAY)
+    by_issue = {i: {v["fieldId"]: v for v in vs} for i, vs in calls["writes"]}
+    targets = [by_issue[i]["f-target"]["dateValue"] for i in ("id2", "id3")]
+    assert sorted(targets) == ["2026-01-11", "2026-01-12"]
+
+
 def test_missing_field_is_skipped_with_a_log_line(
     calls: dict[str, Any], capsys: pytest.CaptureFixture[str]
 ) -> None:

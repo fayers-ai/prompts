@@ -227,6 +227,21 @@ class Writer:
         return values
 
 
+def _started_lanes(
+    ranked: list[Item], spans: set[tuple[str, int]], today: date
+) -> list[int]:
+    """Return the hours each lane still holds for In Progress issues."""
+    lanes = [0] * int(configured("work.max_in_flight"))
+    for item in ranked:
+        if (item.repo, item.number) in spans or item.status() != STARTED_STATUS:
+            continue
+        start = stored(item.values, START_FIELD).get("value")
+        begin = date.fromisoformat(start) if start else today
+        left = item.effort_hours - (today - begin).days * DAY_HOURS
+        lanes[lanes.index(min(lanes))] += max(0, left)
+    return lanes
+
+
 def _dates(ranked: list[Item], today: date) -> dict[tuple[str, int], dict[str, str]]:
     """Return the Start date and Target date to hold, by issue.
 
@@ -243,7 +258,7 @@ def _dates(ranked: list[Item], today: date) -> dict[tuple[str, int], dict[str, s
     spans = parent_dates.derivable(
         parents, set(by_key) - set(parents), parent_dates.stored_dates
     )
-    lanes = [0] * int(configured("work.max_in_flight"))
+    lanes = _started_lanes(ranked, spans, today)
     for item in ranked:
         if (item.repo, item.number) in spans:
             continue
