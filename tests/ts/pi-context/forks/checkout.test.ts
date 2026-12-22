@@ -13,15 +13,23 @@ useEnv({ PI_CODING_AGENT_DIR: agentDir, PI_CONTEXT_CHILD: undefined, PI_CONTEXT_
 fs.mkdirSync(path.join(agentDir, "pi-context"));
 fs.writeFileSync(path.join(agentDir, "pi-context", "forks.json"), JSON.stringify({ requireTier: false }));
 
-test("refuses a writer in a directory that is not a git checkout but holds one, naming the checkout to pass as target", async () => {
-	const pkg = path.join(workspace, "src", "Pkg");
+test("uses the one checkout below a non-checkout directory as a writer's checkout", async () => {
+	const root = fs.realpathSync(tempDir("fork-checkout-one"));
+	const pkg = path.join(root, "src", "Pkg");
 	fs.mkdirSync(pkg, { recursive: true });
 	execFileSync("git", ["init", "-q", pkg]);
-	const tools: Record<string, any> = {};
-	const pi = { on: () => {}, registerTool: (tool: any) => (tools[tool.name] = tool), appendEntry: () => {}, sendMessage: () => {}, getThinkingLevel: () => "high", getSettings: () => ({}), getActiveTools: () => ["read"], getAllTools: () => [] } as any;
-	registerFork(pi, [process.execPath, path.join(import.meta.dirname, "../../fixtures/fork-stub.mjs")], new Background(pi), async () => "SUMMARY");
-	const ctx = { cwd: workspace, isIdle: () => true, tools: [], getSystemPrompt: () => "", model: { provider: "prov", id: "mod" }, modelRegistry: { find: () => ({ contextWindow: 200_000 }), getAvailable: () => [] }, getContextUsage: () => ({ tokens: 1000, contextWindow: 200_000, percent: 0 }), sessionManager: { getBranch: () => [], getHeader: () => ({ type: "session", version: 3, id: "main-id", timestamp: "t", cwd: workspace }), getSessionId: () => "main-id" } };
-	await assert.rejects(tools.fork.execute("call-id", { task: "STUB_INSPECT", role: "writer", name: "nested" }, undefined, undefined, ctx), new RegExp(`^Error: ${workspace} is not a git checkout but holds the checkout ${pkg}: pass it as target, so the writer gets its own worktree$`));
+	assert.equal(await checkoutOf(root, true), pkg);
+	assert.equal(await checkoutOf(root, false), undefined);
+});
+
+test("refuses a writer in a directory that is not a git checkout but holds several, naming them", async () => {
+	const root = fs.realpathSync(tempDir("fork-checkout-two"));
+	const pkgs = ["A", "B"].map((name) => path.join(root, "src", name));
+	for (const pkg of pkgs) {
+		fs.mkdirSync(pkg, { recursive: true });
+		execFileSync("git", ["init", "-q", pkg]);
+	}
+	await assert.rejects(checkoutOf(root, true), new RegExp(`^Error: ${root} is not a git checkout but holds the checkouts ${pkgs.join(", ")}: pass one as target, so the writer gets its own worktree$`));
 });
 
 test("lets a writer work in a directory that holds only linked worktrees", async () => {
@@ -55,4 +63,19 @@ test("refuses a writer whose target is the update resolve worktree, naming fai-p
 	execFileSync("git", ["-C", repo, "worktree", "add", "-q", "-b", "resolve", tree]);
 	fs.writeFileSync(path.join(tree, "work.txt"), "x");
 	await assert.rejects(checkoutOf(tree, true, true), (error: Error) => /fai-prompts update/.test(error.message) && /git add/.test(error.message) && !/commit them there|git apply/.test(error.message));
+});
+
+test("starts a writer from a non-checkout directory holding one checkout in a worktree off that checkout", async () => {
+	const root = fs.realpathSync(tempDir("fork-nested-e2e"));
+	const pkg = path.join(root, "src", "Pkg");
+	fs.mkdirSync(pkg, { recursive: true });
+	execFileSync("git", ["init", "-q", pkg]);
+	execFileSync("git", ["-C", pkg, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "init"]);
+	const tools: Record<string, any> = {};
+	const pi = { on: () => {}, registerTool: (tool: any) => (tools[tool.name] = tool), appendEntry: () => {}, sendMessage: () => {}, getThinkingLevel: () => "high", getSettings: () => ({}), getActiveTools: () => ["read"], getAllTools: () => [] } as any;
+	registerFork(pi, [process.execPath, path.join(import.meta.dirname, "../../fixtures/fork-stub.mjs")], new Background(pi), async () => "SUMMARY");
+	const ctx = { cwd: root, isIdle: () => true, tools: [], getSystemPrompt: () => "", model: { provider: "prov", id: "mod" }, modelRegistry: { find: () => ({ contextWindow: 200_000 }), getAvailable: () => [] }, getContextUsage: () => ({ tokens: 1000, contextWindow: 200_000, percent: 0 }), sessionManager: { getBranch: () => [], getHeader: () => ({ type: "session", version: 3, id: "main-id", timestamp: "t", cwd: root }), getSessionId: () => "main-id" } };
+	await tools.fork.execute("call-id", { task: "STUB_INSPECT", role: "writer", name: "nested" }, undefined, undefined, ctx);
+	const trees = execFileSync("git", ["-C", pkg, "worktree", "list", "--porcelain"], { encoding: "utf8" });
+	assert.match(trees, /branch refs\/heads\/fork\/nested/);
 });

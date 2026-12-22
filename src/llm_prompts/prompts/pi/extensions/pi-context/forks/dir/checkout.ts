@@ -37,7 +37,7 @@ async function isResolveWorktree(checkout: string): Promise<boolean> {
 	return !!common && path.basename(checkout) === "llm-prompts-resolve" && path.dirname(fs.realpathSync(checkout)) === fs.realpathSync(common);
 }
 
-/** The toplevel of the git checkout at `dir`, or undefined when it is not one. For a writer, throws when `dir` is not a checkout but holds one other than a linked worktree, as the writer would commit in that primary checkout instead of its own worktree. */
+/** The toplevel of the git checkout at `dir`, or undefined when it is not one. For a writer whose `dir` is not a checkout, returns the one checkout below it other than a linked worktree, and throws when it holds several. */
 export async function checkoutOf(dir: string, writes: boolean, refuseDirty = false): Promise<string | undefined> {
 	const checkout = await gitOut(dir, "rev-parse", "--show-toplevel").catch(() => undefined);
 	if (writes && refuseDirty && checkout && isLinkedWorktree(checkout) && (await gitOut(checkout, "status", "--porcelain").catch(() => "")).trim()) {
@@ -45,6 +45,7 @@ export async function checkoutOf(dir: string, writes: boolean, refuseDirty = fal
 		throw new Error(`${checkout} holds uncommitted changes, and a writer gets a fresh worktree that would not hold them: commit them there first, or run \`git add -N .\` and \`git diff --binary HEAD > <file>\` there, with <file> outside the checkout, and tell the writer to \`git apply <file>\` in its worktree, or use a reader to look at them`);
 	}
 	const below = writes && !checkout && !(await workspaceProvider()?.claims(dir)) ? checkoutsBelow(dir).filter((sub) => !isLinkedWorktree(sub)) : [];
-	if (below.length) throw new Error(`${dir} is not a git checkout but holds the checkout${below.length > 1 ? "s" : ""} ${below.join(", ")}: pass ${below.length > 1 ? "one" : "it"} as target, so the writer gets its own worktree`);
+	if (below.length === 1) return below[0];
+	if (below.length) throw new Error(`${dir} is not a git checkout but holds the checkouts ${below.join(", ")}: pass one as target, so the writer gets its own worktree`);
 	return checkout;
 }

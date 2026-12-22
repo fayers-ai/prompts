@@ -23,7 +23,7 @@ describe("workspace provider from settings", () => {
 	beforeEach(() => {
 		resetForks();
 		delete registered[WORKSPACE_PROVIDER];
-		fs.mkdirSync(path.join(root, "pkg", ".git"), { recursive: true });
+		for (const pkg of ["pkg", "pkg2"]) fs.mkdirSync(path.join(root, pkg, ".git"), { recursive: true });
 		fs.writeFileSync(path.join(root, "WS"), "");
 	});
 	afterEach(() => fs.rmSync(FORKS_FILE, { force: true }));
