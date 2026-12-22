@@ -76,6 +76,28 @@ def test_a_clean_receipt_names_its_session_and_sha_and_does_not_count_for_that_s
     assert not receipts.reviewed(tmp_path, session="reviewer")
 
 
+@pytest.mark.real_io
+def test_a_named_receipt_counts_for_its_own_session_but_a_declined_one_does_not(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    git(tmp_path, "init", "-qb", "main")
+    (tmp_path / "a").write_text("a")
+    git(tmp_path, "add", "a")
+    git(tmp_path, "commit", "-qm", "base")
+    git(tmp_path, "update-ref", "refs/remotes/origin/main", "HEAD")
+    git(
+        tmp_path, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"
+    )
+    (tmp_path / "a").write_text("b")
+    git(tmp_path, "commit", "-qam", "mine")
+    monkeypatch.setenv("PI_SESSION_ID", "pusher")
+    receipts.record_review(tmp_path, receipts.REVIEW_SCOPED)
+    receipts.record_review(tmp_path, receipts.REVIEW_DECLINED)
+    assert not receipts.reviewed(tmp_path, session="pusher")
+    receipts.record_review(tmp_path, receipts.REVIEW_NAMED)
+    assert receipts.reviewed(tmp_path, session="pusher")
+
+
 def _feature_branch(repo: Path, names: list[str]) -> list[str]:
     """Return the shas of one commit per name on a `feat` branch off `origin/HEAD`."""
 

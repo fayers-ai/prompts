@@ -169,7 +169,7 @@ def _add_core_parsers(
     review_receipt_parser.add_argument(
         "receipt",
         choices=REVIEW_RECEIPTS,
-        help="scope after --scope printed the diff, clean after the filter printed [], findings after it printed findings, declined after every finding had a reason.",
+        help="scope after --scope printed the diff, clean after the filter printed [], findings after it printed findings, declined after every finding had a reason, named where each declined finding was rare.",
     )
     review_receipt_parser.add_argument(
         "--commit",

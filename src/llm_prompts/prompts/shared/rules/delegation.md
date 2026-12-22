@@ -46,7 +46,7 @@ targets: claude-code, pi
 - A `team` forks readers and writers (landing in its worktree) and reports once. Given `branch`, it pushes and owns that change per the `lead` skill.
   A writer member gets branch `fork/<name>` unless `branch` is set. For a second repo, set `target`, `branch` and `base`, never a clone in the worktree.
 - A `reader` (default) only reads. A `writer` works only in its worktree, landing on the current branch or its `branch`, one per branch.
-  A writer MUST NOT push or open a PR unless its task grants it. Where granted, it pushes only after the reviewer returns CLEAN. It commits locally and replies with its worktree and head.
+  A writer MUST NOT push or open a PR unless its task grants it. Where granted, it pushes only after CLEAN or the stop rule. It commits locally and replies with its worktree and head.
   A writer given `branch` MUST get `target`, the change's checkout, else the fork uses another. On an existing checkout it takes `target` alone.
 - SHOULD keep each writer task in one context.
 - A cold worker starts with an empty session: its `task` MUST carry every binding constraint.

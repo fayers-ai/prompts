@@ -29,6 +29,7 @@ REVIEW_SCOPED = "\0review scoped"
 REVIEW_FINDINGS = "\0review findings"
 REVIEW_DECLINED = "\0review declined"
 REVIEW_MESSAGE_FINDINGS = "\0review message findings"
+REVIEW_NAMED = "\0review named"
 REVIEWED_BY = "\0reviewed by"
 REVIEW_RECEIPTS = {
     "scope": REVIEW_SCOPED,
@@ -36,6 +37,7 @@ REVIEW_RECEIPTS = {
     "findings": REVIEW_FINDINGS,
     "declined": REVIEW_DECLINED,
     "message-findings": REVIEW_MESSAGE_FINDINGS,
+    "named": REVIEW_NAMED,
 }
 FINDINGS_REFUSED = 2
 _REVIEWS_KEPT = 64
@@ -289,7 +291,7 @@ def record_review(directory: Path, command: str, commit: str = "") -> int:
 
     With ``commit``, store the review of that commit's diff instead.
 
-    The `declined` receipt clears the findings and stores a clean one. The code is 1 outside a repo, and `FINDINGS_REFUSED` for a clean receipt on a diff whose review left findings.
+    The `declined` and `named` receipts clear the findings and stores a clean one. The code is 1 outside a repo, and `FINDINGS_REFUSED` for a clean receipt on a diff whose review left findings.
     """
     toplevel = _git(directory, "rev-parse", "--show-toplevel")
     if not toplevel:
@@ -304,14 +306,16 @@ def record_review(directory: Path, command: str, commit: str = "") -> int:
     key = review_key(top)
     if command == REVIEWED and has_findings(top, key):
         return FINDINGS_REFUSED
-    if command == REVIEW_DECLINED:
+    named = command == REVIEW_NAMED
+    if command in {REVIEW_DECLINED, REVIEW_NAMED}:
         ReceiptStore().update(
             review_store(top), REVIEW_FINDINGS, partial(_drop_id, key)
         )
         commits.drop_messages(top, commits.range_shas(top))
         command = REVIEWED
     if command == REVIEWED:
-        add_clean_review(top, key, {"session": shell_session()}, [command])
+        by = {"session": shell_session(), **({"named": "1"} if named else {})}
+        add_clean_review(top, key, by, [command])
     else:
         add_review(top, key, [command])
     return 0
@@ -343,6 +347,11 @@ def _review_by(toplevel: Path, key: str) -> dict[str, str]:
     return by
 
 
+def _self_written(by: dict[str, str], session: str) -> bool:
+    """Report whether ``session`` wrote the clean review ``by``, a review that only names rare findings counting even then."""
+    return bool(session) and by.get("session") == session and not by.get("named")
+
+
 def reviewed(toplevel: Path, rev: str = "HEAD", session: str = "") -> bool:
     """Report whether the revision's diff against `origin/HEAD` is empty, has both a scope and a clean review receipt, the clean one from a session other than a given ``session``, or has a clean commit review for each of its commits.
 
@@ -362,7 +371,7 @@ def reviewed(toplevel: Path, rev: str = "HEAD", session: str = "") -> bool:
                 key in json.loads(receipts.stored(store, command) or "[]")
                 for command in (REVIEW_SCOPED, REVIEWED)
             )
-            and not (session and _review_by(toplevel, key).get("session") == session)
+            and not _self_written(_review_by(toplevel, key), session)
         )
         or (
             not has_findings(toplevel, key, rev)
