@@ -5,7 +5,7 @@ import { PRIORITY_PARAM } from "./slots.ts";
 
 export const forkParamsOf = () => Type.Object({
 	task: Type.String({ description: "What the delegate should find out or check" }),
-	role: Type.Optional(Type.Union([Type.Literal("reader"), Type.Literal("writer"), Type.Literal("team")], { description: "reader (default) reads only, writer commits in its own worktree, team forks readers and writers as its members, can own one change through push and PR to merge, and reports once" })),
+	role: Type.Optional(Type.Union([Type.Literal("reader"), Type.Literal("writer"), Type.Literal("team")], { description: "reader (default) reads only, writer commits in its own worktree, or in place in a linked worktree given as target, team forks readers and writers as its members, can own one change through push and PR to merge, and reports once" })),
 	name: Type.Optional(Type.String({ pattern: "^[a-z0-9-]{1,24}$", description: "Short name for the delegate" })),
 	target: Type.Optional(Type.String({ description: "Path of another directory, git checkout or worktree to read or land in, instead of this session's" })),
 	base: Type.Optional(Type.String({ description: "Writer or team only, with a new branch: the ref it starts from, such as origin/main, or the branch name itself to continue a kept local branch from its tip. Default: the current branch" })),
