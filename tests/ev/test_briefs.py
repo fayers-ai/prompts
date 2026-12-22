@@ -238,3 +238,60 @@ class TestLintBriefs:
             repo, "widget", front="depends: mid\ninputs: thing\nscope: src/b.py\n"
         )
         assert lint(mod, repo, capsys)[0] == 0
+
+
+class TestUncoveredTests:
+    """Tests for the warning about tests that import a scoped source module."""
+
+    @staticmethod
+    def add_test(repo: Path, name: str, text: str) -> None:
+        """Write a test file under tests/."""
+        (repo / "tests" / name).parent.mkdir(parents=True, exist_ok=True)
+        (repo / "tests" / name).write_text(text)
+
+    def test_warns_naming_a_test_that_imports_a_scoped_module(
+        self, mod: ModuleType, repo: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        self.add_test(repo, "test_a.py", "from pkg.a import thing\n")
+        write_node(repo, "widget", front="scope: src/pkg/a.py\n")
+        (repo / "src" / "pkg").mkdir()
+        (repo / "src" / "pkg" / "a.py").write_text("")
+        code, out = lint(mod, repo, capsys)
+        assert code == 0
+        want = "warning: scope omits tests that import src/pkg/a.py: tests/test_a.py"
+        assert f"plan/widget: {want}" in out
+
+    def test_passes_when_the_scope_lists_the_test(
+        self, mod: ModuleType, repo: Path, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        self.add_test(repo, "test_a.py", "import pkg.a\n")
+        (repo / "src" / "pkg").mkdir()
+        (repo / "src" / "pkg" / "a.py").write_text("")
+        write_node(repo, "widget", front="scope: src/pkg/a.py tests/test_a.py\n")
+        assert lint(mod, repo, capsys) == (0, "lint-briefs ok\n")
+
+    @pytest.mark.parametrize(
+        ("rel", "text"),
+        [
+            ("test/test_a.py", "from pkg.a import thing\n"),
+            ("tests/a_test.py", "from pkg.a import thing\n"),
+        ],
+    )
+    def test_finds_tests_in_other_layouts(
+        self,
+        mod: ModuleType,
+        repo: Path,
+        rel: str,
+        text: str,
+    ) -> None:
+        (repo / "src" / "pkg").mkdir()
+        (repo / "src" / "pkg" / "a.py").write_text("")
+        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+        (repo / rel).write_text(text)
+        assert mod.importing_tests(repo, "src/pkg/a.py") == [rel]
+
+    def test_ignores_vendored_tests(self, mod: ModuleType, repo: Path) -> None:
+        vendored = repo / "node_modules" / "x" / "test_a.py"
+        vendored.parent.mkdir(parents=True)
+        vendored.write_text("from pkg.a import thing\n")
+        assert mod.importing_tests(repo, "src/pkg/a.py") == []

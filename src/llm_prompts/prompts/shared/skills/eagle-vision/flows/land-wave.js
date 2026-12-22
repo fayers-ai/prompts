@@ -54,7 +54,7 @@ ${unmapped.map(l => { const [dir, test] = l.split(' '); return `- ${dir}: log ${
 Merged in wave ${WAVE}: ${mergedIds.join(', ')}. Not merged: ${unmerged.join(', ') || 'none'}.
 Use "${FOCUS} waves ${PLAN}" and "${FOCUS} show ${PLAN} <node>" for the plan, and the merged code on the target branch of each touched repo. Classify every failing test or error:
 - unbuilt: caused by a node of this wave that was not merged; name it in node.
-- regression: caused by merged code of this wave; name the node and give the exact fix as file:line plus the change.
+- regression: caused by merged code of this wave; name the node and give the exact fix as file:line plus the change. The node already landed, so the remedy is a --fixup commit on the target or "focus.py reopen <dir> <node>", never "focus.py reset".
 - lint-gap: a fast check (lint, format, line length, template lint) fails on merged code of this wave and ${PLAN}/build.sh's ev_lint does not run it; name the node and give the code fix as file:line plus the command to add to ev_lint.
 - plan-defect: the failing site (the test, or the file and symbol of a lint, format, type, import or build error) is in the Scope of a node in a later wave, or the plan misses it; name the later node in laterNode and quote its Scope entry in fix.`
 

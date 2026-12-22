@@ -140,15 +140,85 @@ def node_problems(
     return [*section_problems(sections[key]), *link_problems(key, nodes, root)]
 
 
+SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", "site-packages"}
+
+
+def python_test_files(root: Path) -> list[Path]:
+    """The test .py files under a root, outside vendored and hidden dirs."""
+    from verify.scope import is_test_path
+
+    return [
+        f
+        for f in root.rglob("*.py")
+        if not SKIP_DIRS.intersection(f.relative_to(root).parts)
+        and is_test_path(f.relative_to(root).as_posix())
+    ]
+
+
+def importing_tests(root: Path, source: str) -> list[str]:
+    """The test files that import a Python source file, or none."""
+    path = Path(source)
+    if path.suffix != ".py":
+        return []
+    parts = [p for p in path.with_suffix("").parts if p not in {"src", "lib"}]
+    if not parts:
+        return []
+    dotted = re.escape(".".join(parts))
+    parent = re.escape(".".join(parts[:-1]))
+    stem = re.escape(parts[-1])
+    pattern = re.compile(
+        rf"^\s*(?:from\s+{dotted}\s+import|import\s+{dotted}\b"
+        + (
+            rf"|from\s+{parent}\s+import\s+(?:\([\w\s,]*|[ \t\w,]*)\b{stem}\b"
+            if parent
+            else ""
+        )
+        + ")",
+        re.MULTILINE,
+    )
+    return sorted(
+        t.relative_to(root).as_posix()
+        for t in python_test_files(root)
+        if pattern.search(t.read_text(encoding="utf-8", errors="ignore"))
+    )
+
+
+def test_warnings(
+    key: str, nodes: Mapping[str, Mapping[str, Any]], root: Path
+) -> list[str]:
+    """Warnings for tests that import a scoped source file but are not in scope."""
+    import focus
+
+    scope = [focus.scope_file(p) for p in nodes[key]["scope"]]
+    found = []
+    for source in scope:
+        missing = [
+            t
+            for t in importing_tests(root, source)
+            if not any(focus.scope_overlaps(t, s) for s in scope)
+        ]
+        if missing:
+            found.append(
+                f"warning: scope omits tests that import {source}: {', '.join(missing)}"
+            )
+    return found
+
+
 def run_lint(base: Path, root: Path) -> int:
-    """Print each flagged brief's problems, returning 1 if any."""
+    """Print each flagged brief's problems and warnings, returning 1 if any problem."""
     keys, nodes, sections = load_briefs(base)
     found = [
         f"{key}: {problem}"
         for key in keys
         for problem in node_problems(key, nodes, sections, root)
     ]
-    print("\n".join(found) or "lint-briefs ok")
+    warned = [
+        f"{key}: {w}"
+        for key in keys
+        if not nodes[key]["contract"]
+        for w in test_warnings(key, nodes, root)
+    ]
+    print("\n".join([*found, *warned]) or "lint-briefs ok")
     return 1 if found else 0
 
 
