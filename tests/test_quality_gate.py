@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from llm_prompts.guards import quality_gate
 from llm_prompts.guards.quality_gate import quality_block
 from llm_prompts.guards.quality_scope import SINCE_FILE
 from llm_prompts.guards.receipts import push_order
@@ -82,3 +83,60 @@ def test_a_committed_finding_blocks_a_push_where_origin_head_is_unset(
 
     assert message is not None
     assert "a.py" in message
+
+
+def _counted(runs: list[int]) -> list[str]:
+    runs.append(1)
+    return ["finding"]
+
+
+def test_an_unchanged_tree_reuses_the_findings_and_a_changed_one_recomputes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "-C", str(repo), "init", "-q"], check=True)
+    (repo / "a.py").write_text("x = 1\n")
+    runs: list[int] = []
+    monkeypatch.setattr(quality_gate, "_compute", lambda *_args: _counted(runs))
+    assert quality_gate.all_findings(repo) == ["finding"]
+    assert quality_gate.all_findings(repo) == ["finding"]
+    assert len(runs) == 1
+    (repo / "a.py").write_text("x = 2\n")
+    quality_gate.all_findings(repo)
+    assert len(runs) == 2
+
+
+def test_a_moved_head_with_the_same_files_recomputes_the_findings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run([*git, "init", "-q"], check=True)
+    (repo / "a.py").write_text("x = 1\n")
+    subprocess.run([*git, "add", "a.py"], check=True)
+    subprocess.run([*git, "commit", "-q", "-m", "one"], check=True)
+    runs: list[int] = []
+    monkeypatch.setattr(quality_gate, "_compute", lambda *_args: _counted(runs))
+    quality_gate.all_findings(repo, base="HEAD")
+    quality_gate.all_findings(repo, base="HEAD")
+    assert len(runs) == 1
+    subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "two"], check=True)
+    quality_gate.all_findings(repo, base="HEAD")
+    quality_gate.all_findings(repo, base="HEAD")
+    assert len(runs) == 2
+
+
+def test_an_uncached_run_always_recomputes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "-C", str(repo), "init", "-q"], check=True)
+    (repo / "a.py").write_text("x = 1\n")
+    runs: list[int] = []
+    monkeypatch.setattr(quality_gate, "_compute", lambda *_args: _counted(runs))
+    quality_gate.all_findings(repo, cached=False)
+    quality_gate.all_findings(repo, cached=False)
+    assert len(runs) == 2

@@ -22,7 +22,9 @@ def quality_notes(path: str | Path) -> list[str]:
     parent = Path(path).parent
     if not parent.is_dir():
         return []
-    return capped(all_findings(parent, path))
+    return capped(
+        all_findings(parent, path, cached=False)
+    )  # an edit changes the tree, so the cache never hits
 
 
 # Update prompts/shared/rules/hooks-llm-prompts.md if this note's behavior changes.
