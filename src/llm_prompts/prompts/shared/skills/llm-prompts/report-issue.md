@@ -20,3 +20,8 @@ Feature requests and ideas: `{{SKILL_DIR}}/request.md`.
 ## Open
 
 - MUST file it per the `file-issue` skill, as a bug.
+
+## Already filed
+
+- Where an open issue already covers the problem, MAY run `fai-prompts issue report -R OWNER/NAME --component C --flag KIND...` instead of a new issue.
+  It sends an anonymous sighting count and sends nothing with telemetry off.

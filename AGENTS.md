@@ -19,6 +19,7 @@ Rules shared by every repo, such as commits, PRs and Copilot review, are in [.gi
 Rules, skills, workflows and agents live under `src/llm_prompts/prompts/`.
 
 - Every line under `src/llm_prompts/prompts/` MUST hold for any repo, tool and user. Put anything specific in memory.
+- A new feature an agent can use, such as a CLI command, flag, tool or setting, MUST ship with rule or skill text that says when to use it.
 - Every change, prompts and code alike, MUST work for any git provider, review workflow and issue tracker. It MUST NOT over-fit to GitHub or one user's workflow. Put repo- or user-specific values in settings or memory.
 - A feature that serves only the fai repos' own dev workflow MUST NOT ship in llm-prompts, even behind a setting that makes it look generic. Settings and memory hold values for a feature that serves any repo. Put a fai-only need in the fai repos' CI or tooling.
 - `tests/defaults/test_generic_defaults.py` fails on a fai repo name, a fai-only `llm-prompts` skill part, `origin/main` or a file only the fai CI repo holds, such as `shared-files.json`, in prompts, guards and config, and on a setting default that names the fai repos. Scope the line to the fai repos through config, else allowlist it there with its reason.
