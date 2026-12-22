@@ -1,4 +1,5 @@
 // Runs a pi child in rpc mode and drives it one prompt at a time.
+import fs from "node:fs";
 import { type ChildProcess, spawn } from "node:child_process";
 import { capCommand, type CappedCommand, type ForkLimits } from "./cap.ts";
 import type { Reply } from "./reply.ts";
@@ -129,8 +130,8 @@ export class RpcChild {
 		this.exited = new Promise((resolve) => {
 			let spawnError: string | undefined;
 			this.child.on("error", (error) => {
-				spawnError = error.message;
-				this.end(resolve, { code: null, signal: null, reason: error.message });
+				spawnError = (error as NodeJS.ErrnoException).code === "ENOENT" && options.cwd && !fs.existsSync(options.cwd) ? `working directory ${options.cwd} does not exist` : error.message;
+				this.end(resolve, { code: null, signal: null, reason: spawnError });
 			});
 			this.child.once("close", (code, signal) => this.end(resolve, { code, signal, reason: spawnError }));
 		});
