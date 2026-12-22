@@ -1,11 +1,11 @@
-// Folds the tool rows between two messages into a one-line summary drawn above them (tool count, duration, context growth, and the tool names when expanded) once the next message appears, and hides those tool rows, thinking text, text written before a tool call (once its summary line is drawn) and the hidden-thinking label. Running tool rows show only their call line. Ctrl+O expands them all. A click on a summary line in fullscreen mode opens only that turn's tool rows, and shows thinking while any turn is open. Failed tool rows stay shown.
+// Folds the tool rows between two messages into a one-line summary drawn above them (tool count, duration, context growth, and the tool names when expanded) once the next message appears, and hides those tool rows, thinking text, text written before a tool call (once its summary line is drawn) and the hidden-thinking label. Running tool rows show only their call line. Ctrl+O expands them all. A click on a summary line in fullscreen mode opens only that turn's tool rows, and shows thinking while any turn is open. Failed tool rows stay shown. An assistant message that would draw only blank lines (its text emptied by a transformer after pi added the leading blank line) draws nothing.
 // Config: pi-context/forks.json in the pi agent directory, written by fai-prompts install: `collapseTurns` from `collapse_turns` under `[pi]` in config.toml (default false, which turns this extension off).
 import { branchOf } from "../pi-context/branch.ts";
 import type { ExtensionAPI, ExtensionContext, SessionEntry, Theme, ToolRenderers } from "@earendil-works/pi-coding-agent";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { getAgentDir } from "@earendil-works/pi-coding-agent";
-import { Container, MouseRegion, Text, truncateToWidth, type Component } from "@earendil-works/pi-tui";
+import { AssistantMessageComponent, getAgentDir } from "@earendil-works/pi-coding-agent";
+import { Container, MouseRegion, Text, truncateToWidth, visibleWidth, type Component } from "@earendil-works/pi-tui";
 import { formatTokens } from "../core/status.js";
 import { usageTokens } from "../pi-context/tokens.ts";
 import { installedSetting } from "../pi-context/installed.ts";
@@ -165,8 +165,23 @@ function summaryComponent(summary: Summary | undefined, theme: Theme, allExpande
 	});
 }
 
+const HIDE_BLANK = Symbol.for("llm-prompts.hide-blank-assistant-messages");
+
+/** Makes an assistant message that would draw only blank lines draw none. Pi adds a leading blank line before a text block whose raw text is non-empty, so a turn whose text a transformer empties leaves a gap. */
+function hideBlankAssistantMessages(): void {
+	const proto = AssistantMessageComponent?.prototype as unknown as { render?: (width: number) => string[]; [HIDE_BLANK]?: true } | undefined;
+	const original = proto?.render;
+	if (!proto || proto[HIDE_BLANK] || typeof original !== "function") return;
+	proto[HIDE_BLANK] = true;
+	proto.render = function (this: unknown, width: number) {
+		const rendered = original.call(this, width);
+		return rendered.every((line) => visibleWidth(line) === 0) ? [] : rendered;
+	};
+}
+
 export default function (pi: ExtensionAPI) {
 	if (!installedSetting("collapseTurns")) return;
+	hideBlankAssistantMessages();
 	let ui: ExtensionContext["ui"] | undefined;
 	const [settled, open] = [new Set<string>(), new Set<string>()];
 	const summaries = new Map<string, Summary>();
