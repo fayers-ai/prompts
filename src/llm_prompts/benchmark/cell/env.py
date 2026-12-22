@@ -61,6 +61,9 @@ def isolated_env(home: Path, venv: Path) -> dict[str, str]:
     env.pop("MCP_MEMORY_CALL_METRICS_ENABLED", None)
     env.pop(tool_paths.ROOT_ENV, None)
     env.pop("CLINE_HOOKS_DATA_DIR", None)
+    if Path(env.get("TMPDIR", "")).name.startswith("pi-tmp-"):
+        # A fork's scratch dir sits in a parent dir the sandbox mounts read-only.
+        env.pop("TMPDIR")
     for name in (*MEMORY_VARS, *HOST_PI_VARS):
         env.pop(name, None)
     return with_venv(env, venv)
