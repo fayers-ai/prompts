@@ -5,11 +5,12 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 from unittest.mock import MagicMock, patch
 
+from fai_core.definitions.ai.frontends.pi import Pi
 import pytest
 
 from llm_prompts.cli import main
 from llm_prompts.commands.constants import _AGENTS
-from llm_prompts.install import _install_memory
+from llm_prompts.install import try_install_memory_for
 from llm_prompts.tools.services import Services
 from llm_prompts.tools.unit.stale import (
     mark_rerendered,
@@ -121,7 +122,7 @@ def test_update_reruns_setup_service_for_a_stale_unit() -> None:
         patch("llm_prompts.tools.unit.stale.unit_needs_update", return_value=True),
         patch("llm_prompts.render.manifest.record_memory"),
     ):
-        _install_memory("demo", "Demo")
+        try_install_memory_for(Pi)
     assert ["mem", "setup-service"] in [c.args[0] for c in run.call_args_list]
 
 
@@ -138,7 +139,7 @@ def test_update_warns_when_the_stale_unit_cannot_be_updated() -> None:
         patch("llm_prompts.tools.unit.stale.log") as log,
         patch("llm_prompts.render.manifest.record_memory"),
     ):
-        _install_memory("demo", "Demo")
+        try_install_memory_for(Pi)
     assert any(
         c.args[0] == "warn" and "service unit" in c.args[1] for c in log.call_args_list
     )
@@ -153,7 +154,7 @@ def test_update_leaves_a_matching_unit_alone() -> None:
         patch("llm_prompts.tools.unit.stale.unit_needs_update", return_value=False),
         patch("llm_prompts.render.manifest.record_memory"),
     ):
-        _install_memory("demo", "Demo")
+        try_install_memory_for(Pi)
     assert ["mem", "setup-service"] not in [c.args[0] for c in run.call_args_list]
 
 
@@ -166,7 +167,7 @@ def test_update_skips_the_rerun_for_a_service_serving_another_home() -> None:
         patch("llm_prompts.tools.unit.stale.unit_needs_update", return_value=True),
         patch("llm_prompts.render.manifest.record_memory"),
     ):
-        _install_memory("demo", "Demo")
+        try_install_memory_for(Pi)
     assert ["mem", "setup-service"] not in [c.args[0] for c in run.call_args_list]
 
 
@@ -200,7 +201,7 @@ def test_a_successful_re_render_marks_the_service_for_restart() -> None:
         patch("llm_prompts.tools.unit.stale.unit_needs_update", return_value=True),
         patch("llm_prompts.render.manifest.record_memory"),
     ):
-        _install_memory("demo", "Demo")
+        try_install_memory_for(Pi)
     assert unit_rerendered()
 
 
@@ -284,7 +285,7 @@ def test_the_service_is_not_checked_when_it_serves_another_home() -> None:
         patch("llm_prompts.tools.unit.stale.unit_needs_update") as needs,
         patch("llm_prompts.render.manifest.record_memory"),
     ):
-        _install_memory("demo", "Demo")
+        try_install_memory_for(Pi)
     needs.assert_not_called()
 
 
@@ -295,7 +296,7 @@ def test_install_restarts_the_memory_service_after_a_unit_re_render() -> None:
     with (
         patch("sys.argv", ["prog", "install", AGENT, "--no-update"]),
         patch("llm_prompts.install.main", return_value=frozenset()),
-        patch("llm_prompts.install.try_install_memory_pi", side_effect=rerender),
+        patch("llm_prompts.install.try_install_memory_for", side_effect=rerender),
         patch(
             "llm_prompts.tools.services.serves_another_home",
             return_value=False,

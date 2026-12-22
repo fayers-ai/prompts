@@ -18,6 +18,7 @@ from .shell.nodes import rule_block
 from .shell.rules.inline_json import INLINE_JSON_MESSAGE
 from .. import frontends
 from ..issues.guard import raw_issue_block
+from ..render.core.features import session_features
 from .gate import GatePlugin, guards_active, session_frontend
 from .git_directory import git_directory, is_linked_worktree, subcommand_at
 
@@ -308,10 +309,18 @@ def _stashes_in_linked_worktree(command: str, roots: list[str]) -> bool:
 
 def _volume_message() -> str:
     """Return the Docker volume block message, naming the frontend's own ask tool where it has one."""
-    try:
-        ask_tool = frontends.get(session_frontend()).tool_name(ToolRole.ASK_QUESTION)
-    except KeyError:
-        ask_tool = None
+    name = session_frontend()
+    native = frontends.load().get(name)
+    ask_tool = native.tool_name(ToolRole.ASK_QUESTION) if native else None
+    if ask_tool is None:
+        ask_tool = next(
+            (
+                tool
+                for tool, entry in session_features(name)["tools"].items()
+                if entry.get("role") == ToolRole.ASK_QUESTION.value
+            ),
+            None,
+        )
     ask = "ask" if ask_tool is None else f"call the `{ask_tool}` tool and ask"
     return f"{_VOLUME_MESSAGE}Where the whole volume must go, MUST {ask} the user to remove it."
 

@@ -9,6 +9,8 @@ from math import sqrt
 from statistics import median
 from typing import Literal
 
+from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
+
 from llm_prompts.benchmark.agents import AGENTS
 from llm_prompts.benchmark.fail_fast import SETUP_ERROR
 from llm_prompts.benchmark.scenarios.checks import BUDGET_CHECKS
@@ -622,7 +624,7 @@ def usage(rows: Sequence[ResultRow]) -> Usage:
             for row in fresh
         ),
         sum(row.passed for row in fresh),
-        sum(row.agent == "claude" for row in fresh),
+        sum(row.agent == ClaudeCode.cli().binary for row in fresh),
         sum(row.user_tokens for row in fresh),
         _known_sum(
             cost

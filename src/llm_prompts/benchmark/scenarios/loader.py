@@ -227,7 +227,7 @@ def parse(path: Path, parents: tuple[str, ...] = ()) -> Scenario:
     return Scenario(
         id=scenario_id,
         level=cast(Level, level),
-        agents=cast(tuple[Agent, ...], agents),
+        agents=agents,
         workspace=base.workspace
         if base
         else _workspace(path, _get(path, data, "workspace", str)),

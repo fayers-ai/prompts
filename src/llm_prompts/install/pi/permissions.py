@@ -3,11 +3,17 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from typing import TYPE_CHECKING, Any
 
+from fai_core import InstallKind
+from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
+
 from llm_prompts.common.console import log
 from llm_prompts.common.jsonfile import write_text_atomic
+from llm_prompts.home import is_rooted
+from llm_prompts.install.permissions import settings_in
 from llm_prompts.pi.permission_seed import fix_permission_config
 from llm_prompts.render.template import _read_text
 
@@ -33,6 +39,7 @@ def _claude_mcp_permissions(
 ) -> dict[str, str] | None:
     """Translate Claude's MCP permission rules into pi's ``mcp`` permission rules.
 
+    Claude's settings come from the folder that ``CLAUDE_CONFIG_DIR`` moves, if set.
     Only rules for servers in pi's ``mcp.json`` are used. A server with Claude
     rules but no server-wide allow defaults to ``ask``, ahead of its tool rules.
 
@@ -44,7 +51,8 @@ def _claude_mcp_permissions(
         Ordered pi rules (last match wins), or None when Claude's settings
         are unparseable.
     """
-    settings_path = home / ".claude" / "settings.json"
+    claude_dirs = ClaudeCode.install_dirs(home, {} if is_rooted() else os.environ)
+    settings_path = settings_in(ClaudeCode, claude_dirs[InstallKind.PERMISSIONS])
     if not settings_path.exists():
         return {}
     try:

@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 
 from llm_prompts.common import telemetry
+from llm_prompts.render.core.features import session_features
 
 
 def send_mod_totals(root: str) -> None:
@@ -24,6 +25,10 @@ def send_mod_totals(root: str) -> None:
 def send_session_end(
     frontend: str, counts: dict[str, dict[str, int]], root: str
 ) -> None:
-    """Send `session_end` with ``counts``, then the fai mod's totals of ``root``."""
+    """Send `session_end` with ``counts``, then the fai mod's totals of ``root``.
+
+    The totals are sent only where ``frontend`` has the ``session-stats`` feature.
+    """
     telemetry.send_session_end(frontend, counts)
-    send_mod_totals(root)
+    if "session-stats" in session_features(frontend)["features"]:
+        send_mod_totals(root)

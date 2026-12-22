@@ -9,7 +9,7 @@ from types import MappingProxyType
 from typing import Any, Literal
 
 Level = Literal["light", "medium", "heavy"]
-Agent = Literal["claude", "pi"]
+Agent = str
 StartupPhase = Literal["prompt_accepted", "first_token"]
 
 DEFAULT_FAIL_FAST_AFTER = 3

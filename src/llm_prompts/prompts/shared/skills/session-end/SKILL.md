@@ -17,9 +17,9 @@ Before you end the session or mark the task as complete, work through this check
      Reusable how-tos go in a project-scope or `global` `pattern/` tree, never a hub.
      On resolving a task, move its gotchas to the `feature/` and how-tos to a `pattern/`, split each open follow-up into its own `planned` `task/`, then trim it to: the ask, a decision and why.
      Add an outcome line only for what git can't show: where it landed (PR number, merged, deployed), what is unverified, a surprise.
-{% if not has(FrontendCapability.ROLE_BUNDLES) %}
-   - Shared agent-team `TaskList` items are not memory - they die with the session.
-     If a `TaskList` is active, run `TaskList` and check every non-`completed` item, including anything explicitly deferred.
+{% if has(FrontendCapability.TASK_LIST) and has_tool_role(ToolRole.TASK_LIST) %}
+   - Shared agent-team `{{ tool_name(ToolRole.TASK_LIST) }}` items are not memory - they die with the session.
+     If a `{{ tool_name(ToolRole.TASK_LIST) }}` is active, run `{{ tool_name(ToolRole.TASK_LIST) }}` and check every non-`completed` item, including anything explicitly deferred.
      Each such item MUST get its own memory `task/` entity (status `planned`/`blocked`, `implements` its `feature/`) if it doesn't already have one.
 {% endif %}
 2. **Update task entities.** Set the status of every `task/` worked on (`resolved`, `blocked`, etc.) in every project scope touched this session, not just the starting one.
@@ -44,9 +44,9 @@ Before you end the session or mark the task as complete, work through this check
    Append bracketed tags only when they apply. Render a positive vote_score as star symbols (e.g. `★3`) after the task name.
 
 5. **Hand off remaining work (conditional).**
-   If incomplete work in this project or directly related remains (`in-progress` tasks, related `planned` tasks{% if not has(FrontendCapability.ROLE_BUNDLES) %},
-   or any non-`completed` shared `TaskList` item per step 1{% endif %}),
-   run the `handoff` skill{% if has(FrontendCapability.ROLE_BUNDLES) %} and compact with it{% else %} to write `HANDOFF.md`{% endif %}.
+   If incomplete work in this project or directly related remains (`in-progress` tasks, related `planned` tasks{% if has(FrontendCapability.TASK_LIST) and has_tool_role(ToolRole.TASK_LIST) %},
+   or any non-`completed` shared `{{ tool_name(ToolRole.TASK_LIST) }}` item per step 1{% endif %}),
+   run the `handoff` skill{% if has_fai_tool("compact_now") %} and compact with it{% else %} to write `HANDOFF.md`{% endif %}.
    Base it on step 4, limited to the current or related effort. Do NOT trigger on the broad cross-project backlog.
    Skip if no such work remains, or a `HANDOFF.md` was already written this session, or arrived here from `handoff`.
 6. **Suggest contributing local changes.**

@@ -16,8 +16,11 @@ from cline_hooks.core.vocabulary import (
     CanonicalHook,
     PluginScope,
 )
-from cline_hooks.handlers.context.context_nudge import is_pi, with_team_clause
 from cline_hooks.state.track.memory import memory_clause
+
+from llm_prompts.guards.gate import session_frontend
+from llm_prompts.guards.nudges.team_clause import with_team_clause
+from llm_prompts.render.core.features import session_features
 
 if TYPE_CHECKING:
     import logging
@@ -109,7 +112,7 @@ def _consumed_nudge(task_id: str) -> HookResult | None:
         A HookResult carrying the nudge note, or None when none is pending.
     """
     if consume_plan_nudge(task_id):
-        if is_pi():
+        if "compact_now" in session_features(session_frontend())["tools"]:
             nudge = _PLAN_COMPACT_NUDGE.format(
                 memory=memory_clause(task_id, "persist the plan to memory and ")
             )

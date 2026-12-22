@@ -201,7 +201,7 @@ def add_parsers(add_cmd: Callable[[str, str], argparse.ArgumentParser]) -> None:
         else:
             parser.add_argument(arg)
         parser.add_argument("--wave", type=int, default=0)
-        parser.add_argument("--stamp", default="pi")
+        parser.add_argument("--stamp", default="run")
         if name == "lint":
             continue
         if name == "checks":

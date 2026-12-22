@@ -4,8 +4,8 @@ Rules that need `herdr` are measured as if it is on PATH.
 
 Every measurement replicates the render-vs-linked dispatch `install/__init__.py` itself
 uses (`_collect_content_srcs`'s `agent_specific` flag): shared sources are
-rendered per target, agent-specific sources are substituted with the agent's
-vars.json and stripped of their gating keys. Calling a per-target render function directly, or
+rendered per target, agent-specific sources are substituted for that agent and
+stripped of their gating keys. Calling a per-target render function directly, or
 re-implementing that dispatch, understates measurements and is exactly the
 class of bug this guard exists to catch.
 """
@@ -30,10 +30,8 @@ from jinja2 import TemplateError
 from .. import frontends
 from ..git.main_sync import UPSTREAM, run_git
 from ..install import (
-    AGENT_CLASSES,
     _Agent,
     _agent_source_dirs,
-    _builtin_skill_vars,
     _collect_content_srcs,
     _discover_overlay_paths,
     _expand_agent_variants,
@@ -43,7 +41,6 @@ from ..install import (
     _resolve_skill_dirs,
     _skill_layers,
     _skill_part_files,
-    _targets_agent,
     assume_commands,
     content_subdirs,
     memoized_overlay_paths,
@@ -96,7 +93,6 @@ from .prompt_lint import (
     word_count,
 )
 
-CHECKED_TARGETS: tuple[str, ...] = tuple(AGENT_CLASSES)
 ALLOWANCES_FILENAME = "size_allowances.json"
 _FIXES = {
     NO_LONG_LINES: "wrap the line",
@@ -109,6 +105,27 @@ _FIXES = {
         "llm-prompts is older than the source"
     ),
 }
+
+
+CHECKED_TARGETS: tuple[str, ...]
+
+
+def __getattr__(name: str) -> object:
+    """Compute `CHECKED_TARGETS` on access, so it follows the registered frontends.
+
+    Args:
+        name: Module attribute being read.
+
+    Returns:
+        The sorted names of the core frontend registry, for `CHECKED_TARGETS`.
+
+    Raises:
+        AttributeError: `name` is not `CHECKED_TARGETS`.
+    """
+    if name == "CHECKED_TARGETS":
+        return frontends.names()
+    msg = f"module {__name__!r} has no attribute {name!r}"
+    raise AttributeError(msg)
 
 
 @dataclass(frozen=True)
@@ -175,26 +192,10 @@ MEASURED_AS_PRESENT = (Herdr.name,)
 def _own_root_dir() -> Path:
     """Return this package's own prompts directory.
 
-    Variables are always resolved from here, regardless of which `roots` are
-    being scanned - an overlay's own prompts directory never ships its own
-    `vars.json`, matching how `install.main()` renders overlay content with
-    the consuming package's variables.
-
     Returns:
         Path to `llm_prompts`'s own `prompts` directory.
     """
     return prompts_dir("llm_prompts")
-
-
-def _own_vars_path(target: str, vars_root: Path | None = None) -> Path:
-    """Return the variables JSON path for a target.
-
-    Args:
-        target: Render target.
-        vars_root: Prompts directory to read variables from, instead of this
-            package's own.
-    """
-    return (vars_root or _own_root_dir()) / target / "vars.json"
 
 
 def _agent_for(target: str, root: Path) -> _Agent:
@@ -209,9 +210,9 @@ def _agent_for(target: str, root: Path) -> _Agent:
         root: Prompts directory to scope this agent to.
 
     Returns:
-        The target's `_Agent` subclass instance rooted at `root`.
+        The target's `_Agent` instance rooted at `root`.
     """
-    return AGENT_CLASSES[target](name=target, root_dir=root, dirs={})
+    return _Agent(name=target, root_dir=root, dirs={})
 
 
 def _resolve_content_frontmatter(
@@ -504,13 +505,12 @@ def _iter_rendered_kind_artifacts(
     bytes_metric: str,
     lines_metric: str,
     allowances: dict[str, dict[str, int]],
-    vars_root: Path | None = None,
 ) -> Iterator[Artifact]:
     """Yield size/validity artifacts for one rules/workflows subdir.
 
     Replicates `_collect_content_srcs`'s dispatch exactly: shared sources are
-    rendered per target, agent-specific sources are substituted with the
-    agent's vars.json and stripped of gating keys.
+    rendered per target, agent-specific sources are substituted and
+    stripped of gating keys.
 
     Args:
         root: Prompts directory being scanned.
@@ -519,21 +519,18 @@ def _iter_rendered_kind_artifacts(
         bytes_metric: Metric identifier for the byte-count measurement.
         lines_metric: Metric identifier for the line-count measurement.
         allowances: This root's declared per-artifact ceilings.
-        vars_root: Prompts directory to read variables from, instead of this
-            package's own.
     """
     agent = _agent_for(target, root)
     shared_src = root / "shared" / subdir
-    vars_path = _own_vars_path(target, vars_root)
 
     for dest_name, src, agent_specific in _collect_content_srcs(
         agent, subdir, shared_src, [], []
     ):
         try:
             content = (
-                _linked_content(src, vars_path)
+                _linked_content(src, target)
                 if agent_specific
-                else _rendered_content(src, vars_path, target)
+                else _rendered_content(src, target)
             )
         except TemplateError:
             yield Artifact(TEMPLATE_RENDERS, target, dest_name, False, src)
@@ -561,7 +558,6 @@ def _iter_skill_artifacts(
     root: Path,
     target: str,
     allowances: dict[str, dict[str, int]],
-    vars_root: Path | None = None,
 ) -> Iterator[Artifact]:
     """Yield size/validity artifacts for shared and per-target skills.
 
@@ -574,12 +570,10 @@ def _iter_skill_artifacts(
         root: Prompts directory being scanned.
         target: Render target.
         allowances: This root's declared per-artifact ceilings.
-        vars_root: Prompts directory to read variables from, instead of this
-            package's own.
     """
     candidate_dirs = [root / "shared" / "skills", root / target / "skills"]
     variables = {
-        **_builtin_skill_vars(_own_vars_path(target, vars_root)),
+        "AGENT": target,
         **skill_render_variables(MEASURED_SKILL_DIR),
     }
 
@@ -666,7 +660,6 @@ def _iter_agent_artifacts(
     root: Path,
     target: str,
     allowances: dict[str, dict[str, int]],
-    vars_root: Path | None = None,
 ) -> Iterator[Artifact]:
     """Yield post-expansion description/validity artifacts for agent sources.
 
@@ -681,13 +674,11 @@ def _iter_agent_artifacts(
         root: Prompts directory being scanned.
         target: Render target.
         allowances: This root's declared per-artifact ceilings.
-        vars_root: Prompts directory to read variables from, instead of this
-            package's own.
     """
     from .roles import definition_source_dirs
 
     definition = frontends.get(target)
-    variables = _builtin_skill_vars(_own_vars_path(target, vars_root))
+    variables = {"AGENT": target}
     if definition.supports(FrontendCapability.ROLE_BUNDLES):
         for agents_dir in definition_source_dirs(root, [], target):
             for src in sorted(agents_dir.glob("*.md")):
@@ -732,8 +723,7 @@ def _iter_agent_artifacts(
 
 def iter_artifacts(
     roots: Iterable[Path],
-    targets: tuple[str, ...] = CHECKED_TARGETS,
-    vars_root: Path | None = None,
+    targets: tuple[str, ...] | None = None,
 ) -> Iterator[Artifact]:
     """Measure every checked artifact under `roots` for `targets`.
 
@@ -742,33 +732,28 @@ def iter_artifacts(
             never derived from an installed destination. Passing a single
             overlay's own prompts directory scopes the scan to just its files.
         targets: Render targets to check.
-        vars_root: Prompts directory to read variables from, instead of this
-            package's own.
 
     Yields:
         One `Artifact` per (metric, target, destination) measurement.
     """
+    targets = frontends.names() if targets is None else targets
     for root in roots:
         yield from _without_foreign_line_checks(
-            _iter_root_artifacts(root, targets, vars_root), root
+            _iter_root_artifacts(root, targets), root
         )
 
 
-def _iter_root_artifacts(
-    root: Path, targets: tuple[str, ...], vars_root: Path | None
-) -> Iterator[Artifact]:
+def _iter_root_artifacts(root: Path, targets: tuple[str, ...]) -> Iterator[Artifact]:
     """Measure every checked artifact under one root for `targets`.
 
     Args:
         root: Prompts directory to scan.
         targets: Render targets to check.
-        vars_root: Prompts directory to read variables from, instead of this
-            package's own.
     """
     allowances, _ = _declared_allowances(root)
     for target in targets:
         yield from _iter_rendered_kind_artifacts(
-            root, target, "rules", RULE_BYTES, RULE_LINES, allowances, vars_root
+            root, target, "rules", RULE_BYTES, RULE_LINES, allowances
         )
         if "workflows" in content_subdirs(target):
             yield from _iter_rendered_kind_artifacts(
@@ -778,10 +763,9 @@ def _iter_root_artifacts(
                 WORKFLOW_BYTES,
                 WORKFLOW_LINES,
                 allowances,
-                vars_root,
             )
-        yield from _iter_skill_artifacts(root, target, allowances, vars_root)
-        yield from _iter_agent_artifacts(root, target, allowances, vars_root)
+        yield from _iter_skill_artifacts(root, target, allowances)
+        yield from _iter_agent_artifacts(root, target, allowances)
     yield from _repeat_artifacts(root)
 
 
@@ -853,15 +837,11 @@ def evaluate(artifacts: Iterable[Artifact]) -> list[Violation]:
 
 
 def measured_skill_gate(target: str) -> Callable[[Path], bool]:
-    """Return the gate keeping skill dirs whose ``SKILL.md`` passes its gate and targets ``target``."""
+    """Return the gate keeping skill dirs whose ``SKILL.md`` passes its gate for ``target``."""
 
     def gate(skill_dir: Path) -> bool:
         skill_md = skill_dir / "SKILL.md"
-        return (
-            skill_md.is_file()
-            and _passes_gate(skill_md)
-            and _targets_agent(skill_md, target)
-        )
+        return skill_md.is_file() and _passes_gate(skill_md, target=target)
 
     return gate
 
@@ -1165,16 +1145,13 @@ def resolve_skip_set(
 
 def check(
     roots: Iterable[Path],
-    targets: tuple[str, ...] = CHECKED_TARGETS,
-    vars_root: Path | None = None,
+    targets: tuple[str, ...] | None = None,
 ) -> CheckResult:
     """Measure every checked artifact under `roots` and evaluate it.
 
     Args:
         roots: Prompts directories to scan.
         targets: Render targets to check.
-        vars_root: Prompts directory to read variables from, instead of this
-            package's own.
 
     Returns:
         The full check outcome: pass/fail, every measured artifact, any
@@ -1183,20 +1160,21 @@ def check(
     from .collection import collection_artifacts, evaluate_collection
     from .roles import role_artifacts
 
+    targets = frontends.names() if targets is None else targets
     with assume_commands(*MEASURED_AS_PRESENT), memoized_overlay_paths():
         roots = list(roots)
         declaration_errors = []
         for root in roots:
             _, errors = _declared_allowances(root)
             declaration_errors.extend(errors)
-        artifacts = list(iter_artifacts(roots, targets, vars_root))
+        artifacts = list(iter_artifacts(roots, targets))
         for definition in supporting(
             map(frontends.get, targets), FrontendCapability.ROLE_BUNDLES
         ):
             target = definition.name
-            artifacts.extend(role_artifacts(roots, target, vars_root))
+            artifacts.extend(role_artifacts(roots, target))
         violations = evaluate(artifacts)
-        collection = collection_artifacts(roots, targets, vars_root)
+        collection = collection_artifacts(roots, targets)
         artifacts.extend(collection)
         violations.extend(evaluate_collection(collection))
         stale = stale_allowance_lines(roots, artifacts)
@@ -1294,7 +1272,7 @@ def _iter_role_artifacts_with(
             if source.is_relative_to(root):
                 _mirror(mirror, rel_parts, content)
             mirrored.append(mirror)
-        yield from role_artifacts(mirrored, target, _own_root_dir())
+        yield from role_artifacts(mirrored, target)
 
 
 def _affects_role_prompts(rel_parts: tuple[str, ...], target: str) -> bool:
@@ -1381,17 +1359,16 @@ def _iter_source_artifacts(
 def check_source(
     source: Path,
     content: str,
-    targets: tuple[str, ...] = CHECKED_TARGETS,
+    targets: tuple[str, ...] | None = None,
 ) -> CheckResult:
     """Measure one source file as if it held `content`, without a full walk.
 
     Mirrors `source` alone into a throwaway root, at the same position it
     occupies under its real owning root, then measures that mirror with the
     same per-kind iterators `iter_artifacts` uses. This is faithful because
-    variables are always resolved from this package's own prompts directory
-    (`_own_vars_path` with no `vars_root`) regardless of which root is being
-    scanned - a mirrored file renders byte-identically to the same file in
-    place.
+    the render takes its variables from the target's name, not from the root
+    being scanned - a mirrored file renders byte-identically to the same file
+    in place.
 
     A source shadowed at install time by a higher-priority source of the same
     name is still measured here, since resolving priority would require
@@ -1407,6 +1384,7 @@ def check_source(
         A `CheckResult` covering only `source`'s artifacts, for `targets`. A
         `source` that is not a gated artifact returns a passing, empty result.
     """
+    targets = frontends.names() if targets is None else targets
     root = _owning_root(source)
     if root is None:
         return CheckResult(True, [], [], format_report([]))

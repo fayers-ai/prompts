@@ -1,5 +1,4 @@
 ---
-targets: pi
 load_when: ui:none
 ---
 

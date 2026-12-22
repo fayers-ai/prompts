@@ -16,9 +16,11 @@ from cline_hooks.core.vocabulary import CanonicalHook, CanonicalTool, PluginScop
 from cline_hooks.handlers.commands import ParsedCommand, extract_commands
 from cline_hooks.handlers.search_scope import effective_cwd
 
+from llm_prompts import frontends
+
 from ..hooks.skill_injection import _skill_block
 from ..render.manifest import read_manifest
-from .gate import GatePlugin, guards_active
+from .gate import GatePlugin, guards_active, session_frontend
 from .shell.reader_args import SEARCHERS, edits_in_place, file_args, shows_no_content
 
 if TYPE_CHECKING:
@@ -46,9 +48,8 @@ _SHELL_READERS = frozenset(
         "cut",
     }
 )
-_AGENT_ROOTS = frozenset(
-    {".pi", ".claude", ".clinerules", ".codex", ".kiro", ".gemini", ".agents"}
-)
+_EXTRA_AGENT_ROOTS = frozenset({".clinerules", ".agents"})
+_XDG_CONFIG_DIR = ".config"
 
 
 @dataclasses.dataclass
@@ -79,13 +80,31 @@ def _installed_rule_dirs() -> set[Path]:
     }
 
 
+def _frontend_root(base_path: str) -> tuple[str, ...]:
+    """Return the leading parts of a base path that name the frontend's own folder."""
+    parts = Path(base_path).parts
+    return parts[:2] if parts[0] == _XDG_CONFIG_DIR else parts[:1]
+
+
+def _under_agent_root(path: Path) -> bool:
+    """Report whether a path sits under an agent's own folder."""
+    roots = [(root,) for root in _EXTRA_AGENT_ROOTS] + [
+        _frontend_root(frontend.base_path) for frontend in frontends.load().values()
+    ]
+    return any(
+        path.parts[index : index + len(root)] == root
+        for root in roots
+        for index in range(len(path.parts))
+    )
+
+
 def _is_guarded(path: Path) -> bool:
     """Report a skill file, a skill part, or a rule or workflow file."""
     if path.suffix != ".md" or not path.is_file():
         return False
     if path.name in _RULE_FILES:
         return True
-    if path.parent.name in _RULE_DIRS and _AGENT_ROOTS & {*path.parts}:
+    if path.parent.name in _RULE_DIRS and _under_agent_root(path):
         return True
     if path.parent in _installed_rule_dirs():
         return True
@@ -120,7 +139,7 @@ def _is_loaded(path: Path, cwd: str) -> bool:
     """Report an AGENTS.md or CLAUDE.md above the working directory, or a skill injected at session start."""
     if path.name == "SKILL.md":
         return (
-            str(path) in read_manifest().get("pi", {}).get("files", [])
+            str(path) in read_manifest().get(session_frontend(), {}).get("files", [])
             and _skill_block(path.parent) is not None
         )
     return path.name in _RULE_FILES and path.parent in {

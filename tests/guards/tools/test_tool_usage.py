@@ -4,6 +4,7 @@ from contextlib import ExitStack
 import time
 from typing import TYPE_CHECKING
 
+from cline_hooks.core.frontend import FRONTEND_ENV_KEY
 from cline_hooks.core.plugin import (
     HooksPlugin,
     collect_hook_results,
@@ -13,15 +14,16 @@ from cline_hooks.core.plugin import (
 from cline_hooks.core.protocol import get_protocol, set_protocol
 from cline_hooks.frontends.kiro.protocol import KiroProtocol
 from cline_hooks.frontends.pi.protocol import PiProtocol
-from cline_hooks.plugins.startup_blocks import StartupBlocksPlugin, block_header
 from cline_hooks.state.files.tool_usage import top_tools
+from fai_core.definitions.ai.frontends.kiro import Kiro
+from fai_core.definitions.ai.frontends.pi import Pi
 import pytest
 
+from llm_prompts.guards.session.startup_blocks import StartupBlocksPlugin, block_header
 from llm_prompts.guards.tools.tool_usage import (
-    _TOOL_HINTS,
     TOP_TOOLS,
     ToolUsagePlugin,
-    _frontend_name,
+    _tool_hint,
 )
 
 if TYPE_CHECKING:
@@ -39,12 +41,15 @@ def use_plugins() -> Iterator[Callable[..., None]]:
 
 
 @pytest.fixture
-def pi_frontend(use_plugins: Callable[..., None]) -> None:
+def pi_frontend(
+    use_plugins: Callable[..., None], monkeypatch: pytest.MonkeyPatch
+) -> None:
     use_plugins(StartupBlocksPlugin(), ToolUsagePlugin())
+    monkeypatch.setenv(FRONTEND_ENV_KEY, Pi.name)
     set_protocol(PiProtocol())
 
 
-_PI_NAME = _frontend_name(PiProtocol)
+_PI_NAME = Pi.name
 
 
 def use(task_id: str, server: str, tool: str, **kwargs: object) -> None:
@@ -76,7 +81,9 @@ def injected() -> str:
 
 
 def note_for(*names: str) -> str:
-    return _TOOL_HINTS[_PI_NAME](names)
+    hint = _tool_hint(Pi)
+    assert hint is not None
+    return hint(names)
 
 
 @pytest.mark.usefixtures("pi_frontend")
@@ -151,13 +158,14 @@ class TestStartupBlock:
 
 
 def test_a_frontend_without_a_tool_hint_gets_no_block_and_records_nothing(
-    use_plugins: Callable[..., None],
+    use_plugins: Callable[..., None], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     use_plugins(StartupBlocksPlugin(), ToolUsagePlugin())
+    monkeypatch.setenv(FRONTEND_ENV_KEY, Kiro.name)
     set_protocol(KiroProtocol())
     spec = get_protocol().frontend_spec
     assert spec is not None
-    assert spec.name not in _TOOL_HINTS
+    assert _tool_hint(Kiro) is None
     use("s1", "memory", "read_graph")
 
     assert start() == []

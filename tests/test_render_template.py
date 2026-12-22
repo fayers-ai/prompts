@@ -8,23 +8,20 @@ from collections.abc import Iterator
 from importlib.metadata import EntryPoint
 from pathlib import Path
 from types import SimpleNamespace
-from typing import ClassVar
 from unittest.mock import patch
 
 import pytest
-from cline_hooks.plugins.file_structure import MAX_FILES_PER_FOLDER
 from jinja2 import TemplateSyntaxError
 
 from fai_core import Frontend, FrontendCapability, InstallKind, ToolRole
 from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
-from fai_core.definitions.ai.frontends.codex import Codex
 from fai_core.definitions.ai.frontends.pi import Pi
 from llm_prompts import frontends, install
+from llm_prompts.guards.edits.file_structure import MAX_FILES_PER_FOLDER
 from llm_prompts.render.placeholder.unreplaced import find_unreplaced_variables
 from llm_prompts.render.template import (
     _JINJA_ENV,
     _read_text,
-    load_vars,
     substitute_variables,
 )
 from llm_prompts.tools import repos
@@ -178,23 +175,6 @@ class TestSubstituteVariables:
         present = marker in substitute_variables(source, {"AGENT": agent})
 
         assert present is frontends.get(agent).has(capability)
-
-    @pytest.mark.parametrize(
-        ("agent", "mods", "expected"),
-        [
-            (Pi.name, False, "yes\n"),
-            (ClaudeCode.name, True, "yes\n"),
-            (ClaudeCode.name, False, ""),
-            (Codex.name, True, ""),
-        ],
-    )
-    def test_has_work_tool_holds_for_pi_and_claude_code_with_mods(
-        self, agent: str, mods: bool, expected: str
-    ) -> None:
-        template = "{% if has_work_tool() %}\nyes\n{% endif %}\n"
-
-        with patch("llm_prompts.config.settings.configured", return_value=mods):
-            assert substitute_variables(template, {"AGENT": agent}) == expected
 
     def test_max_files_per_folder_reads_the_file_structure_limit(self) -> None:
         assert substitute_variables("{{ max_files_per_folder }}", {}) == str(
@@ -362,47 +342,6 @@ class TestSubstituteVariablesCache:
         assert from_string.call_count == 1
 
 
-class TestLoadVars:
-    def test_target_values_override_shared(self, tmp_path: Path) -> None:
-        (tmp_path / "shared").mkdir()
-        (tmp_path / "shared" / "vars.json").write_text(
-            json.dumps({"A": "shared", "B": "shared"}), encoding="utf-8"
-        )
-        (tmp_path / "plain").mkdir()
-        target = tmp_path / "plain" / "vars.json"
-        target.write_text(json.dumps({"B": "plain"}), encoding="utf-8")
-
-        assert load_vars(target) == {"A": "shared", "B": "plain"}
-
-    def test_missing_shared_file_is_fine(self, tmp_path: Path) -> None:
-        (tmp_path / "plain").mkdir()
-        target = tmp_path / "plain" / "vars.json"
-        target.write_text(json.dumps({"B": "plain"}), encoding="utf-8")
-
-        assert load_vars(target) == {"B": "plain"}
-
-
-class TestSharedSourcesResolveToolVariables:
-    PROMPTS = Path(__file__).parent.parent / "src/llm_prompts/prompts"
-    PLACEHOLDER = re.compile(r"\{\{\s*(TOOL_[A-Z_]+)\s*\}\}")
-
-    TARGET_VARS: ClassVar[list[Path]] = sorted(
-        path for path in PROMPTS.glob("*/vars.json") if path.parent.name != "shared"
-    )
-
-    @pytest.mark.parametrize("target_vars", TARGET_VARS, ids=lambda p: p.parent.name)
-    def test_every_tool_placeholder_in_shared_sources_is_defined(
-        self, target_vars: Path
-    ) -> None:
-        used = {
-            name
-            for source in (self.PROMPTS / "shared").rglob("*.md")
-            for name in self.PLACEHOLDER.findall(source.read_text(encoding="utf-8"))
-        }
-
-        assert used <= load_vars(target_vars).keys()
-
-
 class TestSourcesUseToolVariables:
     DELEGATION = Path(__file__).parent.parent / (
         "src/llm_prompts/prompts/shared/rules/delegation.md"
@@ -417,10 +356,7 @@ class TestSourcesUseToolVariables:
     def test_delegation_rule_tool_names(
         self, agent: str, present: str, absent: str
     ) -> None:
-        variables = {
-            **load_vars(self.DELEGATION.parents[2] / agent / "vars.json"),
-            "AGENT": agent,
-        }
+        variables = {"AGENT": agent}
 
         output = substitute_variables(
             self.DELEGATION.read_text(encoding="utf-8"), variables
@@ -438,10 +374,7 @@ class TestDelegationModelOptionsArePiOnly:
     GPT_NAMES = re.compile(r"`(sol|terra|luna)`")
 
     def _render(self, source: str, agent: str) -> str:
-        variables = {
-            **load_vars(self.SHARED.parent / agent / "vars.json"),
-            "AGENT": agent,
-        }
+        variables = {"AGENT": agent}
         return substitute_variables(
             (self.SHARED / source).read_text(encoding="utf-8"), variables
         )
@@ -474,10 +407,7 @@ class TestReloadRuleIsPiOnly:
     RELOAD = "`/reload`"
 
     def _render(self, agent: str) -> str:
-        variables = {
-            **load_vars(self.SHARED.parent / agent / "vars.json"),
-            "AGENT": agent,
-        }
+        variables = {"AGENT": agent}
         return substitute_variables(
             (self.SHARED / self.SOURCE).read_text(encoding="utf-8"), variables
         )
@@ -501,10 +431,7 @@ class TestPlanningRuleLinesAreClaudeCodeOnly:
     )
 
     def _render(self, source: str, agent: str) -> str:
-        variables = {
-            **load_vars(self.SHARED.parent / agent / "vars.json"),
-            "AGENT": agent,
-        }
+        variables = {"AGENT": agent}
         return substitute_variables(
             (self.SHARED / source).read_text(encoding="utf-8"), variables
         )
@@ -523,10 +450,7 @@ class TestPendingAsksRestateRuleIsPiCut:
     PIN = "MUST pin each pending ask"
 
     def _render(self, agent: str) -> str:
-        variables = {
-            **load_vars(self.PROMPTS / agent / "vars.json"),
-            "AGENT": agent,
-        }
+        variables = {"AGENT": agent}
         return substitute_variables(
             (self.PROMPTS / "shared/rules/main-replies.md").read_text(encoding="utf-8"),
             variables,
@@ -544,7 +468,7 @@ class TestPendingAsksRestateRuleIsPiCut:
         )
         restate = re.search(r"RESTATE_RULE = `(.*)`;", extension)
         assert restate
-        rendered = self._render("claude-code")
+        rendered = self._render("kiro")
         assert restate.group(1) in " ".join(rendered.split())
         assert self.PIN not in rendered
 
@@ -612,6 +536,7 @@ class TestPromptRootLoader:
         assert substitute_variables(source, {}) == "aa"
 
 
+@pytest.mark.real_prompts
 class TestIssueSourceWatch:
     """The lead's watch guidance names the configured issue sources."""
 
@@ -634,17 +559,15 @@ class TestIssueSourceWatch:
             " --repo acme/app --repo acme/lib`" in text
         )
 
-    @pytest.mark.parametrize(("mods", "linked"), [(True, True), (False, False)])
-    def test_linked_pr_text_follows_the_work_tool(
-        self, mods: bool, linked: bool
+    @pytest.mark.parametrize(
+        ("agent", "linked"), [(Pi.name, True), (ClaudeCode.name, False)]
+    )
+    def test_linked_pr_text_follows_the_pr_event_feature(
+        self, agent: str, linked: bool
     ) -> None:
         source = self.WATCH_MD.read_text(encoding="utf-8")
 
-        with patch(
-            "llm_prompts.config.settings.configured",
-            side_effect=lambda name: mods and name == "claude.mods",
-        ):
-            text = substitute_variables(source, {"AGENT": ClaudeCode.name})
+        text = substitute_variables(source, {"AGENT": agent})
 
         assert ("not linked to a work ask" in text) is linked
         assert ("A PR linked to a work ask needs no watch" in text) is linked

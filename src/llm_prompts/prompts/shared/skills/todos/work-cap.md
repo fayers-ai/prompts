@@ -1,7 +1,11 @@
 # Work cap
 
-{% if not has_work_tool() %}
-- 2+ asks: MUST `TaskCreate` one entry each before starting.
+{% if not has_fai_tool("work") %}
+{% if has(FrontendCapability.TASK_LIST) and has_tool_role(ToolRole.TASK_CREATE) %}
+- 2+ asks: MUST `{{ tool_name(ToolRole.TASK_CREATE) }}` one entry each before starting.
+{% else %}
+- 2+ asks: MUST create one memory `task/` entity each before starting.
+{% endif %}
 {% else %}
 - 2+ asks: MUST create one memory `task/` entity and `work add` one ask each before starting.
   Where the repo tracks work with issues, file or find the issue first and pass it as `ref`, or add an investigation, sweep or retrospective with type research or chore.
@@ -12,6 +16,7 @@
   A follow-up on a doing ask joins it. To close out a waiting ask (a review follow-up, wrap-up after a merge), `work start` it: it does not count toward the cap.
 {% endif %}
 
+{% if has_fai_tool("work") %}
 Where the session has the `work` tool:
 
 - MUST `work link` an ask to its issue, PR or ticket, where one exists and its fork's ref did not link it.
@@ -25,3 +30,4 @@ Where the session has the `work` tool:
 - A user asks to narrow focus. Queued asks are the user's own raised work, so MUST NOT pause them for it. MUST keep them staffed up to the cap.
   MUST park only work you raised yourself. Reply to a staff nudge naming what is staffed and what is parked.
 - Where told of the open work of ended sessions, MUST adopt each ask with `work start` or end it with `work done` or `work drop`.
+{% endif %}

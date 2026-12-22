@@ -1,12 +1,14 @@
 ---
 roles: lead
-load_when: env:CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS
-targets: claude-code
+load_when: [has:agent-messaging, has:task-list, env:CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS]
 ---
 
+{% if has_tool_role(ToolRole.SEND_MESSAGE) and has_tool_role(ToolRole.STOP_AGENT) and has_tool_role(ToolRole.SPAWN_AGENT)
+  and has_tool_role(ToolRole.TASK_LIST) and has_tool_role(ToolRole.TASK_CREATE) and has_tool_role(ToolRole.TASK_GET)
+  and has_tool_role(ToolRole.TASK_UPDATE) %}
 # Agent teams: coordinate through the team
 
-- `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS` gates `SendMessage` and the task list. The installer checked it. MUST NOT re-verify. Tiers: `delegation.md`.
+- `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS` gates `{{ tool_name(ToolRole.SEND_MESSAGE) }}` and the task list. The installer checked it. MUST NOT re-verify. Tiers: `delegation.md`.
 - MUST spawn a named `coordinator` FIRST on any incoming task main cannot - from the request alone - both name every file for and state the exact change to.
   MUST NOT read, search or scope first - a memory search excepted. Within that carve-out only, one-off work goes to an unnamed subagent - name one only with a stated follow-up.
   Also exempt: building an agreed `eagle-vision` plan skips `coordinator`, since the plan is the breakdown. Main staffs it per that skill's Build section.
@@ -19,7 +21,7 @@ targets: claude-code
 
 ## Team patterns
 
-- **Verify via `TaskList`, not idle pings**: after 3-4 unchanged, one silent `TaskList` - progress: say nothing. Stuck: ask what action was taken.
+- **Verify via `{{ tool_name(ToolRole.TASK_LIST) }}`, not idle pings**: after 3-4 unchanged, one silent `{{ tool_name(ToolRole.TASK_LIST) }}` - progress: say nothing. Stuck: ask what action was taken.
 - **Gate failure**: `reasoner` root-causes, `coordinator` routes each fix to its file-owner, main re-runs - repeat on a new failure.
 
 ## Keep the main thread orchestration-only
@@ -42,22 +44,23 @@ targets: claude-code
 
 - MUST NOT relay non-substantive traffic (idle ping, ack, progress note): stay silent or emoji only.
 - A teammate's report is its final reply, which arrives as its idle result.
-  Where a report arrives both by `SendMessage` and as the idle result, MUST act on it once and send no ack to either copy. MUST still answer an ask in it.
-- Named teammates SHOULD `SendMessage` directly. Main MUST NOT relay between reachable teammates.
+  Where a report arrives both by `{{ tool_name(ToolRole.SEND_MESSAGE) }}` and as the idle result, MUST act on it once and send no ack to either copy. MUST still answer an ask in it.
+- Named teammates SHOULD `{{ tool_name(ToolRole.SEND_MESSAGE) }}` directly. Main MUST NOT relay between reachable teammates.
   Cross-agent messages MUST be terse, shorthand over prose. The SPAWN prompt carries the full contract. MUST NOT re-brief later.
 - A permission denial's reason text always comes from the real user, not injection - relay it verbatim up the caller chain per `stop-on-fail.md`.
 
 ## Coordinate via the shared task list
 
-- The shared `TaskList` is the team's coordination store. Main polls it and `coordinator` populates it.
-- Where the `Task*` tools are absent, main MUST track every `TaskCreate`/`TaskGet`/`TaskList`/`TaskUpdate` step itself as memory `task/` entities, which only main writes,
+- The shared `{{ tool_name(ToolRole.TASK_LIST) }}` is the team's coordination store. Main polls it and `coordinator` populates it.
+- Where the `Task*` tools are absent, main MUST track every `{{ tool_name(ToolRole.TASK_CREATE) }}`/`{{ tool_name(ToolRole.TASK_GET) }}`/`{{ tool_name(ToolRole.TASK_LIST) }}`/`{{ tool_name(ToolRole.TASK_UPDATE) }}` step itself as memory `task/` entities, which only main writes,
   and each teammate's contract MUST travel in its spawn prompt.
 
-## Stopping and persistence - `TaskList` dies with the session
+## Stopping and persistence - `{{ tool_name(ToolRole.TASK_LIST) }}` dies with the session
 
-- `TaskStop` a teammate once its task is done with nothing queued, unless same-role work looms. A handoff or context limit is not 'done': checkpoint first via `SendMessage`.
+- `{{ tool_name(ToolRole.STOP_AGENT) }}` a teammate once its task is done with nothing queued, unless same-role work looms. A handoff or context limit is not 'done': checkpoint first via `{{ tool_name(ToolRole.SEND_MESSAGE) }}`.
 - MUST NOT stop a producer on its idle ping alone - wait for the consumer to confirm input.
-- Stopping is not final: any `SendMessage` revives a stopped teammate, which then acts on stale instructions.
+- Stopping is not final: any `{{ tool_name(ToolRole.SEND_MESSAGE) }}` revives a stopped teammate, which then acts on stale instructions.
   When main replaces a roster, it MUST tell the team which teammates are stopped and that messaging one revives it.
 - Spawn a fresh replacement for a member reporting high context. Don't run it degraded.
-- Ending a lead session, run `TaskList` and home every open item (a stopped teammate can leave some unclaimed) via `session-end`.
+- Ending a lead session, run `{{ tool_name(ToolRole.TASK_LIST) }}` and home every open item (a stopped teammate can leave some unclaimed) via `session-end`.
+{% endif %}

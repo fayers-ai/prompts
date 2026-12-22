@@ -7,8 +7,10 @@ from pathlib import Path
 from types import ModuleType
 from unittest.mock import patch
 
+import fai_core
 import pytest
 from conftest import FakeSubprocess, load_skill_script
+from support.frontends import new_frontend
 
 
 @pytest.fixture
@@ -60,6 +62,32 @@ class TestInspectRepo:
         entry = mod.inspect_repo(repo)
         assert entry["no_upstream"] is False
         assert any("second commit" in line for line in entry["unpushed"])
+
+
+class TestFrontendSources:
+    """Tests for the prompt-source lookup across the core frontends."""
+
+    def test_asks_for_the_source_of_every_discovered_frontend(
+        self,
+        fake_subprocess: FakeSubprocess,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        extra = new_frontend(monkeypatch)
+        discover = fai_core.discover
+        monkeypatch.setattr(fai_core, "discover", lambda: [*discover(), extra])
+        fake_subprocess.on_match(lambda argv: argv[:2] == ["fai-prompts", "source"])
+        mod = load_skill_script("git-usage", "check_repos.py")
+
+        mod.source_paths()
+
+        asked = [argv[2] for argv in fake_subprocess.commands]
+        expected = [
+            cls.name
+            for cls in [*discover(), extra]
+            if isinstance(cls, type) and issubclass(cls, fai_core.Frontend)
+        ]
+        assert sorted(asked) == sorted(expected)
+        assert extra.name in asked
 
 
 class TestCheckRepos:

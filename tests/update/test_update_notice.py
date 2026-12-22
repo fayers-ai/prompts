@@ -151,11 +151,10 @@ def test_a_pi_delegate_gets_no_note(
     plugin: AutoReinstallPlugin, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _frontend(monkeypatch, "pi")
-    monkeypatch.setenv("PI_CONTEXT_CHILD", "1")
-    _start(plugin)
+    _start(plugin, agent_id="r1")
     _install(("pi", "Updated", "rules", "git"))
 
-    assert _tool_call(plugin) == []
+    assert _tool_call(plugin, agent_id="r1") == []
 
 
 def test_a_session_the_hooks_library_calls_a_subagent_gets_no_note(

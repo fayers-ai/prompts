@@ -9,11 +9,12 @@
 
 ## Inside Herdr
 
-{% if has(FrontendCapability.AGENT_MESSAGING) %}
-- MUST start the new session with `herdr agent start <new-name> --kind claude --pane <new-pane-id> -- --name <new-name>`, where `<new-pane-id>` is the new pane.
-  Without `--name`, `ListAgents` shows it unnamed and `SendMessage` cannot reach it - the herdr name is only a pane label.
-- Address: this session's name from `ListAgents` (`<name>`) and this pane's ID (`<id>`) from `herdr pane current --current`. MUST send the handoff with `SendMessage`, not `herdr agent prompt`.
-  The new session replies with `SendMessage` to `<name>`.
+{% if has(FrontendCapability.AGENT_MESSAGING) and has_tool_role(ToolRole.SEND_MESSAGE)
+  and has_tool_role(ToolRole.LIST_AGENTS) %}
+- MUST start the new session with `herdr agent start <new-name> --kind {{ frontend.cli().binary }} --pane <new-pane-id> -- --name <new-name>`, where `<new-pane-id>` is the new pane.
+  Without `--name`, `{{ tool_name(ToolRole.LIST_AGENTS) }}` shows it unnamed and `{{ tool_name(ToolRole.SEND_MESSAGE) }}` cannot reach it - the herdr name is only a pane label.
+- Address: this session's name from `{{ tool_name(ToolRole.LIST_AGENTS) }}` (`<name>`) and this pane's ID (`<id>`) from `herdr pane current --current`. MUST send the handoff with `{{ tool_name(ToolRole.SEND_MESSAGE) }}`, not `herdr agent prompt`.
+  The new session replies with `{{ tool_name(ToolRole.SEND_MESSAGE) }}` to `<name>`.
 {% else %}
 - Address: this pane's ID (`<id>`) from `herdr pane current --current`. The new session replies with `herdr agent prompt <id>`, or through a subagent when it has no shell.
 {% endif %}

@@ -7,8 +7,12 @@ from collections.abc import Iterator
 from pathlib import Path
 from unittest.mock import patch
 
+from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
+from fai_core.definitions.ai.frontends.kiro import Kiro
+from fai_core.definitions.ai.frontends.pi import Pi
 import pytest
 from conftest import FakeSubprocess
+from support.frontends import new_frontend
 
 from llm_prompts.cli import main
 from llm_prompts.install import (
@@ -18,9 +22,7 @@ from llm_prompts.install import (
     _remove_cline_symlinks,
     _remove_manifest_files,
     _unpatch_kiro_agent_config,
-    try_install_memory,
-    try_install_memory_claude_code,
-    try_install_memory_pi,
+    try_install_memory_for,
     uninstall,
 )
 from llm_prompts.install import main as install_main
@@ -91,20 +93,20 @@ class TestUnpatchKiroAgentConfig:
     def test_removes_only_kiro_resources(self, tmp_path: Path) -> None:
         home = tmp_path / "home"
         with patch("llm_prompts.install.Path.home", return_value=home):
-            resources = _kiro_resources()
+            resources = _kiro_resources(Kiro)
             config_path = tmp_path / "agent.json"
             config_path.write_text(
                 json.dumps({"resources": [*resources, "file:///other.md"]}),
                 encoding="utf-8",
             )
 
-            _unpatch_kiro_agent_config(str(config_path))
+            _unpatch_kiro_agent_config(Kiro, str(config_path))
 
             data = json.loads(config_path.read_text(encoding="utf-8"))
             assert data["resources"] == ["file:///other.md"]
 
     def test_missing_file_is_noop(self, tmp_path: Path) -> None:
-        _unpatch_kiro_agent_config(str(tmp_path / "gone.json"))
+        _unpatch_kiro_agent_config(Kiro, str(tmp_path / "gone.json"))
 
         assert list(tmp_path.iterdir()) == []
 
@@ -248,28 +250,29 @@ def _install_memory(service_exists: bool, *agents: str) -> None:
     ):
         for agent in agents:
             write_manifest(agent, [])
-            {
-                "claude-code": try_install_memory_claude_code,
-                "pi": try_install_memory_pi,
-            }[agent]()
+            try_install_memory_for({"claude-code": ClaudeCode, "pi": Pi}[agent])
 
 
 class TestUninstallCompanionTools:
     def test_tears_down_what_install_set_up_with_the_last_agent(
-        self, companion_tools: FakeSubprocess, tmp_path: Path
+        self,
+        companion_tools: FakeSubprocess,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         configs = [str(tmp_path / "one.json"), str(tmp_path / "two.json")]
+        copy = new_frontend(monkeypatch, like=Kiro)
         _install_memory(False, "claude-code")
-        for name, config in zip(("kiro", "codex"), configs, strict=True):
+        for name, config in zip(("kiro", copy.name), configs, strict=True):
             write_manifest(name, [], agent_config=config)
-            try_install_memory(config)
+            try_install_memory_for(Kiro, config)
 
         uninstall(None)
 
         assert _teardown_calls(companion_tools) == [
             "fai-hooks uninstall claude-code",
             f"fai-hooks uninstall kiro {configs[0]}",
-            f"fai-hooks uninstall kiro {configs[1]}",
+            f"fai-hooks uninstall {copy.name} {configs[1]}",
             (
                 "fai-memory teardown --agent claude-code --agent kiro"
                 f" --kiro-agent-config {configs[0]} --kiro-agent-config {configs[1]}"

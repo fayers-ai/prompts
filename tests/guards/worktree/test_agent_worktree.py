@@ -6,11 +6,14 @@ from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 from cline_hooks._main import _run_hook
+from cline_hooks.core.frontend import FRONTEND_ENV_KEY
 from cline_hooks.core.plugin import HooksPlugin, load_plugins, plugins_override
-from cline_hooks.plugins.tool_guards import ToolGuardsPlugin
+from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
+from fai_core.definitions.ai.frontends.pi import Pi
 import git
 import pytest
 
+from llm_prompts.guards.tools.tool_guards import ToolGuardsPlugin
 from llm_prompts.guards.worktree.agent_worktree import AgentWorktreePlugin
 
 if TYPE_CHECKING:
@@ -23,6 +26,7 @@ PI_EDIT = {
     "agent_id": "x",
 }
 EDITS = [{"oldText": "a", "newText": "b"}]
+FRONTEND = {"tool_call": Pi.name, "PreToolUse": ClaudeCode.name}
 
 pytestmark = [pytest.mark.real_io, pytest.mark.usefixtures("restored_protocol")]
 
@@ -64,6 +68,7 @@ def _run(
     payload = {"session_id": "s1", "cwd": str(cwd), **call, "tool_input": tool_input}
     with (
         plugins_override([AgentWorktreePlugin(), *plugins]),
+        patch.dict("os.environ", {FRONTEND_ENV_KEY: FRONTEND[call["hook_event_name"]]}),
         patch("sys.stdin", io.StringIO(json.dumps(payload))),
         pytest.raises(SystemExit),
     ):

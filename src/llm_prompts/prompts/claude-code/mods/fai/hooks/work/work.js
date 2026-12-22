@@ -1,4 +1,5 @@
 // Adds the work tool to track the user's asks of this session, at most the work cap (maxWork in watchers.json) in progress, lands an ask that waits on its PRs once they all merge, starts an ask that waits on its issues to close it out once they all close, each with a note on the next prompt, refuses a link to an issue, or a start of an ask that links one, while another live session's doing or waiting ask links it, and gives the status shortcut its work groups.
+// Tools: work
 import { group } from '../../core/status.js'
 import { forkTasks } from '../agents/fork.js'
 import { heldBy, publish } from './claim.js'

@@ -11,12 +11,12 @@ A subagent (started by another agent) MUST NOT run `session-start`.
 
 ## Planning
 
-Once you have planned an implementation and BEFORE showing it to the user (e.g. when you {{PLAN_MODE_RESPOND_TOOL}}), you **MUST** use the `refine-plan` skill to refine it,
+Once you have planned an implementation and BEFORE showing it to the user (e.g. when you present any plan), you **MUST** use the `refine-plan` skill to refine it,
 and MUST do so every time you present a plan. You MAY call multiple tools in a single response here.
 
 ## Implementation
 
-Before you begin the implementation (when the user switches to {{ACT_MODE}}), you **MUST** use the `pre-implementation` skill to gain further insight into the correct implementation workflow.
+Before you begin the implementation (when the user switches to ACT MODE), you **MUST** use the `pre-implementation` skill to gain further insight into the correct implementation workflow.
 
 ## TDD
 
@@ -25,7 +25,7 @@ MUST write a test only where it can catch a real behaviour bug that no other tes
 
 ## Session End
 
-Before you {{TOOL_COMPLETE}} or end a conversation, you **MUST** use the `session-end` skill.
+Before you mark the task as complete or end a conversation, you **MUST** use the `session-end` skill.
 This covers ANY response where you indicate work is finished ("all done", "nothing else outstanding", or similar wrap-up language),
 **and any moment you internally conclude that all work is complete** - even if the user has not asked you to wrap up. MUST load and run the skill BEFORE giving any wrap-up summary.
 
@@ -53,7 +53,7 @@ In a background session given a `CLAUDE_JOB_DIR`, you MUST use the `background-a
 ## PR review
 
 Before each push, PR creation or PR update, you MUST use the `pr-review` skill on your diff and PR text. A branch whose every commit already has a clean commit review needs only its PR text reviewed.
-MUST NOT push or open a PR until local tests pass and a reviewer on a different model from the writer's returns CLEAN, on the whole diff or on each of its commits.
+MUST NOT push or open a PR until local tests pass and a reviewer on {% if cross_author_delegates() %}a model by a different author{% else %}a different model{% endif %} from the writer's returns CLEAN, on the whole diff or on each of its commits.
 The stop rule in `pr-review`'s `review-loop.md` MAY let the change ship instead.
 Where you cannot start such a reviewer, MUST ask the user for one. A delegate hands the review back to its lead instead.
 
@@ -70,8 +70,8 @@ A subagent MUST NOT run `pickup`.
 
 ## AFK
 
-When the user says they are away (AFK, overnight, or leaving work running){% if has(FrontendCapability.ROLE_BUNDLES) %} or runs `/afk`{% endif %}, you **MUST** use the `afk` skill first
-and keep following it until the user {% if has(FrontendCapability.ROLE_BUNDLES) %}runs `/back`{% else %}says they are back{% endif %}.
+When the user says they are away (AFK, overnight, or leaving work running){% if has_fai_command("/afk") %} or runs `/afk`{% endif %}, you **MUST** use the `afk` skill first
+and keep following it until the user {% if has_fai_command("/back") %}runs `/back`{% else %}says they are back{% endif %}.
 A subagent MUST NOT run `afk`.
 
 ## llm-prompts

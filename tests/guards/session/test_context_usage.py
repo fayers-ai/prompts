@@ -230,7 +230,7 @@ class TestSessionLengthNote:
         assert self._notes(self._tool_use()) == [
             (
                 "[session] This session has run 2 turns over 2 minutes since its start or last compaction. "
-                "Compact or run `handoff` at the next task boundary, and push more work to subagents."
+                "Compact or run `handoff` at the next task boundary."
             )
         ]
 

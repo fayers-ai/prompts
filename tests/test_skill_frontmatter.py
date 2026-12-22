@@ -11,22 +11,19 @@ from llm_prompts.render.template import (
     split_frontmatter,
     substitute_template,
 )
-from llm_prompts.size.guard import _resolve_content_frontmatter
+from llm_prompts.size.guard import CHECKED_TARGETS, _resolve_content_frontmatter
 
 PROMPTS = Path(__file__).parent.parent / "src/llm_prompts/prompts"
-TARGETS = sorted(
-    p.parent.name for p in PROMPTS.glob("*/vars.json") if p.parent.name != "shared"
-)
 SOURCES = sorted([*PROMPTS.glob("*/skills/*/SKILL.md"), *PROMPTS.glob("*/agents/*.md")])
 
 
 @pytest.mark.real_prompts
-@pytest.mark.parametrize("target", TARGETS)
+@pytest.mark.parametrize("target", CHECKED_TARGETS)
 def test_every_skill_and_agent_closes_frontmatter_with_name_and_description(
     target: str,
 ) -> None:
     for source in SOURCES:
-        rendered = substitute_template(str(source), str(PROMPTS / target / "vars.json"))
+        rendered = substitute_template(str(source), target)
         split = split_frontmatter(rendered)
         assert split, source
         resolved = resolve_frontmatter(split[0])

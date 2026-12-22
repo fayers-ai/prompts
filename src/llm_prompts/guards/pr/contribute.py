@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import itertools
 import json
-import os
 from pathlib import Path
 import re
 from typing import TYPE_CHECKING, Any
 
 from cline_hooks.core.plugin import HookResult
 
+from llm_prompts.guards.delegation.delegate_text import is_delegate
 from llm_prompts.guards.gate import GatePlugin
 from llm_prompts.guards.pr.undraft import merge_results, undraft_result
 from llm_prompts.guards.review_limit import pre_shell_commands
@@ -141,7 +141,7 @@ def _content_text(message: dict[str, Any]) -> str:
 def _text(entry: dict[str, Any]) -> str:
     """Return the text of a session entry's user message, else an empty string."""
     message = entry.get("message")
-    if entry.get("type") != "message" or not isinstance(message, dict):
+    if entry.get("type") not in {"message", "user"} or not isinstance(message, dict):
         return ""
     if message.get("role") != "user":
         return ""
@@ -149,7 +149,7 @@ def _text(entry: dict[str, Any]) -> str:
 
 
 def _entries(transcript_path: object) -> list[dict[str, Any]]:
-    """Return the pi session entries, else an empty list."""
+    """Return the transcript's entries, else an empty list."""
     if not isinstance(transcript_path, str) or not transcript_path:
         return []
     try:
@@ -160,11 +160,31 @@ def _entries(transcript_path: object) -> list[dict[str, Any]]:
     return entries if all(isinstance(e, dict) for e in entries) else []
 
 
-def _own_task(transcript_path: object) -> str | None:
-    """Return the first user message after the fork's inherited entries, else None."""
+def _subagent_entries(
+    transcript_path: object, agent_id: object
+) -> list[dict[str, Any]]:
+    """Return the entries of a subagent's own transcript beside the session's."""
+    if not isinstance(transcript_path, str) or not transcript_path or not agent_id:
+        return []
+    path = Path(transcript_path)
+    folder = (
+        path.parent
+        if path.parent.name == "subagents"
+        else path.with_suffix("") / "subagents"
+    )
+    return _entries(str(folder / f"agent-{agent_id}.jsonl"))
+
+
+def _own_task(transcript_path: object, agent_id: object = None) -> str | None:
+    """Return the delegate's first own user message, else None.
+
+    A pi fork's session holds it after the inherited entries. Another delegate has
+    a transcript of its own.
+    """
     entries = _entries(transcript_path)
     if not entries or entries[0].get("type") != "session":
-        return None
+        own = _subagent_entries(transcript_path, agent_id)
+        return next((_text(e) for e in own if e.get("type") == "user"), None)
     rest = entries[1:]
     fork = entries[0].get("piContextFork")
     inherited = fork.get("inherited") if isinstance(fork, dict) else None
@@ -175,26 +195,6 @@ def _own_task(transcript_path: object) -> str | None:
         rest = rest[ids.index(inherited) + 1 :]
     text = next((text for e in rest if (text := _text(e))), None)
     return None if text is None else _task_of_message(text)
-
-
-def _claude_task(transcript_path: object, agent_id: object) -> str | None:
-    """Return the first user text in a Claude Code subagent's own transcript."""
-    if not isinstance(agent_id, str) or not agent_id:
-        return None
-    if not isinstance(transcript_path, str) or not transcript_path:
-        return None
-    path = Path(transcript_path)
-    folder = (
-        path.parent
-        if path.parent.name == "subagents"
-        else path.with_suffix("") / "subagents"
-    )
-    for entry in _entries(str(folder / f"agent-{agent_id}.jsonl")):
-        message = entry.get("message")
-        if entry.get("type") != "user" or not isinstance(message, dict):
-            continue
-        return _content_text(message) or None
-    return None
 
 
 _PAST_SUMMARY_END = (
@@ -224,14 +224,14 @@ def _task_of_message(message: str) -> str:
 
 
 def _task_allows(
-    command: ParsedCommand, transcript_path: object, agent_id: object = None
+    command: ParsedCommand, transcript_path: object, agent_id: object
 ) -> bool:
     """Return whether the delegate's own task starts with the branch's grant token."""
     only = _flag_values(command.words, {"--only"})
     if len(only) != 1 or sum(w.startswith("--only") for w in command.words) != 1:
         return False
     branch = only[0]
-    task = _own_task(transcript_path) or _claude_task(transcript_path, agent_id)
+    task = _own_task(transcript_path, agent_id)
     token = f"GRANT contribute-sync-apply {branch}"
     first = ""
     if task is not None:
@@ -244,8 +244,7 @@ def sync_apply_block(
 ) -> str | None:
     """Return the block for a `contribute sync --apply` call, else None.
 
-    The first user message after the fork's inherited entries (pi), or the first
-    user message in a Claude Code subagent's own transcript, allows the call when
+    The delegate's first own user message allows the call when
     its first line is exactly `GRANT contribute-sync-apply <branch>`, for the
     `--only` branch.
     """
@@ -275,7 +274,7 @@ class ContributeGuard(GatePlugin):
     ) -> HookResult | None:
         """Return a block for a `gh` PR open or ready call on PreShell."""
         results: list[HookResult | None] = []
-        delegate = bool(kwargs.get("agent_id") or os.environ.get("PI_CONTEXT_CHILD"))
+        delegate = is_delegate(kwargs)
         commands = list(pre_shell_commands(hook_name, kwargs))
         readies = any(_is_contribute_ready(cmd) for cmd, _ in commands)
         for cmd, cwd in commands:

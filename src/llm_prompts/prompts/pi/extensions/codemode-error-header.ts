@@ -1,5 +1,6 @@
 // Puts the first error line of a failed codemode script into the result header,
 // and makes an MCP call whose result has isError reject with the result's text.
+// Features: mcp-error-rejects
 // Env: PI_CONTEXT_CHILD (a delegate's handshake, whose role names why a missing tool is blocked)
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { decide, readHandshake, withReadMcp } from "./pi-context/roles.ts";

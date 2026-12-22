@@ -7,15 +7,14 @@ from typing import TYPE_CHECKING
 
 from cline_hooks.core.hook.hook_kwargs import PreShellKwargs
 from cline_hooks.core.plugin import HookResult, HooksPlugin
-from cline_hooks.core.protocol import get_protocol
 from cline_hooks.core.vocabulary import SHELL_TOOLS, PluginScope
-from cline_hooks.frontends.pi.protocol import PiProtocol
+from fai_core import FrontendCapability
+
+from llm_prompts import frontends
+from llm_prompts.guards.gate import session_frontend
 
 if TYPE_CHECKING:
     import logging
-
-_PI_SPEC = PiProtocol.frontend_spec
-_PI_FRONTEND = _PI_SPEC.name if _PI_SPEC is not None else ""
 
 _WATCH_COMMAND = re.compile(
     r"(?:^|[;&|(\n]\s*)(?:\S*/)?fai-prompts\s+watch\s", re.MULTILINE
@@ -71,7 +70,7 @@ def _bounded_watch(command: str) -> bool:
 
 
 class ForkWatchPlugin(HooksPlugin):
-    """Bundled plugin blocking a pi fork's `fai-prompts watch` call that could outlast the bounded foreground wait."""
+    """Bundled plugin blocking a fork's `fai-prompts watch` call that could outlast the bounded foreground wait."""
 
     def on_hook(
         self, hook_name: str, *, logger: logging.Logger, **kwargs: object
@@ -81,11 +80,11 @@ class ForkWatchPlugin(HooksPlugin):
         Returns:
             A blocking HookResult, or None.
         """
-        spec = get_protocol().frontend_spec
+        frontend = frontends.load().get(session_frontend())
         if (
             hook_name != PluginScope.PRE_SHELL
-            or spec is None
-            or spec.name != _PI_FRONTEND
+            or frontend is None
+            or not frontend.has(FrontendCapability.SHELL_NO_DEFAULT_TIMEOUT)
         ):
             return None
         call = PreShellKwargs.build(kwargs)

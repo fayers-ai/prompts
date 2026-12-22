@@ -6,7 +6,8 @@
 // Runs the watchers of the registry in core/watcher/: the built-in maintenance watcher (maintenance mode only), frustration watcher and memory watcher (any lead session), the built-in distill watcher, and each custom one from `[[watcher.custom]]` in config.toml. A tool watcher (one with tools and an after watcher) runs as a `pi -p` child with only its MCP tools on each turn its after watcher flagged, and that watcher's findings are held and sent with its findings, or alone when it finds nothing. Sends the delta of each lead user turn to each watcher's cheap model in the background at its settle, one call per model (or per watcher with `isolate`) with its cost split evenly between the watchers it serves, adding the text of each context source a watcher names, and asking an unparsable shared reply again for each watcher alone, shows each watcher's findings over the confidence threshold as a UI notice when they arrive, and sends them at once as a saved session message, which wakes an idle lead for a maintenance finding and waits for the next turn for a memory candidate. It never uses the main model. Keeps each watcher's spend, calls and recent findings in a `watcher-state` session entry, so a reload keeps them. Emits each watcher's share of each call (watcher, model, outcome code, cost, token counts and findings count) on the `maintenance-watcher:call` event, for session-telemetry, and records each call's usage with `pi.appendUsage` for the footer and session totals. Shows each enabled watcher with its state, findings and spend in the `watchers` widget, as a Watchers panel.
 // In maintenance mode, a session outside maintenanceDir still runs the maintenance watchers, but appends their findings to pi-context/maintenance-queue.jsonl in the agent dir and sends itself nothing. A maintaining session gets a short note when the queue grows, and the maintenance_queue tool (hidden elsewhere) lists the queue by kind and resolves findings by id.
 // Log: maintenance-watcher.log in the agent dir (one JSON line per unparsable watcher reply: time, kind, raw reply capped at 4000 characters)
-// Commands: /watcher (each watcher's state, spend and recent findings), ctrl+shift+e (expand or collapse the Watchers panel, collapsed to one line by default)
+// Commands: /watcher (each watcher's state, spend and recent findings)
+// Keys: ctrl+shift+e (expand or collapse the Watchers panel, collapsed to one line by default)
 // Tools: maintenance_queue (list or resolve the queued maintenance findings)
 // Config: maintenance and maintenanceDir in pi-context/forks.json (see pi-context/installed.ts)
 // Config: maintenanceWatcher, watcherModel (<provider>/<id>) and watcherBudgetUsd (0: no cap), frustrationWatcher, frustrationWatcherModel and frustrationWatcherBudgetUsd, and memoryWatcher, memoryWatcherModel and memoryWatcherBudgetUsd, memoryDistill and memoryDistillBudgetUsd, workWatcher, workWatcherModel, workWatcherBudgetUsd and workWatcherDryRun (default false), agreeabilityWatcher, agreeabilityWatcherModel and agreeabilityWatcherBudgetUsd, yappinessWatcher, yappinessWatcherModel and yappinessWatcherBudgetUsd, yappinessWatcherBlock, watcherExtensions (extension paths a tool watcher's child loads), and watchers (each custom watcher's name, label, flags, scope, trigger, enabled, model, budgetUsd, context, isolate, dryRun, tools, after, task and before), in pi-context/forks.json
@@ -19,6 +20,7 @@ import type { Message } from "@earendil-works/pi-ai";
 import { type ExtensionAPI, type ExtensionContext, getAgentDir } from "@earendil-works/pi-coding-agent";
 import { detach } from "./core/detached.js";
 import { failureWatch } from "./core/failures/index.js";
+import { piChildRunner, toolWatcherKill } from "./core/watch/pi-child.js";
 import { toolFollowUp } from "./core/watch/tool-watcher.js";
 import { textOf } from "./core/value/index.js";
 import { Type } from "typebox";
@@ -314,7 +316,7 @@ function watchTurns(pi: ExtensionAPI) {
 	const delta: string[] = [];
 	let [userSpoke, settledSpoke, inFlight, settled, wakes, held] = [false, false, false, 0, false, false];
 	const [findings, notices]: string[][] = [[], []], budgets = watcherBudgets(pi, notices), turns = userTurns();
-	const { callsFor } = budgets, charge = turns.counted(budgets.charge), followUp = toolFollowUp(pi, budgets, registry, reportCall, () => ({ agentDir: getAgentDir(), extensions: [installedValue("watcherExtensions") ?? []].flat().map((each) => expandHome(String(each))) }));
+	const { callsFor } = budgets, charge = turns.counted(budgets.charge), followUp = toolFollowUp(pi, budgets, registry, reportCall, (call) => piChildRunner({ agentDir: getAgentDir(), extensions: [installedValue("watcherExtensions") ?? []].flat().map((each) => expandHome(String(each))) })(call), (raw) => logBadReply(INVALID_JSON, raw));
 	watcherCommand(pi, budgets);
 
 	pi.on("message_end", (event) => {
@@ -399,6 +401,7 @@ export default function (pi: ExtensionAPI) {
 	const failures = failureWatch();
 	watchRetrospective(pi);
 	const attach = watchTurns(pi);
+	pi.on("session_shutdown", toolWatcherKill);
 
 	pi.on("tool_result", (event, ctx) => {
 		if (!maintenanceOn(ctx.cwd)) return;

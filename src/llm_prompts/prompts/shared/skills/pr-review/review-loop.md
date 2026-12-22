@@ -51,10 +51,13 @@ Pass this to the reviewer with the content to review.
   each with a `"declined"` reason and `"likelihood": "rare"`. The push guard then accepts the receipt from the pushing session.
   A `likely` finding still needs a reviewer session.
   Such a change counts as CLEAN for the label gate.
-{% if has(FrontendCapability.ROLE_BUNDLES) %}
+{% if has_fai_tool("fork_resume") %}
 - A re-review MUST `fork_resume` the PR's last reviewer, even when its cache has expired. Where `fork_resume` refuses it, or the last reviewer is not a fork, start a fresh fork.
 - Where a suitable warm fork exists and costs less than starting fresh, a fix round MUST resume the PR's writer with `fork_resume`,
-  and new parallel reviews MUST branch with `from` a finished brief, per `delegation.md`'s warm-fork rule. Otherwise start a fresh fork.
+{% if has_fai_tool("fork", param="from") %}
+  and new parallel reviews MUST branch with `from` a finished brief,
+{% endif %}
+  per `delegation.md`'s warm-fork rule. Otherwise start a fresh fork.
 {% endif %}
 - MUST set the repo's review label, or approve, only after a review of the current head comes back CLEAN.
   Reaching the fix-round limit is not a pass by itself: where the stop rule applies, the change ships per that rule. Otherwise MUST review again.

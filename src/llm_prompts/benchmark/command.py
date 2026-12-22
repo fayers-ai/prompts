@@ -11,6 +11,8 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import cast, get_args
 
+from fai_core.definitions.ai.frontends.pi import Pi
+
 from llm_prompts.benchmark import paths, reuse
 from llm_prompts.benchmark.agents import AGENTS, DEFAULT_MODELS
 from llm_prompts.benchmark.agents.adapter import VariantBuildError
@@ -69,7 +71,7 @@ BUILD_HINT = (
 def _agent(name: str) -> Agent:
     if name not in AGENTS:
         raise ValueError(f"unknown agent: {name}")
-    return cast(Agent, name)
+    return name
 
 
 def _pairs(kind: str, entries: list[str] | None) -> dict[str, str]:
@@ -151,11 +153,11 @@ class RunOptions:
         chosen = (
             tuple(dict.fromkeys(_agent(name) for name in args.agents.split(",")))
             if args.agents
-            else ("pi",)
+            else (Pi.cli().binary,)
             if features
             else defaults.agents
         )
-        if features and chosen != ("pi",):
+        if features and chosen != (Pi.cli().binary,):
             raise ValueError("--feature measures pi features, use --agents pi")
         if features and args.b_tool:
             raise ValueError(
@@ -226,7 +228,7 @@ def _scenarios(options: RunOptions) -> list[Scenario]:
         rules = ", ".join(options.b_drop)
         excluded = any(
             set(s.covers) & set(options.b_drop)
-            for s in scenarios.load(get_args(Level)[-1], get_args(Agent))
+            for s in scenarios.load(get_args(Level)[-1], tuple(AGENTS))
         )
         raise ScenarioError(
             scenarios.DATA_DIR,

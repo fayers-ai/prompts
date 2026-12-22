@@ -1,6 +1,5 @@
 import json
 from pathlib import Path
-from typing import get_args
 
 import pytest
 
@@ -8,11 +7,6 @@ from benchmark.conftest import pi_settings_path
 from llm_prompts.benchmark.agents import AGENTS, DEFAULT_MODELS
 from llm_prompts.benchmark.agents.adapter import ModelNotSet
 from llm_prompts.benchmark.agents.pi import SUMMARY_USAGE
-from llm_prompts.benchmark.types import Agent
-
-
-def test_agent_names_match_the_registered_adapters() -> None:
-    assert set(get_args(Agent)) == set(AGENTS)
 
 
 def test_pi_template_permits_edits_to_prompt_files_and_keeps_the_other_asks(

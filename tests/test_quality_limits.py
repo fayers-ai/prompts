@@ -7,8 +7,8 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from cline_hooks.plugins.file_structure import MAX_FILES_PER_FOLDER
 
+from llm_prompts.guards.edits.file_structure import MAX_FILES_PER_FOLDER
 from llm_prompts.guards.quality_limits import limit_findings
 from llm_prompts.guards.quality_ruff import ruff_findings
 from llm_prompts.guards.quality_scope import SINCE_FILE

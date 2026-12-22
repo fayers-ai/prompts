@@ -8,6 +8,11 @@ import subprocess
 import sys
 from typing import TYPE_CHECKING
 
+from fai_core import HookInstall
+from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
+from fai_core.definitions.ai.frontends.kiro import Kiro
+
+from llm_prompts import frontends
 from llm_prompts.common import telemetry
 from llm_prompts.common.console import log
 
@@ -56,58 +61,36 @@ def run_install(args: argparse.Namespace, run: telemetry.Run) -> None:
     agent_names = list(_AGENTS) if args.agent == "all" else [args.agent]
     install_failure = install_main(agent_names, verbose=args.verbose, root=args.root)
 
-    if "claude-code" in agent_names:
-        from llm_prompts.install import (
-            try_allow_update_claude_code,
-            try_install_hooks_claude_code,
-            try_install_memory_claude_code,
-        )
+    selected = [frontends.get(name) for name in agent_names]
+    if not args.root:
+        from llm_prompts.install import try_install_hooks_for, try_install_memory_for
 
-        if not args.root:
-            try_install_hooks_claude_code()
-            try_install_memory_claude_code()
+        for frontend in selected:
+            if frontend.hook_install is HookInstall.AFTER_INSTALL:
+                try_install_hooks_for(frontend)
+            if frontend.hook_install is not HookInstall.AGENT_CONFIG:
+                try_install_memory_for(frontend)
+
+    if ClaudeCode.name in agent_names:
+        from llm_prompts.install import try_allow_update_claude_code
+
         try_allow_update_claude_code()
-
-    if "codex" in agent_names and not args.root:
-        from llm_prompts.codex_hooks import try_install_codex
-
-        try_install_codex(memory=True)
-
-    if "antigravity" in agent_names and not args.root:
-        from llm_prompts.install import (
-            try_install_hooks_antigravity,
-            try_install_memory_antigravity,
-        )
-
-        try_install_hooks_antigravity()
-        try_install_memory_antigravity()
-
-    if "opencode" in agent_names and not args.root:
-        from llm_prompts.install import (
-            try_install_hooks_opencode,
-            try_install_memory_opencode,
-        )
-
-        try_install_hooks_opencode()
-        try_install_memory_opencode()
-
-    if "pi" in agent_names and not args.root:
-        from llm_prompts.install import try_install_memory_pi
-
-        try_install_memory_pi()
 
     if args.agent_config:
         from llm_prompts.install import (
             patch_kiro_agent_config,
-            try_install_hooks,
-            try_install_memory,
+            try_install_hooks_for,
+            try_install_memory_for,
         )
         from llm_prompts.render.manifest import read_manifest, write_manifest
 
-        patch_kiro_agent_config(args.agent_config)
-        if not args.root:
-            try_install_hooks(args.agent_config)
-            try_install_memory(args.agent_config)
+        for frontend in [
+            f for f in selected if f.hook_install is HookInstall.AGENT_CONFIG
+        ] or [Kiro]:
+            patch_kiro_agent_config(args.agent_config, frontend=frontend)
+            if not args.root:
+                try_install_hooks_for(frontend, args.agent_config)
+                try_install_memory_for(frontend, args.agent_config)
 
         for name in agent_names:
             existing = read_manifest().get(name, {})

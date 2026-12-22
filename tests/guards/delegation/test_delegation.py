@@ -4,9 +4,11 @@ import logging
 import os
 from typing import TYPE_CHECKING
 
+from cline_hooks.core.frontend import FRONTEND_ENV_KEY
 from cline_hooks.core.plugin import HookResult
 from cline_hooks.core.vocabulary import CanonicalHook, PluginScope
 from cline_hooks.state.track.agents import record_agent_use
+from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
 import pytest
 
 from llm_prompts.guards.delegation.delegation import DelegationPlugin
@@ -17,7 +19,7 @@ if TYPE_CHECKING:
     from _pytest.monkeypatch import MonkeyPatch
 
 _TASK = "task-1"
-_ENABLED_ENV = {"CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"}
+_ENABLED_ENV = {FRONTEND_ENV_KEY: ClaudeCode.name, ClaudeCode.task_list_env: "1"}
 
 
 def _enable(monkeypatch: MonkeyPatch) -> None:

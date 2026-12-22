@@ -34,7 +34,7 @@ OTHER_SETTINGS = {
     "afk.max_work": "afkMaxWork",
     "asks.max_pending": "maxPendingAsks",
     "afk.max_pending_asks": "afkMaxPendingAsks",
-    "pi.collapse_turns": "collapseTurns",
+    "output.collapse_turns": "collapseTurns",
     "work.pin_user_approval": "pinUserApproval",
 }
 """The settings outside ``PI_SETTINGS`` that pi reads, by their ``forks.json`` key."""

@@ -1,4 +1,6 @@
 // Shows the tokens billed since Claude Code started with their pace, and the pending asks as rows of the status line (not the context use, prompt cache and cost that Claude Code's own status line shows), adds the asks tool to pin and resolve them, and answers /asks and /state with git, the tracked work and the pending asks, and the bare words status and asks typed as a prompt, without a model turn, and /answer to resolve an ask and send its answer.
+// Tools: asks
+// Commands: /state, /asks, /answer
 import { answerEvent, askEvent, askLines, listAsks, openAsks } from '../core/asks.js'
 import { askRows, footerUsageRow, formatGit, GIT_STATUS_ARGS, trackRate } from '../core/status.js'
 import { NATIVE_STATUS } from '../capabilities.js'

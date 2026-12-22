@@ -20,13 +20,13 @@ from cline_hooks.core.vocabulary import (
     PluginScope,
 )
 from cline_hooks.handlers.guards.ai_tells import ai_tell_message, find_ai_tells
-from cline_hooks.plugins.delegation import is_read_only_command
 from cline_hooks.state.track.agents import agent_use_count
 from cline_hooks.state.track.finished import live_keys
 from cline_hooks.state.track.memory import memory_available, memory_clause
 from cline_hooks.state.track.retrospective import record_session
 from cline_hooks.state.track.skills import is_wrap_up_skill
 
+from llm_prompts.guards.delegation.delegation import is_read_only_command
 from llm_prompts.guards.nudges.signals import (  # ruff: ignore[unused-import]
     _AGENT_NUDGE_REMINDER,
     _COMMIT_LINE_THRESHOLD,
@@ -53,6 +53,7 @@ from llm_prompts.guards.nudges.signals import (  # ruff: ignore[unused-import]
     _contains_info_signal,
     _get_diff_line_count,
     _parse_diff_stat_line,
+    agent_nudge_reminder,
 )
 from llm_prompts.guards.nudges.turns import (  # ruff: ignore[unused-import]
     _AGENT_NUDGE_THRESHOLD,
@@ -242,8 +243,10 @@ class NudgesPlugin(HooksPlugin):
         notes: list[str] = []
         _set_asked(task_id, asked=False)
         turn_count = increment(task_id)
-        if should_nudge_agents(turn_count, agent_use_count(task_id)):
-            notes.append(_AGENT_NUDGE_REMINDER.format(turns=turn_count))
+        if should_nudge_agents(turn_count, agent_use_count(task_id)) and (
+            reminder := agent_nudge_reminder(turn_count)
+        ):
+            notes.append(reminder)
         hour = local_now().hour
         if hour >= _LATE_NIGHT_START or hour < _EARLY_MORNING_END:
             notes.append(_LATE_EARLY_WARNING)

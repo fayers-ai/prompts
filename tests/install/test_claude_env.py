@@ -20,7 +20,7 @@ _ENV_ON = {"CLAUDE_CODE_ENABLE_TODO_TOOLS": "1"}
 
 def _opt_in_to_code_mode() -> None:
     config_path().parent.mkdir(parents=True, exist_ok=True)
-    config_path().write_text("[claude]\ncode_mode = true\n", "utf-8")
+    config_path().write_text("[session]\ncode_mode = true\n", "utf-8")
 
 
 class TestSetClaudeCodeEnv:

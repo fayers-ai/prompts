@@ -14,7 +14,7 @@ from contextlib import AbstractContextManager, contextmanager
 from types import TracebackType
 from typing import Any
 
-from .. import telemetry_core
+from .. import frontends, telemetry_core
 from ..home import is_rooted
 from ..render.manifest import read_manifest
 from ..tools.setup import read_config
@@ -85,7 +85,6 @@ _CONTRIBUTE_SUBCOMMANDS = (
     "check-body",
     "prune-unrecorded",
 )
-_FRONTENDS = ("claude-code", "codex", "kiro", "pi", "antigravity", "opencode")
 _SESSION_START_SOURCES = {
     **dict.fromkeys(("", "startup", "new", "clear"), "fresh"),
     "resume": "resume",
@@ -231,7 +230,7 @@ def send_pr_review(
 
 def _frontend_code(frontend: str) -> str:
     """Return the frontend name if it is a known frontend, else "other"."""
-    return frontend if frontend in _FRONTENDS else "other"
+    return frontend if frontend in frontends.names() else "other"
 
 
 def starts_fresh(source: str) -> bool:

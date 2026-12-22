@@ -47,7 +47,7 @@ from worker_share import (
 )
 
 from llm_prompts.config.settings import SETTINGS
-from llm_prompts import cli, install, telemetry_core, tool_paths
+from llm_prompts import cli, frontends, install, telemetry_core, tool_paths
 from llm_prompts.common import telemetry
 from llm_prompts.common.session import tag
 from llm_prompts.github import api as github_api
@@ -779,17 +779,6 @@ def synthetic_prompts_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """Build a small prompts tree once per session."""
     root = tmp_path_factory.mktemp("synthetic-prompts")
     files = {
-        **{
-            f"{agent}/vars.json": "{}"
-            for agent in (
-                "antigravity",
-                "claude-code",
-                "codex",
-                "kiro",
-                "opencode",
-                "pi",
-            )
-        },
         "shared/rules/synthetic-rule.md": "# Rule\n\nSynthetic rule body.\n",
         "shared/skills/synthetic-skill/SKILL.md": (
             "---\nname: synthetic-skill\ndescription: A synthetic skill.\n---\n\n# Skill\n"
@@ -905,11 +894,14 @@ def unfetched_repos(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture(autouse=True)
 def no_pi_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Drop every PI_* variable, CLAUDECODE and the session id, so tests do not depend on the agent running them."""
+    """Drop every PI_* variable, CLAUDECODE, the session id and each frontend's base_dir_env, so tests do not depend on the agent running them."""
     for name in [name for name in os.environ if name.startswith("PI_")]:
         monkeypatch.delenv(name)
     monkeypatch.delenv("CLAUDECODE", raising=False)
     monkeypatch.delenv(tag.ENV, raising=False)
+    for frontend in frontends.load().values():
+        if frontend.base_dir_env:
+            monkeypatch.delenv(frontend.base_dir_env, raising=False)
 
 
 GIT_TEST_IDENTITY = {

@@ -1,7 +1,6 @@
 ---
 audience: main
-pi_load_when: any:tool:herdr|tool:hc
-targets: claude-code, pi
+load_when: any:has:agent-messaging|tool:herdr|tool:hc
 ---
 
 # Cross-session messaging
@@ -16,7 +15,9 @@ targets: claude-code, pi
 {% endif %}
 {% else %}
 - `ListAgents` reaches beyond your own delegates to sessions you do not control - other local sessions, your cloud sessions, your sessions on other machines.
-  `SendMessage` carries the mechanics.
+{% if has_tool_role(ToolRole.SEND_MESSAGE) %}
+  `{{ tool_name(ToolRole.SEND_MESSAGE) }}` carries the mechanics.
+{% endif %}
 {% endif %}
 - SHOULD message a peer only where it holds state you are about to change, only it can answer, or the user asked for a handoff.
   A message spends the peer's context. MUST NOT use a peer as extra hands: delegates do that, per `delegation.md`.

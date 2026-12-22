@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import partial
 import re
 import time
 from typing import TYPE_CHECKING
@@ -16,13 +17,15 @@ from cline_hooks.core.plugin import (
     hookimpl,
     reset_on_lifecycle,
 )
-from cline_hooks.core.protocol import Protocol, get_protocol
+from cline_hooks.core.protocol import get_protocol
 from cline_hooks.core.state import PluginStateStore
 from cline_hooks.core.vocabulary import CanonicalHook, PluginScope
-from cline_hooks.frontends.claude_code.protocol import ClaudeCodeProtocol
-from cline_hooks.frontends.pi.protocol import PiProtocol
-from cline_hooks.plugins.startup_blocks import StartupBlock
+from cline_hooks.plugin_api import StartupBlock
 from cline_hooks.state.files.tool_usage import record_tool_use, top_tools
+from fai_core import Frontend, FrontendCapability, ToolRole
+
+from llm_prompts import frontends
+from llm_prompts.guards.gate import session_frontend
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -45,29 +48,26 @@ class _SeenTools:
 _seen = PluginStateStore("tool-usage-seen.json", _SeenTools)
 
 
-def _claude_code_hint(names: Sequence[str]) -> str:
+def _deferred_hint(tool_search: str, names: Sequence[str]) -> str:
     return (
         "MCP tools this user often calls (not a full list). "
-        f"Add these to your one ToolSearch `select:` call: `{','.join(names)}`."
+        f"Add these to your one {tool_search} `select:` call: `{','.join(names)}`."
     )
 
 
-def _pi_hint(names: Sequence[str]) -> str:
+def _code_mode_hint(names: Sequence[str]) -> str:
     calls = ", ".join(f"`tools.{name}`" for name in names)
     return f"MCP tools this user often calls (not a full list): {calls}"
 
 
-def _frontend_name(protocol: type[Protocol]) -> str:
-    spec = protocol.frontend_spec
-    if spec is None:
-        raise TypeError(f"{protocol.__name__} has no frontend spec")
-    return spec.name
-
-
-_TOOL_HINTS: dict[str, Callable[[Sequence[str]], str]] = {
-    _frontend_name(ClaudeCodeProtocol): _claude_code_hint,
-    _frontend_name(PiProtocol): _pi_hint,
-}
+def _tool_hint(frontend: type[Frontend]) -> Callable[[Sequence[str]], str] | None:
+    """Return the wording that suits how the frontend loads its MCP tools, or None."""
+    tool_search = frontend.tool_name(ToolRole.TOOL_SEARCH)
+    if frontend.has(FrontendCapability.DEFERRED_TOOL_LOADING) and tool_search:
+        return partial(_deferred_hint, tool_search)
+    if frontend.has(FrontendCapability.CODE_MODE):
+        return _code_mode_hint
+    return None
 
 
 def _live_hint() -> (
@@ -76,13 +76,15 @@ def _live_hint() -> (
     """Return the live frontend's tool hint, name and protocol, or None."""
     protocol = type(get_protocol())
     spec = protocol.frontend_spec
+    frontend = frontends.load().get(session_frontend())
     if (
         spec is None
-        or spec.name not in _TOOL_HINTS
+        or frontend is None
         or not issubclass(protocol, StandardPayloadProtocol)
+        or (hint := _tool_hint(frontend)) is None
     ):
         return None
-    return _TOOL_HINTS[spec.name], spec.name, protocol
+    return hint, spec.name, protocol
 
 
 def _is_write_tool(tool_name: str) -> bool:

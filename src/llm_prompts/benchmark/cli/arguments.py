@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from llm_prompts.benchmark.agents import AGENTS
+
 if TYPE_CHECKING:
     import argparse
 
@@ -126,6 +128,6 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     )
     add(
         "--judge",
-        choices=("auto", "pi", "claude"),
+        choices=("auto", *AGENTS),
         help="Harness for judge checks (default: auto, pi if on PATH, else claude).",
     )

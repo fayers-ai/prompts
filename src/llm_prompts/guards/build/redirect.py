@@ -12,7 +12,8 @@ from cline_hooks.core.plugin import HookResult, HooksPlugin
 from cline_hooks.core.protocol import get_protocol
 from cline_hooks.core.vocabulary import PluginScope
 from cline_hooks.handlers.commands import _iter_nodes, extract_commands, parse_command
-from cline_hooks.plugins.command_rules import (
+
+from llm_prompts.guards.shell.rules.command_checks import (
     build_logs_read,
     read_instead,
     reads_piped_build_output,

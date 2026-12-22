@@ -12,7 +12,7 @@ import pytest
 
 from llm_prompts.install import (
     _install_skills,
-    _parse_roles,
+    _passes_gate,
     prompts_dir,
 )
 from llm_prompts.render.template import substitute_template
@@ -44,12 +44,7 @@ def hc_stub(
 
 
 def _install(tmp_path: Path, agent: str) -> Path:
-    _install_skills(
-        [SKILLS],
-        tmp_path / "agents" / "skills",
-        agent,
-        prompts_dir("llm_prompts") / agent / "vars.json",
-    )
+    _install_skills([SKILLS], tmp_path / "agents" / "skills", agent)
     return tmp_path / "agents" / "skills"
 
 
@@ -85,13 +80,8 @@ def test_with_only_herdr_on_path_the_skills_name_no_hc_command(tmp_path: Path) -
 @pytest.mark.usefixtures("hc_stub")
 def test_pi_names_only_hc_for_cross_session_messaging_with_only_hc() -> None:
     src = prompts_dir("llm_prompts") / "shared" / "rules" / "cross-session.md"
-    text = substitute_template(
-        str(src), str(prompts_dir("llm_prompts") / "pi" / "vars.json")
-    )
+    text = substitute_template(str(src), Pi.name)
 
     assert "`hc send` reaches" in text
     assert "herdr agent prompt" not in text
-    assert _parse_roles(text, "rules/cross-session.md") == {
-        "main",
-        "when:any:tool:herdr|tool:hc",
-    }
+    assert _passes_gate(src, deferred=True, target=Pi.name)

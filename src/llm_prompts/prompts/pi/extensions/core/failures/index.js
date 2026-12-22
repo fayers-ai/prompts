@@ -15,14 +15,21 @@ const FIRST_STAGE = /\s*(?:\||&&|;).*$/s
 /** @typedef {{ toolName: string, input: Input, isError: boolean, text: string, details?: unknown, prefix?: string }} ToolResult */
 /** @typedef {Map<string, { shown: string, count: number, isNew: boolean, call: string, exact: Map<string, number>, open: boolean, noted: boolean }>} Pending */
 
-/** @param {string} text */
-const lastExit = (text) => [...text.matchAll(EXIT_LINE)].at(-1)
-/** @param {string} text */
-const exitCode = (text) => lastExit(text)?.[1]
-/** The output up to its last exit line, so a note appended after it is ignored. @param {string} text */
-const untilExit = (text) => {
-  const exit = lastExit(text)
-  return exit ? text.slice(0, (exit.index ?? 0) + exit[0].length) : text
+/** The readers of the host's shell exit line, a global pattern whose first group is the exit code. @param {RegExp} exitLine */
+const exitReader = (exitLine) => {
+  /** @param {string} text */
+  const last = (text) => [...text.matchAll(exitLine)].at(-1)
+  return {
+    /** @param {string} text */
+    code: (text) => last(text)?.[1],
+    /** Whether the last exit line is code 1. @param {string} text */
+    one: (text) => last(text)?.[1] === '1',
+    /** Whether the output is only an optional count or `(no output)` and a last exit line of code 1. @param {string} text */
+    bare: (text) => {
+      const exit = last(text)
+      return exit?.[1] === '1' && /^\s*(?:(?:\d+|\(no output\))\s*)?$/.test(text.slice(0, exit.index))
+    },
+  }
 }
 
 /** The command with quoted text and fd redirections masked, and command substitutions masked, so their `;`, `&` or `|` do not split it. @param {string} command */
@@ -40,12 +47,12 @@ const afterCd = (command) => masked(command).replace(/^cd\s+\S+\s*&&\s*/, '')
 
 /**
  * The command that set the exit status, and its exit code. That is the last `;` or newline part's last pipe stage, past a closing `done` or `fi` and an opening `do` or `then`. Where the part chains with `&&` or `||` or runs under pipefail, any command of it could have failed, so it names the part's first one.
- * @param {string} command @param {string} text @param {string} prefix
+ * @param {string} command @param {string} text @param {string} prefix @param {ReturnType<typeof exitReader>} exit
  */
-const bashClass = (command, text, prefix) => {
+const bashClass = (command, text, prefix, exit) => {
   const part = (afterCd(command).split(/;|\n/).map((each) => each.trim().replace(/^(?:do|then|else)\s+/, '')).filter((each) => !/^(?:done|fi|esac|\})$/.test(each)).at(-1) ?? '').trim()
   const named = /&&|\|\|/.test(part) || /pipefail/.test(`${command} ${prefix}`) ? part : (part.split('|').at(-1) ?? '').trim()
-  return `bash[${named.split(/[\s;&|]/)[0]}] exit ${exitCode(text) ?? '?'}`
+  return `bash[${named.split(/[\s;&|]/)[0]}] exit ${exit.code(text) ?? '?'}`
 }
 
 /** The tool and its exact input, which a retry repeats to show a failure was a one-off. @param {string} toolName @param {Input} input */
@@ -58,8 +65,8 @@ const nestedCalls = (details, status) =>
 /** The call a successful retry must repeat: a bash call's first stage after any `cd <dir> &&`, else the tool and its target path. @param {string} toolName @param {Input} input */
 const callOf = (toolName, input) => (toolName === 'bash' ? afterCd(String(input?.command ?? '')).replace(FIRST_STAGE, '') : `${toolName} ${input?.path ?? input?.file_path ?? ''}`)
 
-/** Whether a successful call starts, resumes or steers an agent (the fai fork tools or the native Agent, Task and SendMessage tools) or is a work add, link or start. @param {string} toolName @param {Input} input */
-const owns = (toolName, input) => FORK_TOOLS.has(toolName) || (toolName === 'work' && OWNING_WORK_ACTIONS.has(String(input?.action)))
+/** Whether a successful call starts, resumes or steers an agent (the fai fork tools, the host's steer tool or the native Agent, Task and SendMessage tools) or is a work add, link or start. @param {Set<string>} forkTools @param {string} toolName @param {Input} input */
+const owns = (forkTools, toolName, input) => forkTools.has(toolName) || (toolName === 'work' && OWNING_WORK_ACTIONS.has(String(input?.action)))
 
 /**
  * A single pipeline, after any leading `cd <dir> &&`, whose last stage is grep, rg, pgrep, diff, cmp, test, `[` or a git query (grep, diff --quiet, merge-base --is-ancestor, rev-parse --verify), that exits 1 and prints at most a count or `(no output)`, found nothing, which is an answer, not a fault.
@@ -69,15 +76,15 @@ const owns = (toolName, input) => FORK_TOOLS.has(toolName) || (toolName === 'wor
  * A lone `diff` or `cmp` that exits 1 is benign whatever it prints, as it prints the differences.
  * `||`, pipefail (in the command or the shell prefix) or other output still count.
  * shortcut: escaped `|` or spaces and quoted command names are not parsed, so such a call may count or be skipped wrongly. Parse the command with a shell lexer if that shows up.
- * @param {string} command @param {string} text @param {string} prefix
+ * @param {string} command @param {string} text @param {string} prefix @param {ReturnType<typeof exitReader>} exit
  */
-const isNoMatch = (command, text, prefix) => {
+const isNoMatch = (command, text, prefix, exit) => {
   if (GUARD_REFUSAL.test(text)) return true
-  if (SCORE_GATE.test(command) && /"pass": ?false/.test(text) && /Command exited with code 1\s*$/.test(untilExit(text))) return true
-  if (/^\s*(?:diff|cmp)\s[^;&|\n]*$/.test(afterCd(command)) && /Command exited with code 1\s*$/.test(untilExit(text))) return true
-  const exitOnly = /^\s*(?:(?:\d+|\(no output\))\s*)?Command exited with code 1\s*$/.test(untilExit(text))
+  if (SCORE_GATE.test(command) && /"pass": ?false/.test(text) && exit.one(text)) return true
+  if (/^\s*(?:diff|cmp)\s[^;&|\n]*$/.test(afterCd(command)) && exit.one(text)) return true
+  const exitOnly = exit.bare(text)
   const parts = afterCd(command).split(/;|\n/)
-  if (!exitOnly && !(parts.length > 1 && /Command exited with code 1\s*$/.test(untilExit(text)))) return false
+  if (!exitOnly && !(parts.length > 1 && exit.one(text))) return false
   const last = afterCd(parts.at(-1) ?? '')
   const bad = !exitOnly || !/^\s*\d/.test(text) ? /\|\||&|pipefail/ : /\|\||(?<!&)&(?!&)|pipefail/
   return !bad.test(`${last} ${/pipefail/.test(`${command} ${prefix}`) ? 'pipefail' : ''}`) && NO_MATCH_LAST_STAGE.test(exitOnly ? (afterCd(command).split(/&&|;|\n/).at(-1) ?? '') : last)
@@ -102,13 +109,13 @@ export function failureClass(toolName, text) {
 /** @param {unknown} value @returns {string[]} */
 const texts = (value) => (typeof value === 'string' ? [value] : value && typeof value === 'object' ? Object.values(value).flatMap(texts) : [])
 
-/** @param {{ shown: string, count: number, isNew: boolean, open: boolean, covered: boolean }[]} entries */
-const noteText = (entries) =>
+/** @param {string | undefined} steerTool @param {{ shown: string, count: number, isNew: boolean, open: boolean, covered: boolean }[]} entries */
+const noteText = (steerTool, entries) =>
   [
     'Maintenance mode: failed tool calls since the last turn:',
     ...entries.map(({ shown, count, isNew, open, covered }) => `- ${isNew ? 'NEW ' : ''}${shown} (x${count})${open ? ', not acted on' : covered ? ', covered' : ''}`),
     ...(entries.some(({ isNew }) => isNew)
-      ? ['MUST start an agent to investigate each NEW class, `work add` it, and track it to a fix. Do not only record it. Where an agent or ask already owns the class, steer that agent or `work link` that ask instead, which marks the class covered.']
+      ? [`MUST start an agent to investigate each NEW class, \`work add\` it, and track it to a fix. Do not only record it. Where an agent or ask already owns the class, steer that agent${steerTool ? ` with \`${steerTool}\`` : ''} or \`work link\` that ask instead, which marks the class covered.`]
       : []),
     ...(entries.some(({ open }) => open) ? ['MUST act on each failure marked not acted on in your next call: fix its cause and record the mistake and fix in memory, or hand it to an agent or work ask.'] : []),
   ].join('\n')
@@ -128,8 +135,14 @@ function dropRetried(pending, known, exacts) {
   }
 }
 
-/** The failures of one session: `result` takes each tool result, `note` gives the note for the next turn, if any. */
-export function failureWatch() {
+/**
+ * The failures of one session: `result` takes each tool result, `note` gives the note for the next turn, if any.
+ * The host's `steerTool` is the tool its note names to steer an agent, with none named by default, and `exitLine` the global pattern, with the exit code as its first group, that reads a shell exit line. Each defaults to pi's.
+ * @param {{ steerTool?: string, exitLine?: RegExp }} [host]
+ */
+export function failureWatch({ steerTool, exitLine = EXIT_LINE } = {}) {
+  const exit = exitReader(exitLine)
+  const forkTools = new Set(steerTool ? [...FORK_TOOLS, steerTool] : FORK_TOOLS)
   const known = new Set()
   const covered = new Set()
   /** @type {Pending} */
@@ -138,7 +151,7 @@ export function failureWatch() {
   /** @param {string} toolName @param {Input} input @param {unknown} details */
   const actOn = (toolName, input, details) => {
     dropRetried(pending, known, [exactCall(toolName, input), ...nestedCalls(details, 'ok')])
-    const owned = owns(toolName, input) ? texts(input).join('\n') : ''
+    const owned = owns(forkTools, toolName, input) ? texts(input).join('\n') : ''
     const wrote = MEMORY_WRITE.test(toolName)
     const call = callOf(toolName, input)
     for (const [failure, each] of pending) {
@@ -165,8 +178,8 @@ export function failureWatch() {
     result({ toolName, input, isError, text, details, prefix = '' }) {
       if (!isError) return actOn(toolName, input, details)
       const command = toolName === 'bash' ? String(input?.command ?? '') : ''
-      if (isNoMatch(command, text, prefix)) return
-      const failure = command ? bashClass(command, text, prefix) : failureClass(toolName, text)
+      if (isNoMatch(command, text, prefix, exit)) return
+      const failure = command ? bashClass(command, text, prefix, exit) : failureClass(toolName, text)
       const shown = command ? failure : `${toolName}: ${failureLine(text).slice(0, CLASS_CHARS)}`
       record(failure, shown, callOf(toolName, input), nestedCalls(details, 'error')[0] ?? exactCall(toolName, input))
     },
@@ -175,7 +188,7 @@ export function failureWatch() {
       if (!pending.size) return undefined
       const entries = [...pending].map(([failure, each]) => ({ failure, ...each, isNew: each.isNew && !covered.has(failure) }))
       pending = new Map(entries.filter(({ open }) => open).map(({ failure, ...each }) => [failure, { ...each, isNew: false, noted: true }]))
-      return noteText(entries.map((each) => ({ ...each, covered: covered.has(each.failure) })))
+      return noteText(steerTool, entries.map((each) => ({ ...each, covered: covered.has(each.failure) })))
     },
   }
 }

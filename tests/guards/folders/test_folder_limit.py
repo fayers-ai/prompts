@@ -7,8 +7,9 @@ import shutil
 import subprocess
 import sys
 
-from cline_hooks.plugins.file_structure import MAX_FILES_PER_FOLDER
 import pytest
+
+from llm_prompts.guards.edits.file_structure import MAX_FILES_PER_FOLDER
 
 pytestmark = pytest.mark.real_io
 

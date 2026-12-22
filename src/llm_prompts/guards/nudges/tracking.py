@@ -19,6 +19,11 @@ from cline_hooks.state.track.memory import (
     record_memory_write,
 )
 from cline_hooks.state.track.skills import record_skill, skill_key, skills_in_command
+from fai_core import ToolRole
+
+from llm_prompts import frontends
+from llm_prompts.guards.gate import session_frontend
+from llm_prompts.render.core.features import session_features
 
 if TYPE_CHECKING:
     import logging
@@ -82,6 +87,43 @@ def _agent_code(raw_tool_name: str, spawn: SpawnAgentParameters) -> str:
     return code
 
 
+def _fork_tool(raw_tool_name: str) -> str | None:
+    """Return the fork tool the session frontend calls by ``raw_tool_name``.
+
+    Args:
+        raw_tool_name: The tool name as the frontend sent it.
+
+    Returns:
+        The fork tool's bare name, or None where the name is not a fork tool's wire name.
+    """
+    if not raw_tool_name.endswith(tuple(_FORK_TOOLS)):
+        return None
+    tools = session_features(session_frontend())["tools"]
+    return next(
+        (
+            name
+            for name in _FORK_TOOLS
+            if name in tools and tools[name].get("wire") == raw_tool_name
+        ),
+        None,
+    )
+
+
+def _is_message_tool(raw_tool_name: str) -> bool:
+    """Report whether a tool name is the session frontend's native send-message tool.
+
+    Args:
+        raw_tool_name: The tool name as the frontend sent it.
+
+    Returns:
+        True where the name is the native tool of the send-message role.
+    """
+    frontend = frontends.load().get(session_frontend())
+    return frontend is not None and raw_tool_name == frontend.native_tools.get(
+        ToolRole.SEND_MESSAGE
+    )
+
+
 class TrackingPlugin(HooksPlugin):
     """Records skill loads, memory writes, and agent-spawn tool use."""
 
@@ -111,9 +153,17 @@ class TrackingPlugin(HooksPlugin):
             )
             if is_memory_write(kw.mcp_tool_name):
                 record_memory_write(kw.task_id, kw.mcp_tool_name)
-        if is_agent_tool(kw.tool_name):
-            spawn = SpawnAgentParameters.build(kw.parameters)
+        fork = _fork_tool(kw.raw_tool_name)
+        if fork or is_agent_tool(kw.tool_name):
+            parameters = kw.parameters
+            if kw.tool_name == CanonicalTool.MCP:
+                parameters = McpToolUse.build(parameters).arguments
+            spawn = SpawnAgentParameters.build(parameters)
             record_agent_use(
-                kw.task_id, kw.tool_name, _agent_code(kw.raw_tool_name, spawn)
+                kw.task_id,
+                kw.tool_name,
+                _agent_code(fork or kw.raw_tool_name, spawn),
             )
+        elif _is_message_tool(kw.raw_tool_name):
+            record_agent_use(kw.task_id, kw.tool_name)
         return None

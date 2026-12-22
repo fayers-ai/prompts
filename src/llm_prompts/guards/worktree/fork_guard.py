@@ -8,6 +8,8 @@ from cline_hooks.core.plugin import HookResult, HooksPlugin, is_subagent
 from cline_hooks.core.vocabulary import SHELL_TOOLS, PluginScope
 from cline_hooks.handlers.commands import extract_commands, parse_command
 
+from llm_prompts.guards.delegation.delegate_text import delegate_phrase
+
 if TYPE_CHECKING:
     import logging
 
@@ -31,7 +33,7 @@ _DEBUGGERS = frozenset({"gdb", "lldb", "pdb", "ipdb", "pudb", "dlv"})
 _LAUNCHERS = frozenset({"uv", "uvx", "poetry", "npx", "pnpm", "python", "python3"})
 _SCRIPT_RUNNER_WORDS = frozenset({"run", "run-script", "exec"})
 _TEST_RECIPES = frozenset({"test", "t"})
-_FORK_NOTE = "SHOULD send {work} to a fork and read its report, unless this check must run in the lead."
+_FORK_NOTE = "SHOULD send {work} to {delegate} and read its report, unless this check must run in the lead."
 
 
 def _work_kind(tokens: list[str]) -> str | None:
@@ -85,7 +87,8 @@ class ForkGuardPlugin(HooksPlugin):
             ),
             None,
         )
-        if work is None:
+        delegate = delegate_phrase() if work else None
+        if work is None or delegate is None:
             return None
         logger.debug("Noted the lead's %s belong in a fork", work)
-        return HookResult(notes=[_FORK_NOTE.format(work=work)])
+        return HookResult(notes=[_FORK_NOTE.format(work=work, delegate=delegate)])

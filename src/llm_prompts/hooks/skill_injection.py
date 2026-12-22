@@ -10,7 +10,9 @@ import sys
 
 from cline_hooks.core.plugin import HooksPlugin, hookimpl
 from cline_hooks.core.protocol import get_protocol
+from fai_core import InstallKind
 
+from llm_prompts import frontends
 from llm_prompts.guards.session.startup_blocks import StartupBlock
 
 from ..render.manifest import read_manifest
@@ -74,14 +76,15 @@ def _skill_block(skill_dir: Path, cwd: str | None = None) -> StartupBlock | None
 
 
 def _live_skill_dir(file: str, frontend: str) -> Path:
-    """Return a manifest skill's directory, in the live pi agent dir where it holds a copy."""
+    """Return a manifest skill's directory, in the frontend's skills install folder where it holds a copy."""
     path = Path(file)
-    if frontend != "pi":
+    if frontend not in frontends.load():
         return path
-    from ..install import _pi_agent_dir
+    from ..install import _get_dirs
 
-    live = _pi_agent_dir() / "skills" / path.name
-    return live if live.is_dir() else path
+    folder = _get_dirs()[frontend].get(InstallKind.SKILLS.value)
+    live = folder / path.name if folder else None
+    return live if live and live.is_dir() else path
 
 
 class SkillStartupBlocks(HooksPlugin):

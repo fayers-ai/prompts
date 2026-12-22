@@ -7,7 +7,7 @@ requires-python = ">=3.12"
 dependencies = [
     "bashlex>=0.18",
     "cline-hooks>=0.18.0",
-    "fai-core>=0.8.0",
+    "fai-core>=0.9.0",
     "jinja2>=3.1.6",
     "rich>=15.0.0",
     "textual>=8.2.8",
@@ -109,6 +109,7 @@ ignore = [
 "tests/guards/session/test_startup_blocks.py" = ["redefined-while-unused", "line-too-long"]
 "tests/guards/session/test_session_context.py" = ["redefined-while-unused"]
 "tests/guards/session/test_nested_calls.py" = ["redefined-while-unused", "line-too-long"]
+"tests/uat/frontend/copy_core.py" = ["relative-imports"]
 "tests/support/hooks/plugin_fixtures.py" = ["line-too-long", "undocumented-public-method", "print", "private-member-access", "any-type", "docstring-missing-yields"]
 # Baseline: files that had hits when the shared ruff base was adopted. New files get no entry.
 "src/llm_prompts/guards/build/redirect.py" = ["line-too-long", "import-private-name"]

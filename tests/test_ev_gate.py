@@ -837,7 +837,7 @@ class TestChecks:
     def test_base_records_the_target_tip_once(self, plan: Plan) -> None:
         tip = plan.git("rev-parse", "main")
         assert plan.checks("base", "--touched", ".") == (0, "")
-        base = plan.root / "wave-0" / "pi" / "merge-base-."
+        base = plan.root / "wave-0" / "run" / "merge-base-."
         assert base.read_text() == f"{tip}\n"
         plan.commit("later", "x\n")
         plan.checks("base", "--touched", ".")

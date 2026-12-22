@@ -6,6 +6,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from unittest.mock import patch
 
+from fai_core.definitions.ai.frontends.opencode import Opencode
 import pytest
 from conftest import FakeSubprocess, installed_agent_home, run_capturing_exit
 
@@ -13,8 +14,8 @@ from llm_prompts.cli import main
 from llm_prompts.install import (
     _opencode_config_dir,
     get_managed_dirs,
-    try_install_hooks_opencode,
-    try_install_memory_opencode,
+    try_install_hooks_for,
+    try_install_memory_for,
 )
 
 pytestmark = [pytest.mark.usefixtures("bare_tree"), pytest.mark.platform_specific]
@@ -87,7 +88,7 @@ class TestOpencodeToolInstalls:
         binary = str(user_bin / "fai-memory")
 
         with patch("llm_prompts.install._memory_service_exists", return_value=False):
-            try_install_memory_opencode()
+            try_install_memory_for(Opencode)
 
         assert fake_subprocess.commands == [
             [binary, "install", "opencode"],
@@ -101,7 +102,7 @@ class TestOpencodeToolInstalls:
     ) -> None:
         _, user_bin = venv_and_user_bins
 
-        try_install_hooks_opencode()
+        try_install_hooks_for(Opencode)
 
         assert fake_subprocess.commands == [
             [str(user_bin / "fai-hooks"), "install", "opencode"]
@@ -116,8 +117,8 @@ class TestOpencodeToolInstalls:
         venv_bin, _ = venv_and_user_bins
         monkeypatch.setenv("PATH", str(venv_bin))
 
-        try_install_hooks_opencode()
-        try_install_memory_opencode()
+        try_install_hooks_for(Opencode)
+        try_install_memory_for(Opencode)
 
         assert fake_subprocess.commands == []
 
@@ -125,11 +126,11 @@ class TestOpencodeToolInstalls:
         with (
             patch("sys.argv", ["llm-prompts", "install", "opencode", "--no-update"]),
             patch("llm_prompts.install.main", return_value=False),
-            patch("llm_prompts.install.try_install_hooks_opencode") as hooks,
-            patch("llm_prompts.install.try_install_memory_opencode") as memory,
+            patch("llm_prompts.install.try_install_hooks_for") as hooks,
+            patch("llm_prompts.install.try_install_memory_for") as memory,
         ):
             exit_code = run_capturing_exit(main)
 
         assert exit_code in (0, None)
-        hooks.assert_called_once_with()
-        memory.assert_called_once_with()
+        hooks.assert_called_once_with(Opencode)
+        memory.assert_called_once_with(Opencode)

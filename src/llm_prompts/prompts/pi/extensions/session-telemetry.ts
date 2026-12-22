@@ -1,4 +1,5 @@
 // Spools one session's totals (model calls, cost, context, cache reads, compactions and wall time) when the session ends, then runs `fai-prompts session-telemetry --spooled <id>` to post them, which deletes the spooled entry in a dev run. Gives the session one UUIDv7 id, sent as `$session_id` on every event of the session and set in `LLM_PROMPTS_SESSION_ID` for the `fai-prompts` commands it runs. Sends a `pr_opened` event after each `gh pr create` call that returns a PR URL, and adds the cost of each watcher call to the totals. `fai-prompts session-telemetry` applies the telemetry opt-out and sends only numbers.
+// Features: pr-telemetry
 // Config: telemetry-spool.json in the pi agent directory, written by fai-prompts install
 import { spawn } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";

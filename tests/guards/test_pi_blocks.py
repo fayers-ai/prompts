@@ -3,26 +3,19 @@
 from __future__ import annotations
 
 import os
-import sys
 from typing import TYPE_CHECKING
 
 from cline_hooks.state.files.disabled_plugins import disable
+from fai_core.definitions.ai.frontends.pi import Pi
 import pytest
 from support.git_repo import git, linked_worktree, staged_repo
-from support.hooks.agent_call import assert_blocked, pi_call
+from support.hooks.agent_call import assert_blocked, hook_call, pi_call
+from support.hooks.fake_gh import path_at_review_limit
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 pytestmark = [pytest.mark.real_io, pytest.mark.usefixtures("pi_session")]
-
-FAKE_GH = """\
-#!{python}
-import sys
-args = " ".join(sys.argv[1:])
-pulls = "\\n".join(["me"] * 50) if "pulls" in args else ""
-print("me" if " user " in f" {{args}} " else pulls)
-"""
 
 
 @pytest.fixture
@@ -93,29 +86,28 @@ def test_commit_guard_blocks_a_push_without_a_test_run(worktree: Path) -> None:
 
 
 def test_primary_checkout_guard_blocks_a_commit(repo: Path) -> None:
+    payload: dict[str, object] = {
+        "hook_event_name": "tool_call",
+        "tool_name": "bash",
+        "tool_input": {"command": "git commit -m change"},
+        "cwd": str(repo),
+        "session_id": "s",
+        "agent_id": "r1",
+    }
     assert_blocked(
-        pi_call(
-            "bash",
-            {"command": "git commit -m change"},
-            repo,
-            {"PI_CONTEXT_CHILD": "/fork/handshake.json"},
-        ),
+        hook_call(payload, {**os.environ, "CLINE_HOOKS_FRONTEND": Pi.name}),
         "worktree",
     )
 
 
 def test_review_limit_guard_blocks_a_review_at_the_limit(tmp_path: Path) -> None:
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
-    gh = bin_dir / "gh"
-    gh.write_text(FAKE_GH.format(python=sys.executable))
-    gh.chmod(0o755)
+    path = path_at_review_limit(tmp_path)
     assert_blocked(
         pi_call(
             "bash",
             {"command": "gh pr create --repo acme/widgets --fill"},
             tmp_path,
-            {"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"},
+            {"PATH": path},
         ),
         "at the limit",
     )

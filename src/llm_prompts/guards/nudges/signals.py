@@ -5,6 +5,8 @@ import re
 
 from cline_hooks.core.host.git import is_repo_root, run_git
 
+from llm_prompts.guards.delegation.delegate_text import delegate_phrase
+
 _COMMIT_REMINDER = (
     "COMMIT REMINDER: There are a large number of uncommitted changes. "
     "SHOULD commit your work now to keep changes manageable."
@@ -98,9 +100,20 @@ _CORRECTION_REMINDER = (
 
 _AGENT_NUDGE_REMINDER = (
     "FAN-OUT CHECK: {turns} turns in and subagent use is lagging behind this session's length. "
-    "Where non-trivial work is left, MUST parallelise with subagents (research, independent edits, verification) "
+    "Where non-trivial work is left, MUST parallelise by sending it to {delegate} (research, independent edits, verification) "
     "rather than work sequentially."
 )
+
+
+def agent_nudge_reminder(turns: int) -> str | None:
+    """Return the fan-out reminder for ``turns`` turns, or None where the session has no delegate."""
+    delegate = delegate_phrase()
+    return (
+        _AGENT_NUDGE_REMINDER.format(turns=turns, delegate=delegate)
+        if delegate
+        else None
+    )
+
 
 _INFO_REMINDER = (
     "REMINDER: Persist to memory any new information, preferences or decisions."

@@ -4,18 +4,23 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from typing import TYPE_CHECKING, Any
 
+from fai_core import InstallKind
 from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
 
+from llm_prompts import frontends
 from llm_prompts.common.console import log
 from llm_prompts.common.jsonfile import write_text_atomic
-from llm_prompts.home import user_home
+from llm_prompts.home import is_rooted, user_home
 from llm_prompts.render.template import _read_text
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
     from pathlib import Path
+
+    from fai_core import Frontend
 
     from llm_prompts.render.manifest import ClaudePermissionState
 
@@ -23,11 +28,33 @@ if TYPE_CHECKING:
 _PERMISSION_LISTS = ("deny", "ask", "allow")
 
 
-def _claude_default_permissions(prompt_dirs: Sequence[Path]) -> dict[str, list[str]]:
-    """Collect the defaults declared by every ``claude-code/permissions.json``.
+def settings_in(frontend: type[Frontend], folder: Path) -> Path:
+    """Return the settings file of ``frontend`` in ``folder``.
+
+    Args:
+        frontend: The frontend whose settings file to find.
+        folder: The folder that holds the file.
+
+    Returns:
+        The settings file path.
+
+    Raises:
+        ValueError: If the frontend has no settings file.
+    """
+    if frontend.settings_file is None:
+        msg = f"{frontend.display_name} has no settings file"
+        raise ValueError(msg)
+    return folder / frontend.settings_file
+
+
+def _claude_default_permissions(
+    prompt_dirs: Sequence[Path], frontend: type[Frontend] = ClaudeCode
+) -> dict[str, list[str]]:
+    """Collect the defaults declared by every ``permissions.json`` of ``frontend``.
 
     Args:
         prompt_dirs: Core prompts directory, then overlay prompts directories.
+        frontend: The frontend whose sources hold the defaults.
 
     Returns:
         Rules by list name, each rule in one list only: the strictest list that
@@ -36,7 +63,9 @@ def _claude_default_permissions(prompt_dirs: Sequence[Path]) -> dict[str, list[s
     declared = [
         json.loads(_read_text(fragment))
         for base in prompt_dirs
-        if (fragment := base / ClaudeCode.name / "permissions.json").is_file()
+        if (
+            fragment := frontends.source_dir(base, frontend) / "permissions.json"
+        ).is_file()
     ]
     defaults: dict[str, list[str]] = {name: [] for name in _PERMISSION_LISTS}
     taken: set[str] = set()
@@ -134,7 +163,9 @@ def read_claude_permissions(path: Path, names: Iterable[str]) -> dict[str, Any] 
 
 
 def _seed_claude_permissions(
-    prompt_dirs: Sequence[Path], previous: dict[str, ClaudePermissionState] | None
+    prompt_dirs: Sequence[Path],
+    previous: dict[str, ClaudePermissionState] | None,
+    frontend: type[Frontend] = ClaudeCode,
 ) -> dict[str, ClaudePermissionState] | None:
     """Add the default permission rules that Claude Code settings lack.
 
@@ -148,6 +179,7 @@ def _seed_claude_permissions(
     Args:
         prompt_dirs: Core prompts directory, then overlay prompts directories.
         previous: Rules the manifest records, by resolved settings path.
+        frontend: The frontend whose settings file gains the rules.
 
     Returns:
         The rules llm-prompts manages, by resolved settings path, or ``previous``
@@ -155,7 +187,12 @@ def _seed_claude_permissions(
     """
     from llm_prompts.render.manifest import record_claude_permissions
 
-    settings_path = (user_home() / ".claude" / "settings.json").resolve()
+    settings_path = settings_in(
+        frontend,
+        frontend.install_dirs(user_home(), {} if is_rooted() else os.environ)[
+            InstallKind.PERMISSIONS
+        ],
+    ).resolve()
     key = str(settings_path)
     states = previous or {}
     text = _read_text(settings_path) if settings_path.exists() else None
@@ -174,7 +211,7 @@ def _seed_claude_permissions(
         rule for lists in (permissions, owned) for r in lists.values() for rule in r
     }
     new: dict[str, list[str]] = {name: [] for name in _PERMISSION_LISTS}
-    for name, rules in _claude_default_permissions(prompt_dirs).items():
+    for name, rules in _claude_default_permissions(prompt_dirs, frontend).items():
         for rule in rules:
             if rule not in known:
                 new[name].append(rule)

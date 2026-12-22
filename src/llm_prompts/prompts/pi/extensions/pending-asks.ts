@@ -1,5 +1,7 @@
 // Pins the questions awaiting the user in a widget above the editor, so messages need not restate them, resolves them when the user answers an ask_user call that names them, and restores the restate rule in a headless session. At the pending-ask cap (asks.max_pending, afk.max_pending_asks while AFK) an add is refused, except an add with a PR.
-// Commands: /answer [<id> [<text>]] (with no id, or ctrl+shift+a, steps through every open ask and sends the answers as one message)
+// Tools: asks (params: options)
+// Commands: /answer [<id> [<text>]] (with no id, steps through every open ask and sends the answers as one message)
+// Keys: ctrl+shift+a (the same as /answer with no id)
 // Env: PI_CONTEXT_HEADLESS (1 marks a session with a UI, such as an rpc client no user watches, as headless)
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";

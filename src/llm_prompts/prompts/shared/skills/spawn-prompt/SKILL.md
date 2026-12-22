@@ -1,25 +1,25 @@
 ---
 name: spawn-prompt
 description: What a delegate's spawn prompt or task must carry. Use before writing the task for any delegate you start or steer.
-targets: claude-code, pi
+load_when: tool-role:spawn-agent
 ---
 
 # Spawn prompt contract
 
 State the change concisely.
-State derivable mechanics only if risky or ambiguous.{% if has(FrontendCapability.AGENT_MESSAGING) %} `SendMessage` follows this plus
+State derivable mechanics only if risky or ambiguous.{% if has_tool_role(ToolRole.SEND_MESSAGE) %} `{{ tool_name(ToolRole.SEND_MESSAGE) }}` follows this plus
 `anti-yap.md`: ask/answer only.{% endif +%}
 
-- MUST NOT ask a read-only role to write files - artifacts go to a `{% if has(FrontendCapability.ROLE_BUNDLES) %}writer{% else %}worker{% endif %}`, scratch notes to the report unless asked.
+- MUST NOT ask a read-only role to write files - artifacts go to a `{% if has_fai_tool("fork") %}writer{% else %}worker{% endif %}`, scratch notes to the report unless asked.
 - MUST state a code comment's policy/convention, not draft prose.
 - A design/planning prompt MUST send full output to implementers, and only change, gain, risk to main.
 - Where a lead starts several planners for one task, it MUST give every planner's spawn prompt one shared plan contract: the plan format and required fields.
 - MUST state the goal and constraints, not the steps. The delegate investigates and picks its own approach.
 - MUST name each skill that applies (e.g. `tdd`, `pr-review`). MUST NOT copy, summarise or excerpt its text: the delegate reads the skill itself.
 
-{% if has(FrontendCapability.ROLE_BUNDLES)
+{% if has_fai_tool("fork") and has_fai_feature("fork-context")
 %}A warm fork inherits the session: its task SHOULD be one line, ideally the user's words, and MUST add the list items its role changes (scope boundary, own paths).
-{% endif %}Every {% if has(FrontendCapability.ROLE_BUNDLES) %}cold worker's {% endif %}spawn prompt MUST specify:
+{% endif %}Every {% if has_fai_tool("fork") and has_fai_feature("fork-context") %}cold worker's {% endif %}spawn prompt MUST specify:
 
 {% if has(FrontendCapability.ROLE_BUNDLES) %}
 - the memory/MCP facts it needs.
@@ -36,8 +36,11 @@ State derivable mechanics only if risky or ambiguous.{% if has(FrontendCapabilit
 - where the prompt pins a shape (signature, return type, format) and says match a sibling, MUST reconcile them.
 - for code/prose, the output-size limit - minimal diff, no unrequested refactors or reformatting, no comment that restates the code or the change description, terse report.
 - for a UI/visual change: test-runs.md's rendered check, reported as seen - MUST NOT accept "done" from a test pass or "folded into another slice".
-- for a shell-restricted delegate: name {% if has(FrontendCapability.ROLE_BUNDLES) %}`read`/`grep`/`find`{% else %}Read/Grep/Glob{% endif %} to investigate and the exact command it MAY run,
-  never implicit {% if has(FrontendCapability.ROLE_BUNDLES) %}`bash`{% else %}Bash{% endif %}.
+{% if has_tool_role(ToolRole.SHELL) %}
+- for a shell-restricted delegate: name {% for role in [ToolRole.READ, ToolRole.SEARCH, ToolRole.FIND] if has_tool_role(role)
+  %}{{ "/" if not loop.first else "" }}`{{ tool_name(role) }}`{% if loop.last %} to investigate and {% endif %}{% endfor %}the exact command it MAY run,
+  never implicit `{{ tool_name(ToolRole.SHELL) }}`.
+{% endif %}
 - a delegate asked a question MUST report the answer, not raw output/file text (except failure, error or named value). A drafted edit returns new wording only.
 - for a delegate expected to run long (profiling, a broad survey, a big build): a turn budget, and its stages.
   It MUST report each finished measurement in one line as it lands, not only at the end.

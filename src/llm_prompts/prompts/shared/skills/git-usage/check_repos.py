@@ -1,5 +1,6 @@
 # /// script
 # requires-python = ">=3.12"
+# dependencies = ["fai-core>=0.9.0"]
 # ///
 """Report uncommitted and unpushed changes across the workspace and prompt-source repos."""
 
@@ -10,7 +11,7 @@ import sys
 from pathlib import Path
 from typing import TypedDict
 
-AGENTS = ("kiro", "claude-code", "codex", "antigravity", "opencode", "pi")
+import fai_core
 
 
 class RepoStatus(TypedDict, total=False):
@@ -33,10 +34,12 @@ class CheckResult(TypedDict):
 def source_paths() -> list[str]:
     """Return the deduped filesystem paths printed by `fai-prompts source <agent>` across all agents."""
     paths: list[str] = []
-    for agent in AGENTS:
+    for frontend in fai_core.discover():
+        if not (isinstance(frontend, type) and issubclass(frontend, fai_core.Frontend)):
+            continue
         try:
             result = subprocess.run(
-                ["fai-prompts", "source", agent],
+                ["fai-prompts", "source", frontend.name],
                 capture_output=True,
                 text=True,
                 check=False,

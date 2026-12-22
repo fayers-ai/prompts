@@ -4,7 +4,7 @@ Read the TARGET repo's AGENTS.md (else CONTRIBUTING.md) and `.github/PULL_REQUES
 
 - MUST open every PR as a draft until review is clean, and run `ready --undo` on a ready PR when work on it starts. MUST NOT request reviewers unasked.
 - MUST NOT rewrite an approved PR's commits. New work gets its own commit and PR.
-- MUST get different-model review and fix notes until re-review has none, reply to and resolve each addressed thread
+- MUST get review from {% if cross_author_delegates() %}a model by a different author{% else %}a different model{% endif %} from the writer's and fix notes until re-review has none, reply to and resolve each addressed thread
   {{ ("(start each reply with `" ~ setting("work.comment_prefix") | trim ~ "`)") if setting("work.comment_prefix") }}.
   Resolve only fixed threads. Leave a wrong thread open, reason in report. No user step.
   GitHub: `gh api graphql -f query='{repository(owner:"O",name:"R"){pullRequest(number:N){reviewThreads(first:100){
@@ -17,7 +17,7 @@ Read the TARGET repo's AGENTS.md (else CONTRIBUTING.md) and `.github/PULL_REQUES
   Copilot approving an owner PR's `local-review`-passed head sets `review:agent` unless human tier.
   MUST NOT wait for Copilot on a draft or agent-tier PR.
 - Outside the tools (e.g. {{ ci_repo }}), MUST pass `--repo OWNER/NAME`, not `--tool`, and open drafts with `contribute open --closes N` per closed issue.
-{% if not has(FrontendCapability.ROLE_BUNDLES) %}
+{% if not has_fai_feature("work-pr-events") %}
 - `watch gh-pr` MUST add `--until comments`, and on ready PRs `--until blocked`.
 {% endif %}
 
@@ -54,7 +54,7 @@ Use `fai-prompts contribute`, never a manual branch. Each worktree branch is a P
 - MUST set the issue's status per `{{SKILL_DIR}}/issue-rules.md`: `In progress` at writer start.
 - Changed prompts MUST fit the size budget.
 - Before each push, MUST pass the repo check (`just` if present). A manual PR branch MUST hold one commit past `origin/main`.
-{% if has(FrontendCapability.ROLE_BUNDLES) %}
+{% if has_fai_feature("work-pr-events") %}
   MUST push with a timeout, `--force-with-lease` only after a rewrite.
   MUST NOT wait on CI (no `--wait` or ongoing watch). One-shot `watch gh-pr` is fine.
 {% else %}

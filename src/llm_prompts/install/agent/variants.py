@@ -276,7 +276,6 @@ def _variant_specs(
     content: str,
     src_name: str,
     resolve_model: Callable[[str], str] | None,
-    target: str,
     thinking_off_models: frozenset[str] = frozenset(),
 ) -> list[_VariantSpec]:
     """List the variants a rendered template generates for a target.
@@ -284,15 +283,14 @@ def _variant_specs(
     Parses the flat, comma-separated ``generate_variants`` frontmatter key
     (each token a ``<model>-<effort>`` pair), except that a thinking-off model
     keeps only its first token. Malformed tokens are logged and skipped.
-    The target's ``<target>_extra_variants`` tokens are added too, but only
-    those whose model alias ``resolve_model`` maps to something else.
+    The ``extra_variants`` tokens are added too, but only those whose model
+    alias ``resolve_model`` maps to something else.
 
     Args:
         content: Template content after variable substitution.
         src_name: Template filename, for log messages.
         resolve_model: Maps a variant's tier alias to its ``model`` value;
             defaults to the Claude Code model catalogue.
-        target: Target agent name whose ``<target>_extra_variants`` apply.
         thinking_off_models: Model aliases that keep only their first token.
 
     Returns:
@@ -300,11 +298,7 @@ def _variant_specs(
     """
     _, frontmatter = parse_frontmatter(content)
     tokens = _frontmatter_tokens(frontmatter, "generate_variants")
-    extra_tokens = (
-        _frontmatter_tokens(frontmatter, _override_key(target, "extra_variants"))
-        if target
-        else []
-    )
+    extra_tokens = _frontmatter_tokens(frontmatter, "extra_variants")
     if resolve_model is None:
         resolve_model = partial(_resolve_variant_model, catalogue=catalogue())
     specs: list[_VariantSpec] = []

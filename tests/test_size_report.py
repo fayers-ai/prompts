@@ -4,6 +4,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
+from fai_core.definitions.ai.frontends.codex import Codex
+from fai_core.definitions.ai.frontends.kiro import Kiro
+from fai_core.definitions.ai.frontends.pi import Pi
 import pytest
 
 from llm_prompts.size import report as size_report
@@ -39,7 +43,7 @@ def _artifact(
     value: int | bool,
     *,
     metric: str = RULE_BYTES,
-    target: str = "claude-code",
+    target: str = ClaudeCode.name,
     name: str = "a.md",
     allowance: int | None = None,
 ) -> Artifact:
@@ -59,7 +63,7 @@ class TestCompare:
         assert rows == [
             Row(
                 RULE_BYTES,
-                ("claude-code",),
+                (ClaudeCode.name,),
                 "",
                 "shared/rules/a.md",
                 100,
@@ -74,14 +78,14 @@ class TestCompare:
         source = HEAD_ROOT / "shared" / "rules" / "a.md"
         head = [
             Artifact(RULE_BYTES, "copilot", "a.instructions.md", 120, source),
-            Artifact(RULE_BYTES, "kiro", "a.md", 120, source),
+            Artifact(RULE_BYTES, Kiro.name, "a.md", 120, source),
         ]
         (row,) = compare([], head, [BASE_ROOT], [HEAD_ROOT])
-        assert (row.targets, row.name) == (("copilot", "kiro"), "")
+        assert (row.targets, row.name) == (("copilot", Kiro.name), "")
 
     def test_installed_name_differing_from_the_source_is_kept(self) -> None:
         source = HEAD_ROOT / "shared" / "agents" / "worker.md"
-        head = [Artifact(RULE_BYTES, "kiro", "worker-sonnet-low.md", 120, source)]
+        head = [Artifact(RULE_BYTES, Kiro.name, "worker-sonnet-low.md", 120, source)]
         (row,) = compare([], head, [BASE_ROOT], [HEAD_ROOT])
         assert row.name == "worker-sonnet-low.md"
 
@@ -105,13 +109,13 @@ class TestCompare:
 
     def test_targets_with_identical_values_collapse_into_one_row(self) -> None:
         head = [
-            _artifact(HEAD_ROOT, 120, target="claude-code"),
-            _artifact(HEAD_ROOT, 120, target="kiro"),
+            _artifact(HEAD_ROOT, 120, target=ClaudeCode.name),
+            _artifact(HEAD_ROOT, 120, target=Kiro.name),
             _artifact(HEAD_ROOT, 130, target="copilot"),
         ]
         rows = compare([], head, [BASE_ROOT], [HEAD_ROOT])
         assert [row.targets for row in rows] == [
-            ("claude-code", "kiro"),
+            (ClaudeCode.name, Kiro.name),
             ("copilot",),
         ]
 
@@ -128,7 +132,7 @@ class TestCompare:
 
 def _row(base: int | None, head: int | None, ceiling: int | None = 5_000) -> Row:
     return Row(
-        RULE_BYTES, ("claude-code",), "", "shared/rules/a.md", base, head, ceiling
+        RULE_BYTES, (ClaudeCode.name,), "", "shared/rules/a.md", base, head, ceiling
     )
 
 
@@ -164,11 +168,11 @@ def _collection(base: int, head: int, *targets: str) -> Row:
 
 class TestRenderMarkdown:
     def test_tiny_change_badge_is_url_encoded(self) -> None:
-        report = render_markdown([_collection(100_000, 99_996, "kiro")])
+        report = render_markdown([_collection(100_000, 99_996, Kiro.name)])
         assert "https://img.shields.io/badge/kiro-%3C0.1%25-brightgreen" in report
 
     def test_without_changes_shows_only_badges_headline_and_notice(self) -> None:
-        report = render_markdown([_collection(100, 100, "claude-code")])
+        report = render_markdown([_collection(100, 100, ClaudeCode.name)])
         assert report == (
             "![claude-code](https://img.shields.io/badge/claude--code-0%25-lightgrey)"
             "\n\n**Prompt size** &#x26AA; 0 files changed size in this PR, "
@@ -178,12 +182,12 @@ class TestRenderMarkdown:
     def test_headline_counts_changed_and_over_files_and_colours_by_summed_delta(
         self,
     ) -> None:
-        collection = _collection(100, 110, "claude-code", "kiro")
+        collection = _collection(100, 110, ClaudeCode.name, Kiro.name)
         a_lines = Row(
-            RULE_LINES, ("claude-code",), "", "shared/rules/a.md", 10, 12, 200
+            RULE_LINES, (ClaudeCode.name,), "", "shared/rules/a.md", 10, 12, 200
         )
         b_bytes = Row(
-            RULE_BYTES, ("claude-code",), "", "shared/rules/b.md", 1, 5_001, 5_000
+            RULE_BYTES, (ClaudeCode.name,), "", "shared/rules/b.md", 1, 5_001, 5_000
         )
         larger = render_markdown([collection, _row(100, 110), a_lines, b_bytes])
         smaller = render_markdown([collection, _row(110, 100), a_lines])
@@ -199,7 +203,7 @@ class TestRenderMarkdown:
         self,
     ) -> None:
         def row(name: str, file: str) -> Row:
-            return Row(RULE_BYTES, ("kiro",), name, file, 1, 2, 5_000)
+            return Row(RULE_BYTES, (Kiro.name,), name, file, 1, 2, 5_000)
 
         report = render_markdown(
             [
@@ -215,7 +219,7 @@ class TestRenderMarkdown:
     def test_badges_show_each_targets_change_coloured_by_direction(self) -> None:
         report = render_markdown(
             [
-                _collection(100, 110, "claude-code", "kiro"),
+                _collection(100, 110, ClaudeCode.name, Kiro.name),
                 _collection(100, 90, "copilot"),
                 _collection(100, 100, "cline"),
                 _row(1, 2),
@@ -234,8 +238,8 @@ class TestRenderMarkdown:
     ) -> None:
         rows = [
             _row(100, 110),
-            Row(RULE_BYTES, ("kiro",), "", "shared/rules/big.md", 900, 500, 5_000),
-            Row(RULE_BYTES, ("kiro",), "", "shared/rules/same.md", 7, 7, 5_000),
+            Row(RULE_BYTES, (Kiro.name,), "", "shared/rules/big.md", 900, 500, 5_000),
+            Row(RULE_BYTES, (Kiro.name,), "", "shared/rules/same.md", 7, 7, 5_000),
         ]
         changed = render_markdown(rows).split("<details>")[2]
         assert (
@@ -252,7 +256,13 @@ class TestRenderMarkdown:
 
     def test_pi_role_prompts_are_grouped_and_labelled_as_inlined_rules(self) -> None:
         role = Row(
-            PI_ROLE_PROMPT_BYTES, ("pi",), "", "shared/agents/worker.md", 10, 12, 50_000
+            PI_ROLE_PROMPT_BYTES,
+            (Pi.name,),
+            "",
+            "shared/agents/worker.md",
+            10,
+            12,
+            50_000,
         )
         changed = render_markdown([_row(1, 2), role]).split("<details>")[2]
         assert (
@@ -314,14 +324,14 @@ class TestRenderSummary:
     ) -> None:
         report = render_markdown(
             [
-                _collection(160, 180, "claude-code"),
-                _part(START_BYTES, 115, 126, "claude-code"),
-                _part(ALWAYS_RULE_BYTES, 100, 110, "claude-code"),
-                _part(ALWAYS_SKILL_FRONTMATTER_BYTES, 10, 10, "claude-code"),
-                _part(ALWAYS_AGENT_FRONTMATTER_BYTES, 5, 8, "claude-code"),
-                _part(ON_DEMAND_SKILL_BODY_BYTES, 44, 53, "claude-code"),
-                _part(ON_DEMAND_WORKFLOW_BYTES, 1, 2, "claude-code"),
-                _part(ON_DEMAND_AGENT_BODY_BYTES, 20, 20, "claude-code"),
+                _collection(160, 180, ClaudeCode.name),
+                _part(START_BYTES, 115, 126, ClaudeCode.name),
+                _part(ALWAYS_RULE_BYTES, 100, 110, ClaudeCode.name),
+                _part(ALWAYS_SKILL_FRONTMATTER_BYTES, 10, 10, ClaudeCode.name),
+                _part(ALWAYS_AGENT_FRONTMATTER_BYTES, 5, 8, ClaudeCode.name),
+                _part(ON_DEMAND_SKILL_BODY_BYTES, 44, 53, ClaudeCode.name),
+                _part(ON_DEMAND_WORKFLOW_BYTES, 1, 2, ClaudeCode.name),
+                _part(ON_DEMAND_AGENT_BODY_BYTES, 20, 20, ClaudeCode.name),
                 _row(1, 2),
             ]
         )
@@ -336,10 +346,10 @@ class TestRenderSummary:
     def test_an_unchanged_column_shows_a_dash_and_a_decrease_its_sign(self) -> None:
         report = render_markdown(
             [
-                _collection(100, 90, "kiro"),
-                _part(START_BYTES, 100, 90, "kiro"),
-                _part(ALWAYS_RULE_BYTES, 100, 90, "kiro"),
-                _part(ON_DEMAND_SKILL_BODY_BYTES, 50, 50, "kiro"),
+                _collection(100, 90, Kiro.name),
+                _part(START_BYTES, 100, 90, Kiro.name),
+                _part(ALWAYS_RULE_BYTES, 100, 90, Kiro.name),
+                _part(ON_DEMAND_SKILL_BODY_BYTES, 50, 50, Kiro.name),
                 _row(1, 2),
             ]
         )
@@ -352,25 +362,25 @@ class TestRenderSummary:
     def test_targets_without_a_change_are_left_out(self) -> None:
         report = render_markdown(
             [
-                _collection(100, 100, "claude-code"),
-                _part(START_BYTES, 100, 100, "claude-code"),
-                _part(ALWAYS_RULE_BYTES, 100, 100, "claude-code"),
-                _collection(100, 90, "kiro"),
-                _part(START_BYTES, 100, 90, "kiro"),
-                _part(ALWAYS_RULE_BYTES, 100, 90, "kiro"),
+                _collection(100, 100, ClaudeCode.name),
+                _part(START_BYTES, 100, 100, ClaudeCode.name),
+                _part(ALWAYS_RULE_BYTES, 100, 100, ClaudeCode.name),
+                _collection(100, 90, Kiro.name),
+                _part(START_BYTES, 100, 90, Kiro.name),
+                _part(ALWAYS_RULE_BYTES, 100, 90, Kiro.name),
                 _row(1, 2),
             ]
         )
 
-        assert "claude-code" not in self._blocks(report)[2]
+        assert ClaudeCode.name not in self._blocks(report)[2]
         assert "| kiro |" in self._blocks(report)[2]
 
     def test_a_part_new_on_head_counts_as_zero_before(self) -> None:
         report = render_markdown(
             [
-                _collection(0, 40, "kiro"),
-                _part(START_BYTES, 0, 40, "kiro"),
-                _part(ALWAYS_AGENT_FRONTMATTER_BYTES, None, 40, "kiro"),
+                _collection(0, 40, Kiro.name),
+                _part(START_BYTES, 0, 40, Kiro.name),
+                _part(ALWAYS_AGENT_FRONTMATTER_BYTES, None, 40, Kiro.name),
                 _row(1, 2),
             ]
         )
@@ -383,9 +393,9 @@ class TestRenderSummary:
     def test_targets_with_identical_changes_share_a_row(self) -> None:
         report = render_markdown(
             [
-                _collection(100, 110, "kiro", "copilot"),
-                _part(START_BYTES, 100, 110, "kiro", "copilot"),
-                _part(ALWAYS_RULE_BYTES, 100, 110, "kiro", "copilot"),
+                _collection(100, 110, Kiro.name, "copilot"),
+                _part(START_BYTES, 100, 110, Kiro.name, "copilot"),
+                _part(ALWAYS_RULE_BYTES, 100, 110, Kiro.name, "copilot"),
                 _row(1, 2),
             ]
         )
@@ -398,11 +408,11 @@ class TestRenderSummary:
     def test_merged_targets_with_different_sizes_show_the_change_only(self) -> None:
         report = render_markdown(
             [
-                _collection(100, 110, "kiro"),
+                _collection(100, 110, Kiro.name),
                 _collection(200, 210, "copilot"),
-                _part(START_BYTES, 100, 110, "kiro"),
+                _part(START_BYTES, 100, 110, Kiro.name),
                 _part(START_BYTES, 100, 110, "copilot"),
-                _part(ALWAYS_RULE_BYTES, 100, 110, "kiro"),
+                _part(ALWAYS_RULE_BYTES, 100, 110, Kiro.name),
                 _part(ALWAYS_RULE_BYTES, 200, 210, "copilot"),
                 _row(1, 2),
             ]
@@ -416,9 +426,9 @@ class TestRenderSummary:
     def test_targets_with_different_changes_stay_apart(self) -> None:
         report = render_markdown(
             [
-                _collection(100, 110, "kiro"),
+                _collection(100, 110, Kiro.name),
                 _collection(100, 120, "copilot"),
-                _part(ALWAYS_RULE_BYTES, 100, 110, "kiro"),
+                _part(ALWAYS_RULE_BYTES, 100, 110, Kiro.name),
                 _part(ALWAYS_RULE_BYTES, 100, 120, "copilot"),
                 _row(1, 2),
             ]
@@ -431,8 +441,8 @@ class TestRenderSummary:
     def test_a_target_changing_only_in_agent_bodies_is_in_the_summary(self) -> None:
         report = render_markdown(
             [
-                _collection(100, 100, "pi"),
-                _part(ON_DEMAND_AGENT_BODY_BYTES, 20, 30, "pi"),
+                _collection(100, 100, Pi.name),
+                _part(ON_DEMAND_AGENT_BODY_BYTES, 20, 30, Pi.name),
                 _row(1, 2),
             ]
         )
@@ -444,8 +454,8 @@ class TestRenderSummary:
     def test_growth_within_the_limit_is_not_red(self) -> None:
         report = render_markdown(
             [
-                _collection(100, 110, "kiro"),
-                _part(ALWAYS_RULE_BYTES, 100, 110, "kiro"),
+                _collection(100, 110, Kiro.name),
+                _part(ALWAYS_RULE_BYTES, 100, 110, Kiro.name),
                 _row(100, 110),
             ]
         )
@@ -456,8 +466,8 @@ class TestRenderSummary:
     def test_badge_shows_the_change_in_parts_outside_the_worst_case(self) -> None:
         report = render_markdown(
             [
-                _collection(100, 100, "pi"),
-                _part(ON_DEMAND_AGENT_BODY_BYTES, 100, 110, "pi"),
+                _collection(100, 100, Pi.name),
+                _part(ON_DEMAND_AGENT_BODY_BYTES, 100, 110, Pi.name),
                 _row(1, 2),
             ]
         )
@@ -465,20 +475,20 @@ class TestRenderSummary:
         assert "badge/pi-%2B5.0%25-" in report
 
     def test_worst_case_over_its_limit_gets_the_over_limit_emoji(self) -> None:
-        over = Row(COLLECTION_BYTES, ("kiro",), "kiro", "-", 100, 60_000, 50_000)
+        over = Row(COLLECTION_BYTES, (Kiro.name,), Kiro.name, "-", 100, 60_000, 50_000)
 
         assert "| &#x1F534; | kiro |" in render_markdown([over, _row(1, 2)])
 
     def test_details_hold_before_and_after_and_the_uncounted_parts(self) -> None:
         report = render_markdown(
             [
-                _collection(100, 110, "kiro", "copilot"),
-                _collection(5, 5, "codex"),
-                _part(START_BYTES, 100, 110, "kiro", "copilot"),
-                _part(ALWAYS_RULE_BYTES, 100, 110, "kiro", "copilot"),
-                _part(ON_DEMAND_AGENT_BODY_BYTES, 20, 30, "kiro", "copilot"),
-                _part(ON_DEMAND_ROLE_RULE_BYTES, 0, 4, "kiro", "copilot"),
-                _part(ALWAYS_RULE_BYTES, 5, 5, "codex"),
+                _collection(100, 110, Kiro.name, "copilot"),
+                _collection(5, 5, Codex.name),
+                _part(START_BYTES, 100, 110, Kiro.name, "copilot"),
+                _part(ALWAYS_RULE_BYTES, 100, 110, Kiro.name, "copilot"),
+                _part(ON_DEMAND_AGENT_BODY_BYTES, 20, 30, Kiro.name, "copilot"),
+                _part(ON_DEMAND_ROLE_RULE_BYTES, 0, 4, Kiro.name, "copilot"),
+                _part(ALWAYS_RULE_BYTES, 5, 5, Codex.name),
                 _row(1, 2),
             ]
         )
@@ -494,15 +504,15 @@ class TestRenderSummary:
             "| 0 -> 4 (+4) | 100 -> 110 (+10) | 100 -> 110 (+10) |" in details
         )
         assert "| copilot |" in details
-        assert "codex" not in details
+        assert Codex.name not in details
 
     def test_role_only_rules_are_not_in_the_summary(self) -> None:
         report = render_markdown(
             [
-                _collection(100, 110, "kiro"),
-                _part(ALWAYS_RULE_BYTES, 100, 110, "kiro"),
-                _part(ON_DEMAND_AGENT_BODY_BYTES, 20, 90, "kiro"),
-                _part(ON_DEMAND_ROLE_RULE_BYTES, 0, 75, "kiro"),
+                _collection(100, 110, Kiro.name),
+                _part(ALWAYS_RULE_BYTES, 100, 110, Kiro.name),
+                _part(ON_DEMAND_AGENT_BODY_BYTES, 20, 90, Kiro.name),
+                _part(ON_DEMAND_ROLE_RULE_BYTES, 0, 75, Kiro.name),
                 _row(1, 2),
             ]
         )
@@ -511,9 +521,9 @@ class TestRenderSummary:
 
     def test_tokens_are_estimated_from_one_bytes_per_token_constant(self) -> None:
         rows = [
-            _collection(60_000, 90_000, "pi"),
-            _part(START_BYTES, 50_000, 80_000, "pi"),
-            _part(ALWAYS_RULE_BYTES, 50_000, 80_000, "pi"),
+            _collection(60_000, 90_000, Pi.name),
+            _part(START_BYTES, 50_000, 80_000, Pi.name),
+            _part(ALWAYS_RULE_BYTES, 50_000, 80_000, Pi.name),
             _row(1, 2),
         ]
         blocks = render_markdown(rows).split("\n\n")
@@ -523,8 +533,8 @@ class TestRenderSummary:
     def test_old_collection_and_part_tables_are_gone(self) -> None:
         report = render_markdown(
             [
-                _collection(100, 110, "kiro"),
-                _part(ON_DEMAND_SKILL_BODY_BYTES, 50, 60, "kiro"),
+                _collection(100, 110, Kiro.name),
+                _part(ON_DEMAND_SKILL_BODY_BYTES, 50, 60, Kiro.name),
                 _row(1, 2),
             ]
         )
@@ -538,10 +548,10 @@ class TestRenderSummary:
         self,
     ) -> None:
         rows = [
-            _collection(100, 110, "kiro"),
-            _part(ON_DEMAND_SKILL_BODY_BYTES, 50, 60, "kiro"),
+            _collection(100, 110, Kiro.name),
+            _part(ON_DEMAND_SKILL_BODY_BYTES, 50, 60, Kiro.name),
             _row(100, 110),
-            Row(RULE_BYTES, ("kiro",), "", "shared/rules/same.md", 7, 7, 5_000),
+            Row(RULE_BYTES, (Kiro.name,), "", "shared/rules/same.md", 7, 7, 5_000),
         ]
 
         report = render_markdown(rows)
@@ -556,7 +566,7 @@ class TestRenderSummary:
 
     def test_parts_are_not_changed_files_in_the_headline(self) -> None:
         report = render_markdown(
-            [_part(ON_DEMAND_SKILL_BODY_BYTES, 50, 60, "kiro"), _row(1, 2)]
+            [_part(ON_DEMAND_SKILL_BODY_BYTES, 50, 60, Kiro.name), _row(1, 2)]
         )
 
         assert "1 file changed size in this PR" in report
@@ -564,7 +574,7 @@ class TestRenderSummary:
     def test_collection_credits_are_not_changed_files(self) -> None:
         credit = Row(
             COLLECTION_SHARE_BYTES,
-            ("kiro",),
+            (Kiro.name,),
             "",
             "overlay:shared/workflows/external-workflow.md",
             50,
@@ -583,8 +593,8 @@ class TestRenderSummary:
                 root,
                 100,
                 metric=COLLECTION_BYTES,
-                target="kiro",
-                name="kiro",
+                target=Kiro.name,
+                name=Kiro.name,
                 allowance=allowance,
             )
             for root, allowance in ((BASE_ROOT, 200), (HEAD_ROOT, 50))
@@ -600,7 +610,9 @@ class TestRenderSummary:
     def test_an_unchanged_over_limit_target_is_named_with_size_and_limit(
         self,
     ) -> None:
-        over = Row(COLLECTION_BYTES, ("kiro",), "kiro", "-", 60_000, 60_000, 50_000)
+        over = Row(
+            COLLECTION_BYTES, (Kiro.name,), Kiro.name, "-", 60_000, 60_000, 50_000
+        )
 
         report = render_markdown([over])
 
@@ -611,7 +623,7 @@ class TestRenderSummary:
         report = render_markdown(
             [
                 Row(COLLECTION_BYTES, (t,), t, "-", 100, 60_000, 50_000)
-                for t in ("kiro", "codex")
+                for t in (Kiro.name, Codex.name)
             ]
             + [_row(1, 2)]
         )
@@ -657,20 +669,6 @@ class TestMeasure:
             "head_extra.md": (None, 31),
         }
 
-    def test_skips_targets_the_base_has_no_variables_for(self, tmp_path: Path) -> None:
-        base = _prompts_tree(tmp_path / "base", "own.md", "x" * 100)
-        head = _prompts_tree(tmp_path / "head", "own.md", "x" * 100)
-        (base / CHECKED_TARGETS[-1] / "vars.json").unlink()
-
-        rows = size_report.measure(base, head, base_overlays=[], head_overlays=[])
-
-        new_target = {
-            (row.base, row.head)
-            for row in rows
-            if row.metric == RULE_BYTES and CHECKED_TARGETS[-1] in row.targets
-        }
-        assert new_target == {(None, 101)}
-
 
 class TestBuildReport:
     def test_missing_base_says_there_is_nothing_to_compare(
@@ -680,26 +678,21 @@ class TestBuildReport:
         assert report.startswith("## Prompt size report")
         assert "No base" in report
 
-    def test_measures_base_with_its_own_variables_and_head_overlays(
+    def test_measures_base_with_its_own_prompts_and_head_overlays(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         overlay = Path("/work/overlay/prompts")
         monkeypatch.setattr(
             size_report, "_size_guard_roots", lambda: [HEAD_ROOT, overlay]
         )
-        calls: list[tuple[list[Path], Path | None]] = []
+        calls: list[list[Path]] = []
 
-        def fake_check(
-            roots: list[Path],
-            *,
-            targets: tuple[str, ...] = (),
-            vars_root: Path | None = None,
-        ) -> CheckResult:
-            calls.append((roots, vars_root))
-            value = 100 if vars_root else 120
+        def fake_check(roots: list[Path]) -> CheckResult:
+            calls.append(roots)
+            value = 100 if roots[0] == tmp_path else 120
             return CheckResult(True, [_artifact(roots[0], value)], [], "")
 
         monkeypatch.setattr(size_report, "check", fake_check)
         report = build_report(tmp_path)
-        assert calls == [([HEAD_ROOT, overlay], None), ([tmp_path, overlay], tmp_path)]
+        assert calls == [[HEAD_ROOT, overlay], [tmp_path, overlay]]
         assert "| rules/a.md | rule_bytes | claude-code | 100 | 120 | +20 |" in report

@@ -211,6 +211,9 @@ jobs:
       - name: uat-antigravity
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: just uat-antigravity
+      - name: uat-frontend
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: just uat-frontend
 
   name-check:
     permissions:

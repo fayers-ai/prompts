@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-import sys
 from typing import TYPE_CHECKING
 
 from cline_hooks.state.files.disabled_plugins import disable
 import pytest
 from support.git_repo import git, linked_worktree, staged_repo
 from support.hooks.agent_call import hook_call
+from support.hooks.fake_gh import path_at_review_limit
 
 import llm_prompts
 
@@ -20,13 +20,6 @@ if TYPE_CHECKING:
 pytestmark = [pytest.mark.real_io, pytest.mark.usefixtures("claude_session")]
 
 RULES = Path(llm_prompts.__file__).parent / "prompts" / "shared" / "rules"
-FAKE_GH = """\
-#!{python}
-import sys
-args = " ".join(sys.argv[1:])
-pulls = "\\n".join(["me"] * 50) if "pulls" in args else ""
-print("me" if " user " in f" {{args}} " else pulls)
-"""
 
 
 @pytest.fixture
@@ -129,12 +122,7 @@ def test_primary_checkout_guard_blocks_a_subagent_commit(repo: Path) -> None:
 
 
 def test_review_limit_guard_blocks_a_review_at_the_limit(tmp_path: Path) -> None:
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
-    gh = bin_dir / "gh"
-    gh.write_text(FAKE_GH.format(python=sys.executable))
-    gh.chmod(0o755)
-    path = f"{bin_dir}{os.pathsep}{os.environ['PATH']}"
+    path = path_at_review_limit(tmp_path)
     command = "gh pr create --repo acme/widgets --fill"
     assert_blocked(bash(command, tmp_path, PATH=path), "at the limit")
 

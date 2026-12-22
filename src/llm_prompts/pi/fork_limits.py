@@ -269,8 +269,18 @@ def custom_watchers(config: dict[str, Any]) -> list[dict[str, Any]] | None:
     ] or None
 
 
+def _maintenance_dir() -> str | None:
+    """Return the resolved ``maintenance.dir``, or None where it is unset."""
+    from ..config.settings import configured
+
+    dir_ = configured("maintenance.dir")
+    return str(Path(str(dir_)).expanduser().resolve()) if dir_ else None
+
+
 def claude_watchers_json() -> str:
     """Return the maintenance, memory, ``[[watcher.custom]]`` and compaction keys of ``forks.json`` with each model a Claude Code one, as JSON."""
+    from llm_prompts.install import _pi_agent_dir
+
     from ..config.settings import configured, configured_list
 
     config = with_overlay_watchers(read_config())
@@ -287,11 +297,20 @@ def claude_watchers_json() -> str:
         }
         | {
             "memoryWatcherModel": claude_model,
+            "memoryDistill": configured("watcher.distill") or None,
+            "memoryDistillBudgetUsd": configured("watcher.distill_budget_usd") or None,
+            "maintenanceWatcher": configured("watcher.maintenance") or None,
+            "watcherModel": claude_model,
+            "frustrationWatcher": configured("watcher.frustration") or None,
+            "frustrationWatcherModel": claude_model,
+            "maintenanceDir": _maintenance_dir(),
+            "maintenanceQueue": str(
+                _pi_agent_dir() / "pi-context" / "maintenance-queue.jsonl"
+            ),
             "watchers": [
                 {key: value for key, value in each.items() if key != "claude_model"}
                 | {"model": each.get("claude_model", claude_model)}
                 for each in custom_watchers(config) or []
-                if "tools" not in each
             ]
             or None,
             "ownRepos": configured_list("work.own_repos") or None,
@@ -370,9 +389,7 @@ def fork_limits_json() -> str:
         "testPath": TEST_PATH.pattern,
         "maxGrownFileLines": grown_limit(int(configured("quality.max_file_lines"))),
         "maintenance": configured("maintenance.enabled") or None,
-        "maintenanceDir": str(Path(str(dir_)).expanduser().resolve())
-        if (dir_ := configured("maintenance.dir"))
-        else None,
+        "maintenanceDir": _maintenance_dir(),
         "maintenanceWatcher": configured("watcher.maintenance") or None,
         "watcherModel": configured("watcher.maintenance_model") or None,
         "watcherBudgetUsd": configured("watcher.maintenance_budget_usd") or None,
@@ -407,7 +424,7 @@ def fork_limits_json() -> str:
         "maxLoadPerCore": configured("tuning.max_load_per_core"),
         "afkTargetForks": configured("tuning.afk_target_forks"),
         "cacheMissTokens": configured("tuning.cache_miss_tokens"),
-        "collapseTurns": configured("pi.collapse_turns") or None,
+        "collapseTurns": configured("output.collapse_turns") or None,
         "shellDirs": configured_list("tuning.shell_dirs") or None,
         "pinUserApproval": configured("work.pin_user_approval"),
         "requireTier": configured("forks.require_tier"),

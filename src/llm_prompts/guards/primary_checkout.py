@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import os
 from typing import TYPE_CHECKING, cast
 
 from cline_hooks.core.plugin import HookResult
 from cline_hooks.core.vocabulary import PluginScope
 from cline_hooks.handlers.commands import ParsedCommand, is_read_only_git
 
+from .delegation.delegate_text import is_delegate
 from .gate import GatePlugin
 from .git_directory import (
     git_directory,
@@ -142,9 +142,7 @@ class PrimaryCheckoutGuard(GatePlugin):
         self, hook_name: str, *, logger: logging.Logger, **kwargs: object
     ) -> HookResult | None:
         """Block a branch-changing git or gh call in a primary checkout."""
-        if hook_name != PluginScope.PRE_SHELL or not (
-            kwargs.get("agent_id") or os.environ.get("PI_CONTEXT_CHILD")
-        ):
+        if hook_name != PluginScope.PRE_SHELL or not is_delegate(kwargs):
             return None
         roots = cast("list[str]", kwargs.get("workspace_roots") or [])
         commands = parse_line(cast("str", kwargs.get("command") or ""))

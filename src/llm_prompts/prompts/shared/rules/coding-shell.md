@@ -1,7 +1,7 @@
 ---
 description: Shell-specific coding guidelines
-kiro_inclusion: fileMatch
-kiro_file_match_pattern: '**/*.sh, **/*.bash, **/*.zsh'
+inclusion: fileMatch
+soft_paths: '**/*.sh, **/*.bash, **/*.zsh'
 roles: lead, reasoner, worker, surveyor, reviewer
 ---
 
@@ -15,18 +15,17 @@ roles: lead, reasoner, worker, surveyor, reviewer
 - MUST NOT filter a build or test runner's output with `| tail`, `| head` or `| grep`, nor redirect it to a log and filter that log in the same call.
   A hook runs such a call and names the log. MUST then read the whole log where the filtered lines miss the cause.
   MUST run the runner bare and read its summary. If the output is too large, MAY redirect it
-  to a `mktemp` path{% if has(FrontendCapability.ROLE_BUNDLES) %} or under `$TMPDIR`{% endif %}, never a fixed `/tmp` path, in one call
-  and read the file with the Read tool in the next.{% if not has(FrontendCapability.BACKGROUND_PROCESSES) +%}
+  to a `mktemp` path{% if has_fai_feature("session-tmpdir") %} or under `$TMPDIR`{% endif %}, never a fixed `/tmp` path, in one call
+  and read the file with the Read tool in the next.{% if not has_fai_feature("guards") +%}
 - MUST NOT prepend command batches with `set -e`.
-- MUST extract or filter JSON in ad hoc shell commands with `jq` (e.g. `jq -r '.version' package.json`), not inline `python -c` or `node -e`. Project tools that take JSON input are exempt.
-- MUST NOT pass `-f` to `rm` - use `rm -r`.
+- MUST extract or filter JSON in ad hoc shell commands with `jq` (e.g. `jq -r '.version' package.json`), not inline `python -c` or `node -e`. Project tools that take JSON input are exempt.{% endif +%}
+- MUST NOT pass `-f` to `rm` - use `rm -r`.{% if not has_fai_feature("guards") +%}
 - MUST NOT kill processes by port (e.g. `kill $(lsof -ti:PORT)`) - MUST kill by specific PID.
 - MUST NOT delete a Docker volume (e.g. `docker compose down -v`) to reset state or clean test data.
   MUST delete only the test records, or first confirm the volume is disposable.
 {% endif +%}
-- MUST NOT run a fixed `sleep` or poll in a loop{% if has(FrontendCapability.ROLE_BUNDLES) %}, except a short-backoff retry loop of an MCP call inside one codemode
-  script{% else %}, except the one background delegate timer `delegation.md` requires{% endif %}.{% if not has(FrontendCapability.ROLE_BUNDLES) and
-  code_mode() %} MAY run a short-backoff retry loop of an MCP call inside one `REPL` script.{% endif +%}
+- MUST NOT run a fixed `sleep` or poll in a loop{% if has(FrontendCapability.AGENT_MESSAGING) %}, except the one background delegate timer `delegation.md` requires{% endif %}.{% if
+  has_tool_role(ToolRole.CODE_RUN) and code_mode() %} MAY run a short-backoff retry loop of an MCP call inside one `{{ tool_name(ToolRole.CODE_RUN) }}` script.{% endif +%}
 {% if has(FrontendCapability.PROCESS_TOOL) %}
   Run a long command through `process` per the rule below, else in the foreground with an explicit `timeout`.
 {% elif has(FrontendCapability.BACKGROUND_PROCESSES) %}

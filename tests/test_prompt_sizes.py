@@ -1547,13 +1547,7 @@ class TestCheckSource:
             "---\ndescription: >- [opus, medium effort]\n  Body line.\n---\n\nBody.\n"
         )
 
-        with (
-            patch("llm_prompts.size.guard._own_root_dir", return_value=tmp_path),
-            patch(
-                "llm_prompts.size.guard._own_vars_path",
-                return_value=_write(tmp_path / "vars.json", "{}"),
-            ),
-        ):
+        with patch("llm_prompts.size.guard._own_root_dir", return_value=tmp_path):
             result = check_source(source, content, targets=("claude-code",))
 
         assert any(v.metric == FRONTMATTER_VALID for v in result.violations)

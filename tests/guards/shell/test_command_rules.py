@@ -17,9 +17,9 @@ from cline_hooks.handlers.commands import (
     extract_commands,
     parse_command,
 )
-from cline_hooks.plugins.build_tools import BuildToolsPlugin
 import pytest
 
+from llm_prompts.guards.build.tools import BuildToolsPlugin
 from llm_prompts.guards.shell.rules.command_rules import (
     CommandRulesPlugin,
     CommandRulesSpec,

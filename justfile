@@ -187,6 +187,10 @@ uat-opencode: _pnpm _uv
 uat-antigravity: _uv
     {{quiet}} uv run python tests/uat/antigravity_core.py
 
+# Install llm-prompts for a new-frontend copy of pi into a temporary home, launch pi against a stub model, and check the shared rules and skills load. It needs the network for npm and spends no model tokens.
+uat-frontend: _pnpm _uv
+    {{quiet}} uv run python -m tests.uat.frontend.copy_core
+
 # Seed state for the upgrade smoke test. Setup of the latest release already seeds all of it.
 upgrade-seed:
     @echo 'upgrade-seed: the latest release setup holds all the state upgrade-smoke checks.'

@@ -17,6 +17,9 @@ import pytest
 from conftest import FakeSubprocess, run_capturing_exit
 
 from support.contribute_patch import patch_contribute
+from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
+from fai_core.definitions.ai.frontends.codex import Codex
+from fai_core.definitions.ai.frontends.opencode import Opencode
 from fai_core.definitions.ai.frontends.pi import Pi
 from llm_prompts import cli
 from llm_prompts.cli import (
@@ -49,7 +52,7 @@ from llm_prompts.git.main_sync import RESOLVE_WORKTREE, SyncResult
 from llm_prompts.github.contribute import SyncOptions
 from llm_prompts.hooks.reinstall import _ReinstallDebouncer
 from llm_prompts.hooks.remedies import RESOLVE_WORKTREE_INSTRUCTION
-from llm_prompts.size.guard import ALLOWANCES_FILENAME, CHECKED_TARGETS, Artifact
+from llm_prompts.size.guard import ALLOWANCES_FILENAME, Artifact
 from llm_prompts.size.limits import FINALS, RULE_BYTES
 from llm_prompts.tools.services import (
     RESTART_TIMEOUT_SECONDS,
@@ -2063,6 +2066,15 @@ class TestUpdateRestartsMemoryOnlyWhenItChanged:
         mock_restart.assert_called_once_with()
 
 
+def _wired(install: MagicMock) -> list[str]:
+    """Name the frontends a patched hook or memory install ran for."""
+    return sorted(c.args[0].name for c in install.call_args_list)
+
+
+_HOOKED = sorted([ClaudeCode.name, Codex.name, Opencode.name])
+_REMEMBERING = sorted([*_HOOKED, Pi.name])
+
+
 class TestUpdateReconfiguresOnlyAfterASuccessfulPull:
     def _run_update(
         self,
@@ -2103,27 +2115,17 @@ class TestUpdateReconfiguresOnlyAfterASuccessfulPull:
             ),
             patch("llm_prompts.cli._restart_memory_service") as restart,
             patch("llm_prompts.tools.plugins.pull_plugin_sources"),
-            patch("llm_prompts.install.try_install_hooks_claude_code") as hooks,
-            patch("llm_prompts.install.try_install_memory_claude_code") as memory,
+            patch("llm_prompts.install.try_install_hooks_for") as hooks,
+            patch("llm_prompts.install.try_install_memory_for") as memory,
             patch("llm_prompts.install.try_allow_update_claude_code") as allow,
-            patch("llm_prompts.install.try_install_memory_codex") as codex,
-            patch("llm_prompts.codex_hooks.try_install_hooks_codex") as codex_hooks,
-            patch("llm_prompts.install.try_install_memory_pi") as pi_memory,
-            patch("llm_prompts.install.try_install_memory_opencode") as opencode_memory,
-            patch("llm_prompts.install.try_install_hooks_opencode") as opencode_hooks,
             patch("llm_prompts.cli._auto_migrate_memory_db") as migrate,
         ):
             main()
         return {
             "restart": restart,
-            "opencode_hooks": opencode_hooks,
             "hooks": hooks,
             "memory": memory,
             "allow": allow,
-            "codex": codex,
-            "codex_hooks": codex_hooks,
-            "pi_memory": pi_memory,
-            "opencode_memory": opencode_memory,
             "migrate": migrate,
         }
 
@@ -2134,44 +2136,34 @@ class TestUpdateReconfiguresOnlyAfterASuccessfulPull:
 
     def test_a_pulled_source_reconfigures_the_agents(self) -> None:
         mocks = self._run_update({"cline-hooks"})
-        mocks["hooks"].assert_called_once_with()
-        mocks["opencode_hooks"].assert_called_once_with()
-        mocks["codex_hooks"].assert_called_once_with()
+        assert _wired(mocks["hooks"]) == _HOOKED
         mocks["allow"].assert_called_once_with()
 
     def test_memory_config_and_db_wait_for_a_memory_change(self) -> None:
         mocks = self._run_update({"cline-hooks"})
         mocks["memory"].assert_not_called()
-        mocks["codex"].assert_not_called()
-        mocks["pi_memory"].assert_not_called()
-        mocks["opencode_memory"].assert_not_called()
         mocks["migrate"].assert_not_called()
 
     def test_a_memory_change_reconfigures_memory_and_migrates_the_db(self) -> None:
         mocks = self._run_update({"mcp-memory"})
-        mocks["memory"].assert_called_once_with()
-        mocks["codex"].assert_called_once_with()
-        mocks["pi_memory"].assert_called_once_with()
-        mocks["opencode_memory"].assert_called_once_with()
+        assert _wired(mocks["memory"]) == _REMEMBERING
         mocks["migrate"].assert_called_once_with([])
 
     def test_a_local_memory_checkout_change_reconfigures_memory_and_migrates_the_db(
         self,
     ) -> None:
         mocks = self._run_update(set(), local_changes={"mcp-memory"})
-        mocks["memory"].assert_called_once_with()
-        mocks["codex"].assert_called_once_with()
-        mocks["pi_memory"].assert_called_once_with()
+        assert _wired(mocks["memory"]) == _REMEMBERING
         mocks["migrate"].assert_called_once_with([])
 
     def test_setup_removing_the_hooks_env_reconfigures_hooks(self) -> None:
         mocks = self._run_update(set(), removed_envs={"cline-hooks"})
-        mocks["hooks"].assert_called_once_with()
+        assert _wired(mocks["hooks"]) == _HOOKED
         mocks["memory"].assert_not_called()
 
     def test_setup_removing_the_memory_env_reconfigures_memory(self) -> None:
         mocks = self._run_update(set(), removed_envs={"mcp-memory"})
-        mocks["memory"].assert_called_once_with()
+        assert _wired(mocks["memory"]) == _REMEMBERING
         mocks["migrate"].assert_called_once_with([])
 
     def test_removed_memory_env_restarts_memory_even_when_the_code_hash_is_equal(
@@ -2228,24 +2220,18 @@ class TestUpdateReconfiguresOnlyAfterASuccessfulPull:
                 ],
             ),
             patch("llm_prompts.tools.plugins.pull_plugin_sources"),
-            patch("llm_prompts.install.try_install_hooks_claude_code") as hooks,
-            patch("llm_prompts.install.try_install_memory_claude_code") as memory,
+            patch("llm_prompts.install.try_install_hooks_for") as hooks,
+            patch("llm_prompts.install.try_install_memory_for") as memory,
             patch("llm_prompts.install.try_allow_update_claude_code") as allow,
-            patch("llm_prompts.install.try_install_memory_codex") as codex,
-            patch("llm_prompts.codex_hooks.try_install_hooks_codex") as codex_hooks,
-            patch("llm_prompts.install.try_install_memory_pi") as pi_memory,
             patch("llm_prompts.cli._auto_migrate_memory_db") as migrate,
             patch("llm_prompts.cli._restart_memory_service") as restart,
         ):
             mock_config.return_value.exists.return_value = True
             main()
 
-        hooks.assert_called_once_with()
-        codex_hooks.assert_called_once_with()
+        assert _wired(hooks) == sorted([ClaudeCode.name, Codex.name])
         allow.assert_called_once_with()
         memory.assert_not_called()
-        codex.assert_not_called()
-        pi_memory.assert_not_called()
         migrate.assert_not_called()
         restart.assert_not_called()
 
@@ -2288,13 +2274,13 @@ class TestUpdateReconfiguresOnlyAfterASuccessfulPull:
             ),
             patch("llm_prompts.install.main", return_value=False),
             patch("llm_prompts.tools.plugins.pull_plugin_sources"),
-            patch("llm_prompts.install.try_install_hooks_claude_code") as hooks,
+            patch("llm_prompts.install.try_install_hooks_for") as hooks,
             patch("llm_prompts.install.try_allow_update_claude_code"),
         ):
             mock_config.return_value.exists.return_value = True
             main()
 
-        hooks.assert_called_once_with()
+        hooks.assert_called_once_with(ClaudeCode)
 
     def test_no_installed_commit_change_via_run_setup_skips_reconfigure(self) -> None:
         with (
@@ -2324,26 +2310,16 @@ class TestUpdateReconfiguresOnlyAfterASuccessfulPull:
                 ],
             ),
             patch("llm_prompts.tools.plugins.pull_plugin_sources"),
-            patch("llm_prompts.install.try_install_hooks_claude_code") as hooks,
-            patch("llm_prompts.install.try_install_memory_claude_code") as memory,
+            patch("llm_prompts.install.try_install_hooks_for") as hooks,
+            patch("llm_prompts.install.try_install_memory_for") as memory,
             patch("llm_prompts.install.try_allow_update_claude_code") as allow,
-            patch("llm_prompts.install.try_install_memory_codex") as codex,
-            patch("llm_prompts.install.try_install_memory_pi") as pi_memory,
             patch("llm_prompts.cli._auto_migrate_memory_db") as migrate,
             patch("llm_prompts.cli._restart_memory_service") as restart,
         ):
             mock_config.return_value.exists.return_value = True
             main()
 
-        for mock in (
-            hooks,
-            memory,
-            allow,
-            codex,
-            pi_memory,
-            migrate,
-            restart,
-        ):
+        for mock in (hooks, memory, allow, migrate, restart):
             mock.assert_not_called()
 
 
@@ -2357,8 +2333,8 @@ class TestInstallSizeGuardSkipExitCode:
                 ["llm-prompts", "install", "claude-code", "--no-update"],
             ),
             patch("llm_prompts.install.main", return_value=size_guard_failed),
-            patch("llm_prompts.install.try_install_hooks_claude_code") as hooks,
-            patch("llm_prompts.install.try_install_memory_claude_code") as memory,
+            patch("llm_prompts.install.try_install_hooks_for") as hooks,
+            patch("llm_prompts.install.try_install_memory_for") as memory,
             patch("llm_prompts.install.try_allow_update_claude_code") as allow,
         ):
             result = run_capturing_exit(main)
@@ -2371,8 +2347,8 @@ class TestInstallSizeGuardSkipExitCode:
     def test_skip_still_runs_post_install_steps(self) -> None:
         exit_code, mocks = self._run_install(True)
         assert exit_code == 1
-        mocks["hooks"].assert_called_once_with()
-        mocks["memory"].assert_called_once_with()
+        mocks["hooks"].assert_called_once_with(ClaudeCode)
+        mocks["memory"].assert_called_once_with(ClaudeCode)
         mocks["allow"].assert_called_once_with()
 
     def test_no_skip_exits_with_code_0(self) -> None:
@@ -2399,11 +2375,9 @@ class TestUpdateSizeGuardSkipExitCode:
             patch("llm_prompts.cli._get_installed_dist", return_value=None),
             patch("llm_prompts.cli._restart_memory_service"),
             patch("llm_prompts.tools.plugins.pull_plugin_sources"),
-            patch("llm_prompts.install.try_install_hooks_claude_code") as hooks,
-            patch("llm_prompts.install.try_install_memory_claude_code") as memory,
+            patch("llm_prompts.install.try_install_hooks_for") as hooks,
+            patch("llm_prompts.install.try_install_memory_for") as memory,
             patch("llm_prompts.install.try_allow_update_claude_code") as allow,
-            patch("llm_prompts.install.try_install_memory_codex") as codex,
-            patch("llm_prompts.install.try_install_memory_pi") as pi_memory,
             patch("llm_prompts.cli._auto_migrate_memory_db") as migrate,
         ):
             result = run_capturing_exit(main)
@@ -2411,8 +2385,6 @@ class TestUpdateSizeGuardSkipExitCode:
             "hooks": hooks,
             "memory": memory,
             "allow": allow,
-            "codex": codex,
-            "pi_memory": pi_memory,
             "migrate": migrate,
         }
 
@@ -2429,7 +2401,7 @@ class TestUpdateSizeGuardSkipExitCode:
     def test_skip_still_runs_post_install_steps(self) -> None:
         exit_code, mocks = self._run_update("size_guard_failed", {"cline-hooks"})
         assert exit_code == cli.PARTIAL_UPDATE_EXIT
-        mocks["hooks"].assert_called_once_with()
+        mocks["hooks"].assert_called_once_with(ClaudeCode)
         mocks["allow"].assert_called_once_with()
 
     def test_no_skip_exits_with_code_0(self) -> None:
@@ -2726,9 +2698,6 @@ class TestRunSizeCheck:
     ) -> None:
         root = tmp_path / "root"
         (root / "shared" / "rules").mkdir(parents=True)
-        for target in CHECKED_TARGETS:
-            (root / target).mkdir(parents=True)
-            (root / target / "vars.json").write_text("{}", encoding="utf-8")
         other = tmp_path / "other"
         (other / "src" / "llm_prompts" / "prompts").mkdir(parents=True)
         monkeypatch.chdir(other)
@@ -2751,9 +2720,6 @@ class TestRunSizeCheck:
             root = tmp_path / name / "prompts"
             (root / "shared" / "rules").mkdir(parents=True)
             (tmp_path / name / ".git").mkdir()
-            for target in CHECKED_TARGETS:
-                (root / target).mkdir(parents=True)
-                (root / target / "vars.json").write_text("{}", encoding="utf-8")
             roots.append(root)
         (roots[1] / "shared" / "rules" / "big.md").write_text(
             "x " * FINALS[RULE_BYTES], encoding="utf-8"
@@ -2780,10 +2746,6 @@ class TestRunSizeCheck:
         root = tmp_path / "root"
         (root / "shared" / "rules").mkdir(parents=True)
         (root / "shared" / "rules" / "a.md").write_text("# A\n", encoding="utf-8")
-        for target in CHECKED_TARGETS:
-            target_dir = root / target
-            target_dir.mkdir(parents=True)
-            (target_dir / "vars.json").write_text("{}", encoding="utf-8")
 
         with patch("llm_prompts.cli._size_guard_roots", return_value=[root]):
             _run_size_check()
@@ -2798,10 +2760,6 @@ class TestRunSizeCheck:
         (root / "shared" / "rules" / "big.md").write_text(
             "x " * FINALS[RULE_BYTES], encoding="utf-8"
         )
-        for target in CHECKED_TARGETS:
-            target_dir = root / target
-            target_dir.mkdir(parents=True)
-            (target_dir / "vars.json").write_text("{}", encoding="utf-8")
 
         with (
             patch("llm_prompts.cli._size_guard_roots", return_value=[root]),
@@ -2818,10 +2776,6 @@ class TestRunSizeCheck:
         root = tmp_path / "root"
         (root / "shared" / "rules").mkdir(parents=True)
         (root / "shared" / "rules" / "a.md").write_text("# A\n", encoding="utf-8")
-        for target in CHECKED_TARGETS:
-            target_dir = root / target
-            target_dir.mkdir(parents=True)
-            (target_dir / "vars.json").write_text("{}", encoding="utf-8")
         (root / ALLOWANCES_FILENAME).write_text(
             json.dumps({RULE_BYTES: {"nonexistent.md": 1_000}}), encoding="utf-8"
         )
@@ -2837,10 +2791,6 @@ class TestRunSizeCheck:
         root = tmp_path / "root"
         (root / "shared" / "rules").mkdir(parents=True)
         (root / "shared" / "rules" / "a.md").write_text("# A\n", encoding="utf-8")
-        for target in CHECKED_TARGETS:
-            target_dir = root / target
-            target_dir.mkdir(parents=True)
-            (target_dir / "vars.json").write_text("{}", encoding="utf-8")
         (root / ALLOWANCES_FILENAME).write_text(
             json.dumps({"not_a_metric": {"a": 1}}), encoding="utf-8"
         )
@@ -3475,7 +3425,7 @@ class TestInstallRoot:
         with (
             patch("sys.argv", argv),
             patch("llm_prompts.install.main", return_value=False) as install,
-            patch("llm_prompts.install.try_install_memory_pi") as memory,
+            patch("llm_prompts.install.try_install_memory_for") as memory,
         ):
             main()
 

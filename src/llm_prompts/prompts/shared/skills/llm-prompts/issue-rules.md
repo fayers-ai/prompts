@@ -58,7 +58,7 @@ Numeric id: `gh api repos/<owner>/<repo>/issues/<n> --jq .id`. Node id: same cal
 - On a closed issue, MUST set only `Done` or `Not planned`. Check `gh api repos/<owner>/<repo>/issues/<n> --jq .state` first.
 - MUST NOT pick an issue where `gh api repos/<owner>/<repo>/issues/<n> --jq '.status.category, .assignees[].login'` shows category `started` or an assignee,
   or where an open PR links it. Our own linked PR sets `In progress`, so MUST check before opening it.
-{% if has_work_tool() %}
+{% if has_fai_tool("work") %}
 - On starting, MUST run `work link <key> <owner>/<repo>#<n> issue`. If refused, pick another.
 {% endif %}
 - MUST rerun this check before each push or PR creation for the issue. List its open linked PRs with

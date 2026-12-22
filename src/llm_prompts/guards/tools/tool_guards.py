@@ -16,6 +16,7 @@ from cline_hooks.handlers.commands import contains_comment, extract_replacement_
 from cline_hooks.handlers.context.git_context import get_dirty_count
 from cline_hooks.handlers.guards.ai_tells import ai_tell_message, find_ai_tells
 
+from llm_prompts.guards.delegation.delegate_text import delegate_phrase
 from llm_prompts.guards.tmp.dir import current_temp_dir
 
 if TYPE_CHECKING:
@@ -23,7 +24,7 @@ if TYPE_CHECKING:
 
 _LARGE_FILE_THRESHOLD = 1000
 _LEAD_READ_NOTE = (
-    " MUST send a read that needs the whole file to a fork and read its report."
+    " MUST send a read that needs the whole file to {delegate} and read its report."
 )
 _BINARY_SNIFF_BYTES = 8192
 _BINARY_EXTENSIONS = frozenset(
@@ -119,6 +120,12 @@ def _plan_mode_respond_guard(
     )
 
 
+def _lead_read_note() -> str:
+    """Return the note that sends a lead's whole-file read to a delegate, or none."""
+    delegate = delegate_phrase()
+    return _LEAD_READ_NOTE.format(delegate=delegate) if delegate else ""
+
+
 def _read_guard(
     logger: logging.Logger, parameters: dict[str, Any], *, in_lead: bool
 ) -> HookResult | None:
@@ -156,7 +163,7 @@ def _read_guard(
                 f"{params.path} has {line_count} lines to read. "
                 "MUST search it with specific patterns instead of reading the "
                 "whole file."
-                f"{_LEAD_READ_NOTE if in_lead else ''}"
+                f"{_lead_read_note() if in_lead else ''}"
             )
         )
     return None

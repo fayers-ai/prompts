@@ -56,8 +56,12 @@ The script rejects scores >= 7 without evidence. MUST present the full output to
 
 ## 3. Validate evidence
 
-MUST launch a validation {% if has(FrontendCapability.ROLE_BUNDLES) %}cold worker (`fork` with `agent`){% else %}subagent via `{{TOOL_AGENT}}`{% endif %} with ONLY the evidence strings and scores.
-Without the {{TOOL_AGENT}} tool (e.g. a delegate), MUST instead return the script's JSON input with the plan and state the validator has not run.
+{% if has_tool_role(ToolRole.SPAWN_AGENT) %}
+MUST launch a validation {% if has_fai_tool("fork", param="agent") %}cold worker (`fork` with `agent`){% else %}subagent via `{{ tool_name(ToolRole.SPAWN_AGENT) }}`{% endif %} with ONLY the evidence strings and scores.
+Without the {{ tool_name(ToolRole.SPAWN_AGENT) }} tool (e.g. a delegate), MUST instead return the script's JSON input with the plan and state the validator has not run.
+{% else %}
+MUST return the script's JSON input with the plan and state the validator has not run.
+{% endif %}
 The lead MUST run this step on it before presenting the plan. The delegate MUST NOT implement until the lead validates.
 
 The validator prompt:
@@ -79,12 +83,10 @@ If the validator disputes any score, MUST lower it and re-run the script.
   - `## Commits`: only where the plan commits - one item per logical change per `git.md`, saying whether pushed.
   - `## Check`: one line naming how success is verified.
 
-If you cannot reach a passing score after deep investigation, {{TOOL_ASK}}.
+If you cannot reach a passing score after deep investigation, ask the user for more information{% if has_tool_role(ToolRole.ASK_QUESTION) %} via the `{{ tool_name(ToolRole.ASK_QUESTION) }}` tool{% endif %}.
 
 **MUST NOT start implementation until both quality and confidence averages >= 9.**
 
 Once passing, main MUST record capability decisions and why on the `feature/` and step-only decisions on their `task/` entities, creating any missing entities. Delegates MUST report them to main.
-
-{{TOOL_WRAP_UP}}
 
 > NOTE: if any of the rules contradict existing coding styles or best practices in the current project, they MAY be overridden - but this MUST be **explicitly** mentioned to the user.

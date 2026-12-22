@@ -7,7 +7,7 @@ import subprocess
 import sys
 from typing import TYPE_CHECKING, Any, NamedTuple, cast
 
-from cline_hooks.plugins.file_structure import MAX_FILE_LINES
+from cline_hooks.quality.file_length import MAX_FILE_LINES
 
 from .. import telemetry_core
 from ..common.exit_reason import ExitReason
@@ -73,7 +73,7 @@ SETTINGS = (
         "reviews",
         "require_local_review",
         True,
-        "In pi, refuse contribute ready while no clean pr-review covers the PR head.",
+        "In a session whose guards run, refuse contribute ready while no clean pr-review covers the PR head.",
     ),
     Setting(
         "contribute",
@@ -195,7 +195,7 @@ SETTINGS = (
         "work",
         "max_in_flight",
         3,
-        "Asks a pi session works on at once. It queues the rest.",
+        "Asks a session works on at once. It queues the rest.",
         rendered=True,
         per_project=True,
     ),
@@ -210,7 +210,7 @@ SETTINGS = (
         "work",
         "own_repos",
         (),
-        "Patterns for the repos or projects where agents may file issues, PRs, code reviews and comments without asking, and where AFK may decide reversible choices alone. These repos also track work with GitHub issues: a pi fork or `work start` on an ask in one with no linked issue is refused, naming the `work link` fix. The work watcher flags a turn that works on an open memory task of such a repo's project with no issue or ticket, as `untracked_task`. A pattern is plain text with `*` globs, matched against the repo's remote string as written, in any remote form including a local path, such as `github.com/my-org/*` or `/srv/git/*`. Empty allows none.",
+        "Patterns for the repos or projects where agents may file issues, PRs, code reviews and comments without asking, and where AFK may decide reversible choices alone. These repos also track work with GitHub issues: a fork or `work start` on an ask in one with no linked issue is refused, naming the `work link` fix. The work watcher flags a turn that works on an open memory task of such a repo's project with no issue or ticket, as `untracked_task`. A pattern is plain text with `*` globs, matched against the repo's remote string as written, in any remote form including a local path, such as `github.com/my-org/*` or `/srv/git/*`. Empty allows none.",
         rendered=True,
     ),
     Setting(
@@ -474,14 +474,14 @@ SETTINGS = (
         "session",
         "compact_turns",
         300,
-        "Turns a pi main session runs after its start or last compaction before a note tells it to compact and push more work to forks.",
+        "Turns a main session runs after its start or last compaction before a note tells it to compact and push more work to forks.",
         rendered=True,
     ),
     Setting(
         "session",
         "compact_minutes",
         120,
-        "Minutes a pi main session runs after its start or last compaction before a note tells it to compact and push more work to forks.",
+        "Minutes a main session runs after its start or last compaction before a note tells it to compact and push more work to forks.",
         rendered=True,
     ),
     Setting(
@@ -512,26 +512,26 @@ SETTINGS = (
         "Extension paths a tool watcher's `pi -p` child loads, such as the provider extension of its model.",
     ),
     Setting(
-        "pi",
-        "claude_plugin_skills",
+        "session",
+        "plugin_skills",
         True,
         "Add the skills of enabled Claude Code plugins to pi's skills setting. Turn it off when an extension adds them only where they apply.",
     ),
     Setting(
-        "pi",
+        "output",
         "collapse_turns",
         False,
         "Show the tool rows of each finished agent turn as one summary line until Ctrl+O or a click expands them.",
     ),
     Setting(
-        "claude",
         "mods",
+        "enabled",
         True,
         "Install the fai mods plugin into Claude Code. Needs Claude Code 2.1.287 or newer.",
         rendered=True,
     ),
     Setting(
-        "claude",
+        "session",
         "code_mode",
         False,
         "Turn on Claude Code's experimental Code Mode on install. Turning it off later does not remove it.",
@@ -555,7 +555,7 @@ SECTIONS = {
         "benchmark",
     ),
     "Code quality": ("quality",),
-    "Agents": ("session", "pi", "claude", "mcp", "scope"),
+    "Agents": ("session", "mods", "mcp", "scope"),
     "Advanced": ("tuning",),
 }
 """The settings editor's sections, each with the config tables whose settings it shows."""
@@ -567,6 +567,10 @@ DEPRECATED_ALIASES = {
     "watcher.memory_budget_usd": "memory.watcher_budget_usd",
     "watcher.distill": "memory.distill",
     "watcher.distill_budget_usd": "memory.distill_budget_usd",
+    "session.plugin_skills": "pi.claude_plugin_skills",
+    "output.collapse_turns": "pi.collapse_turns",
+    "mods.enabled": "claude.mods",
+    "session.code_mode": "claude.code_mode",
 }
 """Each setting that moved, with the old ``table.key`` that ``configured`` still reads when the new key is unset."""
 

@@ -53,25 +53,21 @@ describe("watcherState", () => {
 describe("tool watcher in the status bar", () => {
 	test("marks a tool watcher running during its child and refreshes after its charge", async () => {
 		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tw-"));
-		const fake = path.join(dir, "pi.sh");
-		fs.writeFileSync(fake, "#!/bin/sh\nwhile [ ! -e \"$GATE\" ]; do sleep 0.05; done\n", { mode: 0o755 });
-		process.env.PI_WATCHER_PI = fake;
-		process.env.GATE = path.join(dir, "gate");
+		const gate = path.join(dir, "gate");
 		try {
 			const [parent, tool] = [{ name: "p" } as any, { name: "t", label: "T", after: "p", dry: false, budget: 0, tools: [] } as any];
 			const [running, seen] = [new Set<string>(), [] as string[]];
 			const model = { provider: "m", id: "1" };
 			let charged = false;
 			const refresh = () => seen.push(`${[...running].join()}|${charged}`);
-			const follow = toolFollowUp({ on: () => {}, appendUsage: () => {} }, { watching: () => true, watcherModel: () => model, charge: () => { charged = true; return []; }, affordable: () => [tool], stateOf: () => ({ spent: 0 }), running, refresh }, () => [parent, tool], () => {}, () => ({ agentDir: dir, extensions: [] }));
+			const follow = toolFollowUp({ on: () => {}, appendUsage: () => {} }, { watching: () => true, watcherModel: () => model, charge: () => { charged = true; return []; }, affordable: () => [tool], stateOf: () => ({ spent: 0 }), running, refresh }, () => [parent, tool], () => {}, async () => { while (!fs.existsSync(gate)) await new Promise((resolve) => setTimeout(resolve, 50)); return { usage: { input: 1, output: 1, cost: { total: 0 } }, text: "", texts: [] }; });
 			const done = follow({ cwd: dir }, parent, ["line"], "turn", []);
 			await eventually(() => seen.includes("t|false"));
-			fs.writeFileSync(process.env.GATE, "");
+			fs.writeFileSync(gate, "");
 			await done;
 			assert.equal(seen.at(-1), "|true");
 		} finally {
-			delete process.env.PI_WATCHER_PI;
-			delete process.env.GATE;
+			fs.rmSync(dir, { recursive: true, force: true });
 		}
 	});
 });

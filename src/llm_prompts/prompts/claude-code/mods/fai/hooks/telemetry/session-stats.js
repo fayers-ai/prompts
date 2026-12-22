@@ -1,4 +1,5 @@
 // Keeps the main loop's totals (model calls, cost, context, cache reads, input, output and cache-write tokens, compactions, wall time and its split into model calls, tool calls and user waits, and the wait per tool) in a file named after the session root, which the llm-prompts SessionEnd hook sends as a `pi_session` event.
+// Features: session-stats
 
 /** The totals file of the session in `root`, under the home directory `home`. */
 export const statsFile = (home, root) => `${home}/.claude/fai-session-stats-${root.replace(/[^A-Za-z0-9]/g, '-')}.json`

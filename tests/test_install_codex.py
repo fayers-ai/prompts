@@ -14,17 +14,17 @@ from conftest import (
     run_capturing_exit,
 )
 
+from fai_core.definitions.ai.frontends.codex import Codex
 from llm_prompts.cli import main
 from llm_prompts.install import (
     _Agent,
     _AllExcept,
-    _CodexAgent,
     _collect_content_srcs,
-    _ensure_codex_doc_limit,
     get_managed_dirs,
 )
-from llm_prompts.codex_hooks import try_install_hooks_codex
+from llm_prompts.install.agent.doc_limit import ensure_doc_limit
 from llm_prompts.install import main as install_main
+from llm_prompts.install import try_install_hooks_for
 from llm_prompts.render.manifest import read_rendered_rule, write_rendered_rules
 from llm_prompts.render.template import render_template
 
@@ -47,10 +47,7 @@ class TestRenderForCodex:
             "# Heading\n\n\n\nBody text.\n",
             encoding="utf-8",
         )
-        vars_file = tmp_path / "vars.json"
-        vars_file.write_text("{}", encoding="utf-8")
-
-        output = render_template(str(template), str(vars_file), "codex")
+        output = render_template(str(template), "codex")
 
         assert "description:" not in output
         assert "---" not in output
@@ -116,15 +113,14 @@ class TestCollectContentSrcs:
 
 
 class TestCodexAgentsMdConcat:
-    def _build(self, tmp_path: Path) -> _CodexAgent:
+    def _build(self, tmp_path: Path) -> _Agent:
         root = tmp_path / "prompts"
         shared = root / "shared" / "rules"
         _make_rule(shared, "000-canary.md", "canary body")
         _make_rule(shared, "coding.md", "coding body")
         _make_rule(root / "codex" / "rules", "planning.md", "planning body")
-        (root / "codex" / "vars.json").write_text("{}", encoding="utf-8")
         dirs = {"codex": {"rules": tmp_path / "home" / ".codex"}}
-        return _CodexAgent(name="codex", root_dir=root, dirs=dirs)
+        return _Agent(name=Codex.name, root_dir=root, dirs=dirs)
 
     def test_writes_single_agents_md_file(self, tmp_path: Path) -> None:
         agent = self._build(tmp_path)
@@ -169,7 +165,7 @@ class TestCodexAgentsMdSkip(TestCodexAgentsMdConcat):
     """Skip-set-aware AGENTS.md rendering, reusing the concat fixture's `_build`."""
 
     def _install(
-        self, agent: _CodexAgent, shared: Path, skip_set: Container[Path] = frozenset()
+        self, agent: _Agent, shared: Path, skip_set: Container[Path] = frozenset()
     ) -> set[str]:
         """Call install_rules with the fixed empty overlay lists, varying only skip_set."""
         return agent.install_rules(
@@ -363,6 +359,8 @@ class TestCodexManagedDirs:
 
 
 class TestCodexDocLimit:
+    LIMIT = 32768
+
     def _write(
         self, tmp_path: Path, config: str, agents_md_bytes: int
     ) -> tuple[Path, Path]:
@@ -376,7 +374,7 @@ class TestCodexDocLimit:
         config = 'model = "gpt-5"\n\n[mcp_servers.foo]\ncommand = "foo"\n'
         config_path, agents_md = self._write(tmp_path, config, 40000)
 
-        _ensure_codex_doc_limit(config_path, agents_md)
+        ensure_doc_limit(config_path, agents_md, self.LIMIT)
 
         text = config_path.read_text(encoding="utf-8")
         assert "project_doc_max_bytes = 65536" in text
@@ -388,7 +386,7 @@ class TestCodexDocLimit:
         config = "project_doc_max_bytes = 40000\n\n[t]\nx = 1\n"
         config_path, agents_md = self._write(tmp_path, config, 40000)
 
-        _ensure_codex_doc_limit(config_path, agents_md)
+        ensure_doc_limit(config_path, agents_md, self.LIMIT)
 
         assert config_path.read_text(encoding="utf-8") == config
 
@@ -396,7 +394,7 @@ class TestCodexDocLimit:
         config = 'model = "gpt-5"\n\n[t]\nx = 1\n'
         config_path, agents_md = self._write(tmp_path, config, 100)
 
-        _ensure_codex_doc_limit(config_path, agents_md)
+        ensure_doc_limit(config_path, agents_md, self.LIMIT)
 
         assert config_path.read_text(encoding="utf-8") == config
 
@@ -441,7 +439,10 @@ class TestCodexReviewProfile:
         skill = shared / "skills" / "ask-codex" / "SKILL.md"
         skill.parent.mkdir(parents=True)
         skill.write_text(
-            "---\nname: ask-codex\ndescription: d\n---\n\ncodex -p {{CODEX_REVIEW_PROFILE}}\n",
+            "---\nname: ask-codex\ndescription: d\n"
+            "load_when: [any:has:cross-author-delegates|tool:codex, "
+            "any:has:cross-author-delegates|author-differs:codex]\n---\n\n"
+            "codex -p llm-prompts-review\n",
             encoding="utf-8",
         )
         agent = shared / "agents" / "reviewer.md"
@@ -459,14 +460,22 @@ class TestCodexReviewProfile:
                 "llm_prompts.install._discover_overlay_paths", return_value=[overlay]
             ),
             patch("llm_prompts.install._running_as_installed_tool", return_value=True),
+            patch("llm_prompts.install.shutil.which", return_value="/usr/bin/codex"),
         ):
             install_main(targets)
 
     def test_claude_install_writes_profile_allowing_only_reviewer_read_only_tools(
-        self, home: Path, overlay: Path, isolated_config_dir: Path
+        self,
+        home: Path,
+        overlay: Path,
+        isolated_config_dir: Path,
+        monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         import json
         import tomllib
+
+        name = "renamed-review"
+        monkeypatch.setattr("llm_prompts.install.CODEX_REVIEW_PROFILE", name)
 
         (home / ".codex" / "config.toml").write_text(self.CONFIG, encoding="utf-8")
 
@@ -475,7 +484,7 @@ class TestCodexReviewProfile:
         ):
             self._install(home, overlay, ["claude-code"])
 
-        profile = home / ".codex" / f"{self.PROFILE}.config.toml"
+        profile = home / ".codex" / f"{name}.config.toml"
         assert tomllib.loads(profile.read_text(encoding="utf-8")) == {
             "mcp_servers": {
                 "srv-a": {"enabled": False},
@@ -506,7 +515,7 @@ class TestCodexHooks:
     ) -> None:
         _, user_bin = venv_and_user_bins
 
-        try_install_hooks_codex()
+        try_install_hooks_for(Codex)
 
         assert fake_subprocess.commands == [
             [str(user_bin / "fai-hooks"), "install", "codex"]
@@ -521,7 +530,7 @@ class TestCodexHooks:
         venv_bin, _ = venv_and_user_bins
         monkeypatch.setenv("PATH", str(venv_bin))
 
-        try_install_hooks_codex()
+        try_install_hooks_for(Codex)
 
         assert fake_subprocess.commands == []
 
@@ -529,11 +538,11 @@ class TestCodexHooks:
         with (
             patch("sys.argv", ["llm-prompts", "install", "codex", "--no-update"]),
             patch("llm_prompts.install.main", return_value=False),
-            patch("llm_prompts.codex_hooks.try_install_hooks_codex") as hooks,
-            patch("llm_prompts.install.try_install_memory_codex") as memory,
+            patch("llm_prompts.install.try_install_hooks_for") as hooks,
+            patch("llm_prompts.install.try_install_memory_for") as memory,
         ):
             exit_code = run_capturing_exit(main)
 
         assert exit_code in (0, None)
-        hooks.assert_called_once_with()
-        memory.assert_called_once_with()
+        hooks.assert_called_once_with(Codex)
+        memory.assert_called_once_with(Codex)

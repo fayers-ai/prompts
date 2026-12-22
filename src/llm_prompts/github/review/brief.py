@@ -23,9 +23,8 @@ REVIEW_INSTRUCTIONS = Path(".github/instructions/review.instructions.md")
 def brief(checkout: Path) -> str:
     """Return the review-loop prompt and the skill's checks, then the repo's rules."""
     root = prompts_dir("llm_prompts")
-    vars_path = str(root / ClaudeAdapter.template_name / "vars.json")
     loop, skill = (
-        render_template(str(root / path), vars_path, ClaudeAdapter.template_name)
+        render_template(str(root / path), ClaudeAdapter.template_name)
         for path in (REVIEW_LOOP, REVIEW_SKILL)
     )
     checks = skill.partition("## Rules\n")[2].partition("\n## ")[0].strip()

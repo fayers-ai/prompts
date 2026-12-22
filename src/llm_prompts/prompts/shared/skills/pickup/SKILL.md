@@ -32,8 +32,8 @@ A handoff that arrived as a prompt has no file: MUST skip the search in step 1
 and the delete in step 2.
 {% if has_command("herdr") or has_command("hc") %}
 Where the first line is `HANDOFF-ACK <id>` and `<id>` is not your own pane, terminal or name, MUST first reply `HANDOFF-ACK <id>` as the only tool call, on the channel the handoff came by.
-{% if has(FrontendCapability.AGENT_MESSAGING) %}
-Use `SendMessage` to the sender when it came by `SendMessage`, else the shell reply below.
+{% if has_tool_role(ToolRole.SEND_MESSAGE) %}
+Use `{{ tool_name(ToolRole.SEND_MESSAGE) }}` to the sender when it came by `{{ tool_name(ToolRole.SEND_MESSAGE) }}`, else the shell reply below.
 {% endif %}
 {% if has_command("herdr") %}
 Inside Herdr: `herdr agent prompt <id> "HANDOFF-ACK <id>"`.
@@ -42,8 +42,7 @@ Inside Herdr: `herdr agent prompt <id> "HANDOFF-ACK <id>"`.
 Inside herdr-core: `hc send <id> "HANDOFF-ACK <id>"`.
 {% endif %}
 For that shell reply without a shell tool,
-MUST instead make that one call a subagent spawn ({% if has(FrontendCapability.ROLE_BUNDLES) %}`fork`{% else %}
-  `Agent`{% endif %}) whose task is only to run that exact command. Other tools stay blocked until it succeeds.
+MUST instead make that one call a subagent spawn{% if has_tool_role(ToolRole.SPAWN_AGENT) %} (`{{ tool_name(ToolRole.SPAWN_AGENT) }}`){% endif %} whose task is only to run that exact command. Other tools stay blocked until it succeeds.
 {% endif %}
 
 Only fall back to the `handoff` skill's write flow if the user's wording is
@@ -73,4 +72,4 @@ never present a handoff-recorded value as the current state.
 ## After finishing the handed-off work
 
 Run `session-end` as normal when the work concludes. If more multi-session
-work remains, {% if has(FrontendCapability.ROLE_BUNDLES) %}compact with `handoff` and continue{% else %}use `handoff` to write a fresh doc for the next slice{% endif %}.
+work remains, {% if has_fai_tool("compact_now") %}compact with `handoff` and continue{% else %}use `handoff` to write a fresh doc for the next slice{% endif %}.

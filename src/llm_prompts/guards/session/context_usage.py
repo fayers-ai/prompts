@@ -9,9 +9,13 @@ from cline_hooks.core.plugin import HookResult, HooksPlugin, is_subagent
 from cline_hooks.core.protocol import get_protocol
 from cline_hooks.core.state import PluginStateStore
 from cline_hooks.core.vocabulary import CanonicalHook, TaskSource
-from cline_hooks.handlers.context.context_nudge import is_pi, with_team_clause
 from cline_hooks.state.tool_paths import tool_dir
 from cline_hooks.state.track.memory import memory_clause
+
+from llm_prompts.guards.delegation.delegate_text import delegate_phrase
+from llm_prompts.guards.gate import session_frontend
+from llm_prompts.guards.nudges.team_clause import with_team_clause
+from llm_prompts.render.core.features import session_features
 
 if TYPE_CHECKING:
     import logging
@@ -93,7 +97,7 @@ def reset(task_id: str) -> None:
 
 _SESSION_NOTE = (
     "[session] This session has run {turns} turns over {minutes} minutes since its start or last compaction. "
-    "Compact or run `handoff` at the next task boundary, and push more work to subagents."
+    "Compact or run `handoff` at the next task boundary{delegates}."
 )
 
 
@@ -141,7 +145,11 @@ def session_note(task_id: str) -> str | None:
         if state.session_noted or (state.turns < turn_limit and minutes < minute_limit):
             return None
         state.session_noted = True
-        return _SESSION_NOTE.format(turns=state.turns, minutes=minutes)
+        phrase = delegate_phrase()
+        delegates = f", and push more work to {phrase}" if phrase else ""
+        return _SESSION_NOTE.format(
+            turns=state.turns, minutes=minutes, delegates=delegates
+        )
 
     return _store.update(task_id, decide)
 
@@ -232,14 +240,22 @@ def context_note(
         if is_subagent:
             return _CONTEXT_NUDGE_SEVERE_SUBAGENT.format(status=status)
         severe_memory = memory_clause(task_id, ", record current state in memory,")
-        severe = _CONTEXT_NUDGE_SEVERE_REWIND if is_pi() else _CONTEXT_NUDGE_SEVERE
+        severe = (
+            _CONTEXT_NUDGE_SEVERE_REWIND
+            if "checkpoint-rewind" in session_features(session_frontend())["features"]
+            else _CONTEXT_NUDGE_SEVERE
+        )
         return with_team_clause(
             severe.format(status=status, severe_memory=severe_memory), task_id
         )
     if token_count >= CONTEXT_REDUCED_THRESHOLD:
         if is_subagent:
             return _CONTEXT_NUDGE_REDUCED_SUBAGENT.format(status=status, memory=memory)
-        reduced = _CONTEXT_NUDGE_REDUCED_COMPACT if is_pi() else _CONTEXT_NUDGE_REDUCED
+        reduced = (
+            _CONTEXT_NUDGE_REDUCED_COMPACT
+            if "compact_now" in session_features(session_frontend())["tools"]
+            else _CONTEXT_NUDGE_REDUCED
+        )
         return with_team_clause(reduced.format(status=status, memory=memory), task_id)
     if is_subagent and token_count >= CONTEXT_WORKER_THRESHOLD:
         return _CONTEXT_NUDGE_WORKER_SUBAGENT.format(status=status)
@@ -268,7 +284,7 @@ def _notes(hook_name: str, task_id: str, kwargs: dict[str, object]) -> list[str 
     if (
         hook_name == CanonicalHook.POST_TOOL_USE
         and not is_subagent(kwargs)
-        and not is_pi()
+        and "compact-note" not in session_features(session_frontend())["features"]
     ):
         notes.append(session_note(task_id))
     token_count = _token_count(kwargs)

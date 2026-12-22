@@ -4,7 +4,7 @@
       "ask_user",
       "source_check"
     ],
-    "pi_skills": [
+    "subagent_skills": [
       "git-usage",
       "pr-review"
     ]
@@ -14,7 +14,7 @@
       "ask_user",
       "source_check"
     ],
-    "pi_skills": [
+    "subagent_skills": [
       "git-usage"
     ]
   },
@@ -23,7 +23,7 @@
       "ask_user",
       "source_check"
     ],
-    "pi_skills": [
+    "subagent_skills": [
       "git-usage",
       "tdd",
       "pi-processes?"

@@ -1,4 +1,8 @@
-"""Reads the AFK state files that pi sessions write in ``pi-context/afk`` of the pi agent directory, or in ``afk`` of ``$PI_CONTEXT_STATE_DIR``."""
+"""Reads the AFK state files of pi and Claude Code sessions.
+
+Pi sessions write theirs in ``pi-context/afk`` of the pi agent directory, or in ``afk`` of ``$PI_CONTEXT_STATE_DIR``.
+Claude Code sessions write theirs in ``llm-prompts/afk`` of ``$XDG_STATE_HOME``.
+"""
 
 from __future__ import annotations
 
@@ -57,3 +61,14 @@ def afk_active(agent_dir: Path) -> bool:
         .glob("*.pid")
     )
     return max(map(_live, files), default=False)
+
+
+def any_afk(agent_dir: Path) -> bool:
+    """Return whether a live pi or Claude Code session is AFK."""
+    state = os.environ.get("XDG_STATE_HOME")
+    files = (
+        (Path(state) if state else Path.home() / ".local" / "state")
+        .joinpath("llm-prompts", "afk")
+        .glob("*.pid")
+    )
+    return max([afk_active(agent_dir), *map(_live, files)])
