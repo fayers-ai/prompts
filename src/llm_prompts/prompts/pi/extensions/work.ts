@@ -125,6 +125,7 @@ function staleAsks(ctx: Session, unstaffed = false): StaleAsk[] {
 	const live = new Set<Fork>([...(runs?.live() ?? []), ...waiting, ...processes]);
 	const unlinked = (runs?.live() ?? []).filter((fork) => !fork.stub && !rows.some((row) => row.status !== "done" && ownForks(row, rows, [fork]).length)).map((fork) => fork.name);
 	const loose = unlinked.length ? `, live forks on no open ask: ${unlinked.join(", ")}` : "";
+	const pinned = openAsks(branchOf(ctx.sessionManager) as never).length > 0;
 	let named = false;
 	const stale = rows.flatMap((row) => {
 		const own = ownForks(row, rows, [...(runs?.all() ?? []), ...waiting, ...processes]);
@@ -137,9 +138,9 @@ function staleAsks(ctx: Session, unstaffed = false): StaleAsk[] {
 			idleWaiting(row, own.length > 0),
 		].filter((reason): reason is string => !!reason);
 		named ||= reasons.some((reason) => reason.includes(loose) && !!loose);
-		return reasons.length ? [{ key: row.key, reason: reasons.join(", "), pr: row.type !== "review" && openPrs(row.links).length > 0 }] : [];
+		return reasons.length ? [{ key: row.key, reason: reasons.join(", "), pr: row.type !== "review" && openPrs(row.links).length > 0, waitable: prsWaitable(row.links) || issuesWaitable(row.links), waiting: row.status === "waiting" && row.on === "pr", pinned }] : [];
 	});
-	return unlinked.length && !named ? [...stale, { key: "loose forks", reason: `${unlinked.join(", ")} on no open ask: \`work add\` the goal or end them` }] : stale;
+	return unlinked.length && !named ? [...stale, { key: "loose forks", loose: true, reason: `${unlinked.join(", ")} on no open ask: \`work add\` the goal or end them` }] : stale;
 }
 
 const staleNote = (ctx: Session, unstaffed = false) => staleAsks(ctx, unstaffed).map(({ key, reason }) => `${key} (${reason})`).join(", ");
