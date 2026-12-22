@@ -151,6 +151,18 @@ test("a team's members count as finished once the team is no longer live, and an
 	assert.deepEqual([...scan.children.values()].map((child: any) => [child.label, child.done]), [["team", true], ["member", true]]);
 });
 
+test("a finished run's session files are not listed again on later samples", async () => {
+	writeFileSync(join(dir, "c", "session", "s.jsonl"), assistant(7000));
+	const run = { id: "r1", name: "cold", role: "reader", state: "done", model: "prov/mod", files: join(dir, "c"), startedAt: 0 };
+	ext.module.addForkChildren(scan, new Map(), [run]);
+	const listed = vi.spyOn(fs, "statSync");
+	listed.mockClear();
+	ext.module.addForkChildren(scan, new Map(), [run]);
+	assert.deepEqual(listed.mock.calls, []);
+	ext.module.addForkChildren(scan, new Map(), [{ ...run, startedAt: 5 }]);
+	assert.equal(listed.mock.calls.length > 0, true);
+});
+
 test("a live cold worker's tokens come from its session directory", async () => {
 	writeFileSync(join(dir, "c", "session", "s.jsonl"), assistant(7000));
 	const run = { id: "r1", name: "cold", role: "reader", state: "running", model: "prov/mod", files: join(dir, "c"), startedAt: 0 };
