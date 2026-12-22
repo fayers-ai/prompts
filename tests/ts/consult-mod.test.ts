@@ -9,7 +9,7 @@ async function load(complete: (request: any) => Promise<any> = async () => ({ is
 	const $ = {
 		tool: { register: async ({ name }: { name: string }) => registered.push(name) },
 		command: { register: async () => {} },
-		ui: { invalidate: () => {} },
+		ui: { invalidate: () => {}, toast: () => {} },
 		model: { complete: async (request: any) => (requests.push(request), complete(request)) },
 		session: { root: async () => "/repo" },
 		clock: { now: async () => 0 },

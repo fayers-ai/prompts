@@ -12,10 +12,10 @@ function fakeSession(config: object = { memoryWatcher: true, memoryWatcherModel:
 	const $ = {
 		tool: { register: noop },
 		command: { register: noop },
-		fs: { read: async () => JSON.stringify(config) },
+		session: { id: async () => "session", root: async () => "/repo", usage: async () => ({ context: { percent: 10 } }), messages: async () => messages },
+		fs: { read: async () => JSON.stringify(config), write: noop },
 		env: { get: async () => undefined },
-		process: { run: gh },
-		session: { root: async () => "/repo", usage: async () => ({ context: { percent: 10 } }), messages: async () => messages },
+		process: { run: async (argv: string[]) => ["mkdir", "mktemp", "mv", "rm"].includes(argv[0]) || argv[2] === "echo $PPID" ? { exitCode: 0, stdout: argv[0] === "mktemp" ? "/tmp/mock-claim" : "123" } : gh(argv) },
 		model: {
 			complete: async (request: { model: string; prompt: string; system: string }) => {
 				calls.push(request);

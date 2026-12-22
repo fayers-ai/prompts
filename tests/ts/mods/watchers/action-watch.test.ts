@@ -14,9 +14,10 @@ async function load(reply: object | undefined, watcher: object = GUARD) {
 	const $ = {
 		tool: { register: noop },
 		command: { register: noop },
-		fs: { read: async () => JSON.stringify({ watchers: [watcher] }) },
+		fs: { read: async () => JSON.stringify({ watchers: [watcher] }), write: noop },
 		env: { get: async () => undefined },
-		session: { root: async () => "/repo", usage: async () => ({ context: { percent: 10 } }), messages: async () => [{ role: "user", text: "hi", toolUses: [] }] },
+		process: { run: async (argv: string[]) => ({ exitCode: 0, stdout: argv[0] === "mktemp" ? "/tmp/mock-claim" : "123" }) },
+		session: { id: async () => "session", root: async () => "/repo", usage: async () => ({ context: { percent: 10 } }), messages: async () => [{ role: "user", text: "hi", toolUses: [] }] },
 		model: {
 			complete: async (request: { model: string; system: string; prompt: string }) => (calls.push(request), reply ? { isAnswered: true, text: JSON.stringify(reply) } : { isAnswered: false, reason: "overloaded" }),
 		},

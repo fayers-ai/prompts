@@ -1,6 +1,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { linkMarkdown, openPrs, prsWaitable, resolveLink } from "../links.ts";
+import { claimIssue } from "../claim/claim.ts";
 import { withLockSync } from "./lock.ts";
 import { readFile, writeFile } from "../store.ts";
 
@@ -51,7 +52,8 @@ export async function forkWork(file: string, own: string, params: ForkWorkParams
 		const row = rows.find((candidate) => candidate.key === own);
 		if (!row) throw new Error(`unknown ask "${own}": the lead may have dropped it`);
 		const text = link ? changeLinks(row, params.action, link) : settle(row, params);
-		writeFile(file, rows);
+		if (link && params.action === "link") claimIssue(file, link, () => writeFile(file, rows, readFile(file).pid));
+		else writeFile(file, rows, readFile(file).pid);
 		return text;
 	});
 }
