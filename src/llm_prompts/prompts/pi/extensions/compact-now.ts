@@ -1,5 +1,5 @@
 // Adds the compact_now tool, which ends the turn, replaces the session context with a summary and then continues the task. It refuses while the run the user's last message started has no reply text yet, unless a compaction note arrived after that message or the context is past ceiling_tokens, and then the continue message quotes it. The continue message also lists the last reload, restart and directory change the session finished.
-// The summary also gets a digest of the user and assistant text since the last compaction, capped at 4000 tokens.
+// The summary also gets a digest of the user and assistant text since the last compaction, capped at 4000 tokens. After a compaction whose summary has no digest, such as pi's own, it sends the digest as a hidden message that starts no turn.
 // A call refused for a missing reply is queued and runs when the run ends.
 // No llm-prompts compaction starts while another, its own or pi's, runs in the session.
 // Also appends a note to a main session's tool result once per start or compaction, when it has run compactTurns turns or compactMinutes minutes since then, or holds compactTokens context tokens (at most 3/4 of the model's context window), to compact and push more work to forks.
@@ -10,7 +10,7 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { Type } from "typebox";
 import { CONTINUE_MESSAGE as CD_CONTINUE } from "./llm-prompts/cd.ts";
 import { COMPACT_FAILED, CONTINUE_PREFIX, INSTRUCTIONS_DESCRIPTION, LONG_SESSION, noteText } from "./core/session/compact.js";
-import { withDigest } from "./pi-context/compact/digest.ts";
+import { chatDigest, DIGEST_HEADING, DIGEST_NOTE, DIGEST_TYPE, withDigest } from "./pi-context/compact/digest.ts";
 import { firstOwnEntryId, isWarmFork, NOT_WARM } from "./pi-context/compact/inherited.ts";
 import { branchOf } from "./pi-context/branch.ts";
 import { CONTINUE_TYPE, sendContinue } from "./pi-context/continue.ts";
@@ -201,7 +201,16 @@ export default function (pi: ExtensionAPI) {
 		running.add(sessionOf(ctx));
 		deferred = undefined;
 	});
-	pi.on("session_compact", (_event, ctx) => { running.delete(sessionOf(ctx)); });
+	pi.on("session_compact", (event, ctx) => {
+		running.delete(sessionOf(ctx));
+		const { summary, firstKeptEntryId } = event.compactionEntry;
+		if (summary.includes(DIGEST_HEADING)) return;
+		const digest = chatDigest(branchOf(ctx.sessionManager) as unknown as Parameters<typeof chatDigest>[0], firstKeptEntryId);
+		if (!digest) return;
+		const content = digest.replace(DIGEST_HEADING, `${DIGEST_HEADING}\n\n${DIGEST_NOTE}`);
+		// A retry after overflow continues the run at once, so a steer lands before its request. Otherwise a queued message would start a turn.
+		pi.sendMessage({ customType: DIGEST_TYPE, content, display: false }, event.willRetry ? { deliverAs: "steer" } : { triggerTurn: false });
+	});
 	pi.on("session_compact_failed", (_event, ctx) => { running.delete(sessionOf(ctx)); });
 
 	const startCompaction = (ctx: ExtensionContext, { instructions, unanswered, done, scope }: { instructions: string; unanswered?: string; done: string[]; scope?: "inherited" }) => {
