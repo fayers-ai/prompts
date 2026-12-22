@@ -5,7 +5,7 @@ Rules shared by every repo, such as commits, PRs and Copilot review, are in [.gi
 
 ## Build and test
 
-- `uv sync` installs the dev environment, with cline-hooks from GitHub (`[tool.uv.sources]` in `pyproject.toml`).
+- `uv sync` installs the dev environment, with the `cline-hooks` package (the `fai-hooks` tool) from GitHub (`[tool.uv.sources]` in `pyproject.toml`).
 - `just` runs the lint, the static checks and only the tests a change can affect. It needs just 1.47.1 or newer.
 - Python tests come from pytest-testmon plus `tests/affect/affected.py`, which maps prompt, data and template files to their tests. `vitest --changed` picks the TS tests. A change to a shared test helper, `pyproject.toml`, the `justfile` or config runs every test. The first run in a checkout builds the testmon database and runs all the tests.
 - `just all` runs everything, as CI does. Run `just` before every push.
@@ -13,6 +13,13 @@ Rules shared by every repo, such as commits, PRs and Copilot review, are in [.gi
 - `just uat-pi` is the pi user acceptance flow. It installs llm-prompts for pi into a temporary home and launches pi against a stub model server, so it spends no model tokens. It checks that the installed rules, skills and extensions reach the model request. CI runs it as a step of the `uat` job. A new user-visible pi feature SHOULD add its check to `tests/uat/pi_core.py`. `just uat-claude` is the same flow for Claude Code (`tests/uat/claude_core.py`). Both share the stub model server in `tests/uat/common.py`.
 - Before adding a setting, MUST read `SETTINGS` in `src/llm_prompts/config/settings.py` and reuse or extend a setting that covers the need. `tests/defaults/test_no_duplicate_settings.py` fails on a new setting about repos, projects or owners that it does not list with its one fact.
 - A test MUST catch a real bug no other test or check catches. A fix needs no test where only a test the testing rule says to delete could cover it. Wording changes in `src/llm_prompts/prompts/` need no test.
+
+## Tool names
+
+- The tools are `fai-prompts`, `fai-hooks` and `fai-memory`. Name them so in commands, tool output prefixes, messages and docs.
+- Do not write `llm-prompts <command>`, or `cline-hook` for the tool, or `mcp-memory <command>` in new text.
+- Package, module, entry-point group, config directory, `[tool.uv.sources]` key and memory MCP key names keep the old spelling.
+- `tests/defaults/test_tool_names.py` fails on an old name outside its `_ALLOWED` list. Remove a file from the list once it has no old name left. Files synced from the CI repo are skipped.
 
 ## Prompt sources
 
