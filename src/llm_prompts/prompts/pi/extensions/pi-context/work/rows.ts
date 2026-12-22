@@ -1,3 +1,4 @@
+import { forkRegistry } from "../registry.ts";
 import { awaitsApproval } from "./links.ts";
 import { STATUSES, type Status, type WorkRow } from "./store.ts";
 
@@ -15,8 +16,10 @@ export const askOf = (rows: WorkRow[], fork: Fork) => {
 };
 
 export const keysOf = (rows: WorkRow[], status: Status) => rows.filter((row) => row.status === status).map((row) => row.key);
-/** The doing asks that count toward the cap: all but those restarted from waiting to close them out. */
-export const counted = (rows: WorkRow[]) => rows.filter((row) => row.status === "doing" && !row.closeout).map((row) => row.key);
+/** Whether a running or queued fork works the ask. */
+export const forked = (row: WorkRow, rows: WorkRow[]) => ownForks(row, rows, [...(forkRegistry()?.live() ?? []), ...(forkRegistry()?.waiting?.() ?? [])]).length > 0;
+/** The asks that count toward the cap: the doing ones and the waiting ones a fork still works, but no close-out ask. */
+export const counted = (rows: WorkRow[]) => rows.filter((row) => !row.closeout && (row.status === "doing" || (row.status === "waiting" && forked(row, rows)))).map((row) => row.key);
 export const active = (rows: WorkRow[]) => counted(rows).length;
 
 /** The status an ask shows: `approval` for a waiting one with a linked PR that waits on the user's approval, else its status. */

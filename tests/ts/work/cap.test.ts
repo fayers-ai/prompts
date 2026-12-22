@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { test } from "vitest";
+import { onTestFinished, test } from "vitest";
 import { tempDir, useEnv } from "../helpers.ts";
 import { load } from "./helpers.ts";
 
@@ -37,4 +37,32 @@ test("concurrent adds both persist and both count toward the cap", async () => {
 	} finally {
 		process.env.PATH = restore;
 	}
+});
+
+test("a waiting ask counts toward the cap while a fork on it runs, and a closing one does not", async () => {
+	const registry = Symbol.for("pi-context.registry");
+	let live: object[] = [], queued: object[] = [];
+	(globalThis as any)[registry] = { live: () => live, waiting: () => queued, all: () => live };
+	onTestFinished(() => void delete (globalThis as any)[registry]);
+	const fork = (key: string) => ({ name: `${key}-fork`, work: key, task: "t", state: "running" });
+	const { work, pin } = await load(1);
+	pin();
+
+	await work({ action: "add", key: "a", text: "fix a" });
+	live = [fork("a")];
+	await work({ action: "wait", key: "a" });
+	assert.equal(await work({ action: "add", key: "b", text: "fix b" }), "We're already working on 1 things: a. I've queued b and will start it when one finishes.");
+	await assert.rejects(work({ action: "start", key: "b" }), /at the cap of 1: .* Doing: a$/);
+	assert.equal(await work({ action: "start", key: "a" }), "started a (1/1)");
+	assert.doesNotMatch(await work({ action: "wait", key: "a" }), /Next queued/);
+
+	live = [], queued = [fork("a")];
+	await assert.rejects(work({ action: "start", key: "b" }), /Doing: a$/);
+
+	queued = [];
+	assert.equal(await work({ action: "start", key: "a" }), "started a to close it out, outside the cap (0/1)");
+	live = [fork("a")];
+	assert.match(await work({ action: "wait", key: "a" }), /Next queued: b/);
+	assert.equal(await work({ action: "start", key: "b" }), "started b (1/1)");
+	assert.equal(await work({ action: "start", key: "a" }), "started a to close it out, outside the cap (1/1)");
 });

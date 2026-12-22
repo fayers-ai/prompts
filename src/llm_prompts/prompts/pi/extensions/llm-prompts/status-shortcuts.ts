@@ -4,7 +4,7 @@ import { listAsks, openAsks } from "../pending-asks.ts";
 import { forkRegistry, type Run } from "../pi-context/registry.ts";
 import { etaText } from "../pi-context/eta/key.ts";
 import { readTable } from "../pi-context/eta/table.ts";
-import { ownForks } from "../pi-context/work/rows.ts";
+import { active, ownForks } from "../pi-context/work/rows.ts";
 import { sessionWork, workCap, type WorkRow } from "../work.ts";
 import { branchOf } from "../pi-context/branch.ts";
 import { askRows, formatGit, GIT_STATUS_ARGS, group } from "../core/status.js";
@@ -31,7 +31,7 @@ function formatStatus(porcelain: string | undefined, rows: WorkRow[], asks: Ask[
 	});
 	return [
 		`git: ${formatGit(porcelain)}`,
-		`work ${of("doing").length}/${cap}`,
+		`work ${active(rows)}/${cap}`,
 		...group("doing", [...doing, ...forks.filter((fork) => !linked.has(fork)).map((fork) => `fork ${forkText(fork)}`)]),
 		...group("queued", of("queued").map(line)),
 		...group("waiting on you", [...of("waiting").filter((row) => !row.on).map(line), ...blocked.map(({ name }) => `fork ${name} blocked-on-user`), ...askRows(asks)]),

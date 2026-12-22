@@ -25,7 +25,7 @@ import { staleMessage, type StaleAsk } from "./pi-context/work/stale/note.ts";
 import { AuthRejected, tokenRejected, useTokenNote } from "./pi-context/work/proc/token.ts";
 import { applyStates, pinnedFor, checkLink, closingIssue, firstUnread, issuesWaitable, linkBadge, linkMarkdown, linkReason, LINK_REFRESH_MS, type Link, openPrs, linksLanded, prsReady, prsUnread, prsWaitable, readStates, refLinks, resolveLink, streamed, streamStates, useLinkSources } from "./pi-context/work/links.ts";
 import { useWatched } from "./pi-context/work/watch/watched.ts";
-import { active, askOf, counted, type Fork, keysOf, ownForks, shownStatus, workGroups } from "./pi-context/work/rows.ts";
+import { active, askOf, counted, forked, type Fork, keysOf, ownForks, shownStatus, workGroups } from "./pi-context/work/rows.ts";
 import { addDiscovered } from "./pi-context/work/discover/add.ts";
 import { discoveredRef, dropSkip } from "./pi-context/work/discover/skip.ts";
 import { fileOf, readFile, writeFile, type WorkRow } from "./pi-context/work/store.ts";
@@ -156,7 +156,7 @@ function waitAsks(rows: WorkRow[]): string[] {
 	const runs = forkRegistry();
 	const lastEnded = (row: WorkRow) => ownForks(row, rows, runs?.all() ?? []).sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0))[0];
 	const ready = rows.filter((row) => row.status === "doing" && prsReady(row.links) && lastEnded(row) && lastEnded(row).state !== "blocked" && !ownForks(row, rows, [...(runs?.live() ?? []), ...(runs?.waiting?.() ?? []), ...liveProcesses()]).length);
-	for (const row of ready) Object.assign(row, { status: "waiting", on: "pr", at: Date.now() });
+	for (const row of ready) Object.assign(row, { status: "waiting", on: "pr", at: Date.now(), closeout: undefined });
 	return ready.map((row) => row.key);
 }
 
@@ -165,7 +165,7 @@ function landAsks(rows: WorkRow[], ctx: Session): string {
 	const blocked = (row: WorkRow) => ownForks(row, rows, forkRegistry()?.all() ?? []).some((fork) => fork.state === "blocked");
 	const landed = rows.filter((row) => (row.status === "waiting" || row.status === "doing") && linksLanded(row.links) && !blocked(row) && !ownForks(row, rows, [...(forkRegistry()?.live() ?? []), ...(forkRegistry()?.waiting?.() ?? []), ...liveProcesses()]).length);
 	for (const row of landed) {
-		Object.assign(row, { status: "done", at: Date.now() });
+		Object.assign(row, { status: "done", at: Date.now(), closeout: undefined });
 		delete row.on;
 	}
 	return landed.length ? `work: done ${landed.map((row) => row.key).join(", ")}, its PRs merged.${nextLine(rows, ctx)}` : "";
@@ -415,11 +415,11 @@ export default function (pi: ExtensionAPI) {
 					writeFile(source.file, source.rows.filter((candidate) => candidate !== adopted), source.pid);
 					if (params.action === "start") {
 						const status = active(rows) < cap ? "doing" : "queued";
-						rows.push({ ...adopted, status, at: Date.now() });
+						rows.push({ ...adopted, closeout: undefined, status, at: Date.now() });
 						save();
 						return reply(status === "doing" ? `started ${key} (${active(rows)}/${cap})` : capLine(rows, key));
 					}
-					row = { ...adopted, status: "queued" };
+					row = { ...adopted, closeout: undefined, status: "queued" };
 					rows.push(row);
 				}
 				if (!row) {
@@ -479,7 +479,7 @@ export default function (pi: ExtensionAPI) {
 				if (refusal) throw new Error(refusal);
 				if (params.action === "drop" && dropped.add(key)) { rows.splice(rows.indexOf(row), 1); if (row.discovered) dropSkip(ctx.cwd, discoveredRef(row)); }
 				else if (params.action === "start") {
-					if (row.status === "waiting") row.closeout = true;
+					if (row.status === "waiting") { if (!forked(row, rows)) row.closeout = true; }
 					else if (row.status !== "doing" && active(rows) >= cap) {
 						if (row.status === "queued") {
 							const done = staleAsks(ctx).filter((stale) => rows.some((row) => row.key === stale.key && row.status === "doing") && stale.reason.startsWith("its forks finished")).map((stale) => stale.key);
@@ -494,7 +494,7 @@ export default function (pi: ExtensionAPI) {
 					row.status = "doing";
 				} else {
 					row.status = params.action === "done" ? "done" : "waiting";
-					delete row.closeout;
+					if (params.action === "done" || !forked(row, rows)) delete row.closeout;
 				}
 				if (params.action === "wait" && params.on === "pr") row.on = "pr";
 				else delete row.on;

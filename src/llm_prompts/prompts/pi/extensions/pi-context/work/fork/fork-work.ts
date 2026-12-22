@@ -33,8 +33,8 @@ function settle(row: Row, params: ForkWorkParams): string {
 		if (row.type !== "review" && openPrs(row.links).length) throw new Error(`${own} links open PR ${openPrs(row.links).join(", ")}: call work with action=wait, key=${own}, on=pr. The ask ends by itself when the PR merges`);
 		row.status = "done";
 		delete row.on;
+		delete row.closeout;
 	}
-	delete row.closeout;
 	row.at = Date.now();
 	return params.action === "done" ? `done ${own}.` : `waiting on CI, review or merge: ${own}.`;
 }

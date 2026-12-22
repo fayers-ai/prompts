@@ -55,6 +55,14 @@ describe("status shortcuts", () => {
 		assert.match(shown(), /^work 1\/4$/m);
 	});
 
+	test("status counts a waiting ask with a running fork toward the cap, as the cap check does", async () => {
+		const { ext, ctx, track, shown } = await load({ asks: ["ok?"] });
+		await track({ action: "add", key: "a", text: "fix a" });
+		await track({ action: "wait", key: "a" });
+		await withForks([{ name: "w", state: "running", task: "t", work: "a", startedAt: Date.now(), turnsUsed: 0 }], () => ext.fire("input", { text: "status", source: "interactive" }, ctx));
+		assert.match(shown(), /^work 1\/2$/m);
+	});
+
 	test("status shows git, the work count, and the doing, queued and waiting asks, with only the asks that wait on the user beside the pinned asks", async () => {
 		const { ext, ctx, track, shown } = await load({ asks: ["ok to push?"] });
 		await track({ action: "add", key: "a", text: "fix a" });
