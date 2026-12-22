@@ -33,4 +33,19 @@
 - Where this terminal has no `herdr.space` label, MUST omit both labels and tell the user to run `hc attach <new-name>` (Ctrl+\ detaches).
 - Once a reply containing `HANDOFF-ACK <id>` needs nothing more, MUST end only this terminal (`hc kill $HC_TERMINAL_ID`) as the last step, without asking the user,
   unless this session keeps running alongside the new one. MUST NOT end it where no ack arrived.
+
+## Start a visible session in its own app space
+
+Use this where the user is to watch a new session, outside a handoff. The app sidebar lists the spaces in the herdr-core document `herdr-app`. A terminal with no space there stays hidden.
+
+1. MUST start it with `hc run --bg --outlive-parent --no-notify --name <new-name> <agent> "<prompt>"`, with no `herdr.space` label.
+2. MUST read the document with a `doc.get` request, `{"id":1,"method":"doc.get","params":{"name":"herdr-app"}}`, sent as a JSON line to `hc connect`. Its result is `{value, version}`.
+3. MUST add one object to `value.spaces`:
+   `{"id":"sp<32 hex>","name":"<space-name>","folder":"<cwd>",
+   "tabs":[{"id":"tb<32 hex>","name":"<tab-name>","root":{"id":"<tab id>","type":"row",
+   "children":[{"id":"p<32 hex>","type":"block","content":{"terminal":"<terminal id>"}}]}}]}`.
+   Each `id` is new and unique. The root `id` repeats the tab `id`. `<terminal id>` is `address` from `hc get <new-name>`. Keep every other space as read.
+4. MUST write it with `{"id":2,"method":"doc.set","params":{"name":"herdr-app","value":<whole document>,"version":<version from step 2>}}`. The result is the new version.
+5. Where `doc.set` is refused for a stale version, MUST repeat from step 2. MUST NOT overwrite a space you did not read.
+6. MUST confirm with a fresh `doc.get` that the space is there, then tell the user its name.
 {% endif %}

@@ -67,6 +67,7 @@ targets: claude-code, pi
 {% endif %}
 {% if has_command("hc") %}
 - `hc ls` lists your own terminal, `$HC_TERMINAL_ID`. MUST NOT `hc send` to it.
+- To start a session the user watches, MUST use the `handoff` skill and read its `live.md` section on app spaces. A bare `hc run` is hidden from the sidebar.
 - `hc send --if` accepts only `idle` or `working`. MUST NOT pass it any other status.
 {% endif %}
 {% else %}
