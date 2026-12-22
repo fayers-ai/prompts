@@ -206,8 +206,10 @@ def _squashes(repo: Path, base: str) -> dict[str, list[tuple[str, int]]]:
     return squashes
 
 
-def unrecorded_warning(repo: Path, entries: Sequence[WorktreeEntry]) -> str | None:
-    """Warn about the unrecorded local branches whose content has not landed on the base, newest first.
+def unrecorded_warning(
+    repo: Path, entries: Sequence[WorktreeEntry], tool: str
+) -> str | None:
+    """Warn about the unrecorded local branches of ``tool``'s checkout whose content has not landed on the base, newest first.
 
     Only a branch checked out in a worktree or with a commit in the last ``UNRECORDED_DAYS`` days counts, and ``backup/`` branches and branches with an open PR never do.
     A repo with no remote has no base, so it never warns.
@@ -268,7 +270,10 @@ def unrecorded_warning(repo: Path, entries: Sequence[WorktreeEntry]) -> str | No
     return (
         f"warning: {len(branches)} local branch(es) with commits not on {base}"
         f" are not recorded: {names}{more}."
-        " Run `fai-prompts contribute prune-unrecorded` to list the ones safe to delete."
+        " To copy a checked-out one into main, record it with"
+        f" `fai-prompts contribute sync --tool {tool} --branch BRANCH`."
+        " To delete one that no worktree has checked out, discarding its unlanded commits, run"
+        f" `fai-prompts contribute prune-unrecorded --tool {tool} --drop BRANCH`."
     )
 
 

@@ -174,7 +174,7 @@ def _source_steps(
         steps = _SourceSteps(outcome, moved, copy_failed, entries)
     if name in local:
         try:
-            warning = unrecorded_warning(local[name], entries)
+            warning = unrecorded_warning(local[name], entries, name)
         except subprocess.CalledProcessError as error:
             warning = f"unrecorded branches not checked ({first_stderr_line(error)})"
         if warning is not None:

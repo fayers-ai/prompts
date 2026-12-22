@@ -93,10 +93,10 @@ def _contribute_target(name: str) -> tuple[Path, str]:
     from llm_prompts.tools.setup import _expand, _is_local_path, _load_config
 
     by_repo = {t.repo: t.package for t in (PROMPTS, HOOKS, MEMORY)}
-    wanted = {name, by_repo.get(name, name)}
     tools = _load_config()
-    for tool in tools:
-        if str(tool.get("name", "")) in wanted:
+    for wanted in dict.fromkeys((name, by_repo.get(name, name))):
+        tool = next((t for t in tools if str(t.get("name", "")) == wanted), None)
+        if tool is not None:
             source = str(tool.get("source", ""))
             if not _is_local_path(source):
                 print(

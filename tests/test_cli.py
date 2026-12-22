@@ -2915,6 +2915,18 @@ class TestContributeTarget:
             with patch("llm_prompts.tools.setup._load_config", return_value=config):
                 assert _contribute_target("memory") == (tmp_path, "src/pkg/prompts/")
 
+    def test_exact_name_wins_over_an_earlier_alias_match(self, tmp_path: Path) -> None:
+        package, overlay = tmp_path / "package", tmp_path / "overlay"
+        for repo in (package, overlay):
+            (repo / "src" / "pkg" / "prompts").mkdir(parents=True)
+        config = [
+            {"name": "llm-prompts", "source": str(package)},
+            {"name": "prompts", "source": str(overlay)},
+        ]
+        with patch("llm_prompts.tools.setup._load_config", return_value=config):
+            assert _contribute_target("prompts")[0] == overlay
+            assert _contribute_target("llm-prompts")[0] == package
+
     def test_exits_when_source_is_not_local(self) -> None:
         config = [{"name": "llm-prompts", "source": "git+https://example.com/x.git"}]
         with (
