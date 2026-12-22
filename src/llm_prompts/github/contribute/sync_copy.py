@@ -112,9 +112,15 @@ class _SyncCopy(_SyncCleanup):
             for entry in self.entries:
                 if entry.pr is not None and entry.pr not in self.prs:
                     self.fail(entry, f"PR #{entry.pr} was not found")
-                elif not self.merged(entry) and not _branch_exists(
-                    self.repo, entry.branch
-                ):
+                elif self.merged(entry) or _branch_exists(self.repo, entry.branch):
+                    continue
+                elif entry.pr is not None and self.prs[entry.pr].queued:
+                    self.say(
+                        entry,
+                        f"PR #{entry.pr} is in the merge queue, so its gone branch "
+                        "was not recreated",
+                    )
+                else:
                     self.branch_gone |= not self.restore_branch(entry)
         return self.status == 0
 

@@ -23,6 +23,7 @@ class PrState(NamedTuple):
     body: str
     head_ref: str = ""
     approved: bool = False
+    queued: bool = False
 
 
 def pending_warnings(

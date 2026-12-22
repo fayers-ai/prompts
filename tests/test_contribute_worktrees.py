@@ -553,6 +553,25 @@ def test_copying_restores_a_recorded_branch_that_is_gone_only_while_its_pr_is_op
     assert project.main_subjects() == ["feat: a"]
 
 
+def test_copying_leaves_gone_the_branch_of_a_pr_in_the_merge_queue(
+    project: Project, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = project.ready_worktree("feat/a", "feat: a")
+    tip = git(project.repo, "rev-parse", "feat/a")
+    project.add_pr(7, "feat/a", headRefOid=tip, queued=True)
+    worktrees.save_entries(
+        project.record, [e._replace(pr=7) for e in project.entries()]
+    )
+    git(project.repo, "worktree", "remove", "--force", str(path))
+    git(project.repo, "branch", "-D", "feat/a")
+
+    assert copy_recorded(project) == 0
+
+    assert not git(project.repo, "branch", "--list", "feat/a")
+    assert "PR #7 is in the merge queue" in capsys.readouterr().out
+    assert project.main_subjects() == []
+
+
 def test_copying_restores_a_recorded_branch_deleted_while_its_pr_state_is_read(
     project: Project, capsys: pytest.CaptureFixture[str]
 ) -> None:

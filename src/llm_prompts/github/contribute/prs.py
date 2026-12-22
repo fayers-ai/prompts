@@ -217,7 +217,9 @@ def check_tip(repo: Path, tip: str, base: str) -> str | None:
     return None
 
 
-_PR_STATE_FIELDS = "state isDraft headRefOid title body headRefName reviewDecision"
+_PR_STATE_FIELDS = (
+    "state isDraft headRefOid title body headRefName reviewDecision isInMergeQueue"
+)
 
 
 def pr_states(repo: Path, numbers: Sequence[int]) -> dict[int, PrState]:
@@ -256,6 +258,7 @@ def pr_states(repo: Path, numbers: Sequence[int]) -> dict[int, PrState]:
             item["body"] or "",
             item["headRefName"],
             item["reviewDecision"] == "APPROVED",
+            bool(item.get("isInMergeQueue")),
         )
         for n in numbers
         if (item := found.get(f"pr{n}")) is not None
