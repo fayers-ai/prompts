@@ -26,7 +26,7 @@ State derivable mechanics only if risky or ambiguous.{% if has(FrontendCapabilit
 {% endif %}
 - source order - memory, local checkout, internal/official docs, public web last - report back if unanswered, never widen.
 - for a tracked task (memory `task/`, plan slice, ticket): its recorded decisions, and that new ones go to the report, never memory.
-- the scope boundary it MUST NOT cross - remote/live systems: read-only, naming disallowed mutations and whether it may push.
+- the scope boundary it MUST NOT cross - remote/live systems: read-only, naming disallowed mutations, whether it may push, and the branch it pushes to.
 - MUST NOT tell it to stop on a guard block that names a remedy it can follow. It follows the remedy. It MAY quote a block with no remedy.
 {% if has(FrontendCapability.ROLE_BUNDLES) %}
 - where it MAY run `contribute sync --apply`: the task's first line `GRANT contribute-sync-apply <branch>`, alone, and the command's `--only <branch>`.
