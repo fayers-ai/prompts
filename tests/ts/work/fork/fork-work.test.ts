@@ -49,6 +49,13 @@ describe("a fork managing the ask it staffs", () => {
 		assert.deepEqual([readFile(file).rows[0].status, readFile(file).rows[0].on], ["waiting", "pr"]);
 	});
 
+	test("wait on pr from a fork keeps a close-out ask outside the cap", async () => {
+		const open = { ref: "https://github.com/acme/widgets/pull/5", kind: "pr", state: "open", events: [] };
+		const file = setup([row("a", { closeout: true, links: [open] })]);
+		await forkWork(file, "a", { action: "wait", key: "a", on: "pr" }, cwd);
+		assert.equal(readFile(file).rows[0].closeout, true);
+	});
+
 	test("the lock file is taken while a row changes and removed after", () => {
 		const file = setup([row("a")]);
 		withLockSync(file, () => assert.ok(fs.existsSync(`${file}.lock`)));
