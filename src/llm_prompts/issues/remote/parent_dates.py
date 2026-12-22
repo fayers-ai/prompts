@@ -4,7 +4,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from llm_prompts.issues.remote.values import START_FIELD, TARGET_FIELD, stored
+from llm_prompts.issues.remote.values import (
+    START_FIELD,
+    TARGET_FIELD,
+    open_subs,
+    stored,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -20,13 +25,6 @@ def stored_dates(sub: dict[str, Any]) -> Dates:
         stored(nodes, START_FIELD).get("value"),
         stored(nodes, TARGET_FIELD).get("value"),
     )
-
-
-def open_subs(node: dict[str, Any]) -> list[dict[str, Any]]:
-    """Return the open sub-issue nodes of an issue node."""
-    return [
-        s for s in node.get("subIssues", {}).get("nodes", []) if s["state"] == "OPEN"
-    ]
 
 
 def has_open_subs(node: dict[str, Any]) -> bool:

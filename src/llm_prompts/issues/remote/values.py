@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 from datetime import UTC, date, datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from llm_prompts.issues import score
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 FLAGS_FIELD = "Priority flags"
 SEEN_FIELD = "Times seen"
@@ -30,14 +33,49 @@ def lines(node: dict[str, Any]) -> int | None:
     return None if node.get("value") is None else int(node["value"])
 
 
+def expand_subs(
+    subs: list[dict[str, Any]],
+    fetch: Callable[[str], dict[str, Any]],
+    seen: set[str] | None = None,
+) -> None:
+    """Set ``subIssues`` on each open sub-issue that has some, at every depth.
+
+    ``fetch`` returns the ``subIssues`` value of an issue from its node id.
+    An issue is fetched once, so a cycle ends.
+    """
+    seen = set() if seen is None else seen
+    for sub in subs:
+        node_id = sub.get("id")
+        if sub["state"] != "OPEN" or not node_id or node_id in seen:
+            continue
+        seen.add(node_id)
+        if (sub.get("subIssues") or {}).get("totalCount"):
+            sub["subIssues"] = fetch(node_id)
+            expand_subs(sub["subIssues"]["nodes"], fetch, seen)
+
+
+def open_subs(node: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return the open sub-issues loaded on ``node``."""
+    subs = (node.get("subIssues") or {}).get("nodes", [])
+    return [s for s in subs if s["state"] == "OPEN"]
+
+
 def sub_efforts(subs: list[dict[str, Any]]) -> tuple[str, ...]:
-    """Return the Effort of each open sub-issue that has one."""
-    efforts = (stored(s["issueFieldValues"]["nodes"], EFFORT_FIELD) for s in subs)
-    return tuple(
-        str(node["name"])
-        for sub, node in zip(subs, efforts, strict=True)
-        if sub["state"] == "OPEN" and node.get("name")
-    )
+    """Return the Effort of each open sub-issue at every depth that has one.
+
+    A sub-issue counts through its open sub-issues, else by its own Effort.
+    """
+    found: list[str] = []
+    for sub in subs:
+        if sub["state"] != "OPEN":
+            continue
+        below = sub_efforts(open_subs(sub))
+        name = stored(sub["issueFieldValues"]["nodes"], EFFORT_FIELD).get("name")
+        if below:
+            found += below
+        elif name:
+            found.append(str(name))
+    return tuple(found)
 
 
 def flags_of(node: dict[str, Any]) -> frozenset[str]:
@@ -67,6 +105,7 @@ def days_to_deadline(nodes: list[dict[str, Any]]) -> int | None:
 def child_value(node: dict[str, Any]) -> float:
     """Return the score of a sub-issue, from the base scores of the issues it links."""
     values = node["issueFieldValues"]["nodes"]
+    children = open_subs(node)
     facts = score.Facts(
         flags=flags_of(node),
         times_seen=int(stored(values, SEEN_FIELD).get("value") or 1),
@@ -79,6 +118,8 @@ def child_value(node: dict[str, Any]) -> float:
         blocked_by_open=any(n["state"] == "OPEN" for n in node["blockedBy"]["nodes"]),
         days_to_deadline=days_to_deadline(values),
         effort=stored(values, EFFORT_FIELD).get("name"),
+        child_values=tuple(child_value(n) for n in children),
+        sub_efforts=sub_efforts(children),
     )
     return score.score(facts).value
 

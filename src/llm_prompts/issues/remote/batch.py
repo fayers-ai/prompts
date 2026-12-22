@@ -19,6 +19,7 @@ from llm_prompts.issues.remote.values import (
     PRIORITY_FIELD,
     START_FIELD,
     TARGET_FIELD,
+    open_subs,
     scored_author,
     stored,
 )
@@ -65,16 +66,9 @@ query($o: String!, $r: String!, $after: String) {
     + fields.ISSUE_FIELDS_LIST
     + fields.VALUE_FRAGMENT
 )
-SUB_ISSUES = (
-    """
-query($id: ID!) {
-  node(id: $id) { ... on Issue { SUB_ISSUES } }
-}
-""".replace("SUB_ISSUES", fields.SUB_ISSUES_SELECTION)
-    + fields.VALUE_FRAGMENT
-)
 REPO_ISSUES = _REPO_ISSUES.replace("first: %d, states", f"first: {PAGE_SIZE}, states")
 LIMIT_MESSAGE = writes.LIMIT_MESSAGE
+SUB_ISSUES = fields.SUB_ISSUES_QUERY
 
 
 def _read_page(
@@ -166,6 +160,7 @@ def read_repo(repo: str) -> tuple[list[Item], set[str]]:
                 node["subIssues"] = api.graphql(SUB_ISSUES, {"id": node["id"]})["node"][
                     "subIssues"
                 ]
+                fields.expand_sub_issues(node["subIssues"]["nodes"])
         items += [
             _item(repo, node) for node in page["nodes"] if scored_author(node["author"])
         ]
@@ -236,7 +231,7 @@ def _dates(ranked: list[Item], today: date) -> dict[tuple[str, int], dict[str, s
     wanted: dict[tuple[str, int], dict[str, str]] = {}
     by_key = {(i.repo, i.number): i for i in ranked}
     parents = {
-        key: parent_dates.open_subs(i.node)
+        key: open_subs(i.node)
         for key, i in by_key.items()
         if parent_dates.has_open_subs(i.node)
     }

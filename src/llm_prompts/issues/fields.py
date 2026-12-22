@@ -21,7 +21,9 @@ from llm_prompts.issues.remote.values import (
     base_of,
     child_value,
     days_to_deadline,
+    expand_subs,
     lines,
+    open_subs,
     scored_author,
     stored,
     sub_efforts,
@@ -42,8 +44,10 @@ fragment V on IssueFieldValue {
 
 SUB_ISSUES_SELECTION = """subIssues(first: 100) {
     nodes {
+      id
       state
       number
+      subIssues(first: 1) { totalCount }
       repository { nameWithOwner }
       createdAt
       comments { totalCount }
@@ -74,6 +78,24 @@ ISSUE_FIELDS = _ISSUE_FIELDS.replace("SUB_ISSUES", SUB_ISSUES_SELECTION)
 ISSUE_FIELDS_LIST = _ISSUE_FIELDS.replace(
     "SUB_ISSUES", "subIssues(first: 1) { totalCount }"
 )
+SUB_ISSUES_QUERY = (
+    """
+query($id: ID!) {
+  node(id: $id) { ... on Issue { SUB_ISSUES } }
+}
+""".replace("SUB_ISSUES", SUB_ISSUES_SELECTION)
+    + VALUE_FRAGMENT
+)
+
+
+def expand_sub_issues(subs: list[dict[str, Any]]) -> None:
+    """Load the sub-issues of the open sub-issues in ``subs``, at every depth."""
+    expand_subs(
+        subs,
+        lambda i: api.graphql(SUB_ISSUES_QUERY, {"id": i})["node"]["subIssues"],
+    )
+
+
 ISSUE_STATE = (
     """
 query($o: String!, $r: String!, $n: Int!) {
@@ -228,7 +250,7 @@ def facts_of(issue: dict[str, Any]) -> score.Facts:
     """Return the facts the score reads from an ``ISSUE_FIELDS`` issue node."""
     nodes = issue["issueFieldValues"]["nodes"]
     efforts = sub_efforts(issue["subIssues"]["nodes"])
-    open_subs = [s for s in issue["subIssues"]["nodes"] if s["state"] == "OPEN"]
+    opens = open_subs(issue)
     parent = issue["parent"]
     return score.Facts(
         flags=frozenset(
@@ -244,10 +266,9 @@ def facts_of(issue: dict[str, Any]) -> score.Facts:
         blocked_by_open=any(n["state"] == "OPEN" for n in issue["blockedBy"]["nodes"]),
         related_bases=tuple(
             base_of(n)
-            for n in ([parent] if parent and parent["state"] == "OPEN" else [])
-            + open_subs
+            for n in ([parent] if parent and parent["state"] == "OPEN" else []) + opens
         ),
-        child_values=tuple(child_value(n) for n in open_subs),
+        child_values=tuple(child_value(n) for n in opens),
         days_to_deadline=days_to_deadline(nodes),
         effort=stored(nodes, EFFORT_FIELD).get("name"),
         lines=lines(stored(nodes, LINES_FIELD)),
@@ -273,6 +294,7 @@ def issue_state(repo: str, number: int) -> IssueState:
     nodes = issue["issueFieldValues"]["nodes"]
     if not scored_author(issue["author"]):
         raise ValueError(f"#{number} was opened by a bot and gets no score.")
+    expand_sub_issues(issue["subIssues"]["nodes"])
     facts = facts_of(issue)
     return IssueState(
         issue["id"],

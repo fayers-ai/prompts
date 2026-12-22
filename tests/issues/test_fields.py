@@ -9,6 +9,7 @@ import pytest
 
 from llm_prompts.github import api
 from llm_prompts.issues import fields, score
+from llm_prompts.issues.remote import values
 from llm_prompts.issues.score import EFFORT_FLAG_NAMES, FLAG_NAMES
 
 
@@ -413,3 +414,77 @@ def test_create_issue_sends_issue_fields_type_and_labels(
         {"fieldId": "f-flags", "multiSelectOptionIds": ["opt-Harm"]},
         {"fieldId": "f-lines", "numberValue": 50},
     ]
+
+
+def _nested(
+    monkeypatch: pytest.MonkeyPatch,
+    top: dict[str, Any],
+    below: list[dict[str, Any]],
+) -> None:
+    """Serve ``top`` as the only sub-issue and ``below`` as its sub-issues."""
+    top["id"] = "S_top"
+    _issue(monkeypatch, subIssues={"nodes": [top]})
+    issue_query = api.graphql
+
+    def graphql(query: str, variables: dict[str, Any]) -> object:
+        if variables.get("id") == "S_top":
+            return {"node": {"subIssues": {"nodes": below}}}
+        return issue_query(query, variables)
+
+    monkeypatch.setattr(api, "graphql", graphql)
+
+
+def _deep(state: str = "OPEN") -> list[dict[str, Any]]:
+    leaf = _sub(state, "High")
+    leaf["id"] = "S_leaf"
+    leaf["issueFieldValues"]["nodes"].append(_flags("Harm"))
+    return [leaf]
+
+
+def _with_child(effort: str | None = None) -> dict[str, Any]:
+    sub = _sub("OPEN", effort)
+    sub["subIssues"] = {"totalCount": 1}
+    return sub
+
+
+def test_nested_sub_issue_counts_in_score(monkeypatch: pytest.MonkeyPatch) -> None:
+    _nested(monkeypatch, _with_child(), _deep())
+    facts = fields.issue_state("acme/repo", 7).facts
+    assert facts.child_values[0] > score.score(score.Facts(frozenset())).value
+
+
+def test_nested_sub_issue_counts_in_effort(monkeypatch: pytest.MonkeyPatch) -> None:
+    _nested(monkeypatch, _with_child("Low"), _deep())
+    assert fields.issue_state("acme/repo", 7).facts.sub_efforts == ("High",)
+
+
+def test_closed_nested_sub_issue_does_not_count(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    middle = _with_child("Low")
+    middle["issueFieldValues"]["nodes"].append(_flags("Costly"))
+    _nested(monkeypatch, middle, _deep("CLOSED"))
+    facts = fields.issue_state("acme/repo", 7).facts
+    assert facts.sub_efforts == ("Low",)
+    alone = {**middle, "subIssues": {"nodes": []}}
+    assert facts.child_values == (values.child_value(alone),)
+
+
+def test_sub_issue_with_open_children_without_effort_keeps_its_own() -> None:
+    middle = _with_child("Low")
+    middle["subIssues"] = {"nodes": [_sub("OPEN", None)]}
+    assert values.sub_efforts([middle]) == ("Low",)
+
+
+def test_expand_subs_fetches_each_issue_once_so_a_cycle_ends() -> None:
+    a = {"id": "A", "state": "OPEN", "subIssues": {"totalCount": 1}}
+    b = {"id": "B", "state": "OPEN", "subIssues": {"totalCount": 1}}
+    fetched: list[str] = []
+
+    def fetch(node_id: str) -> dict[str, Any]:
+        fetched.append(node_id)
+        other = {"A": b, "B": a}[node_id]
+        return {"nodes": [{**other, "subIssues": {"totalCount": 1}}]}
+
+    values.expand_subs([a], fetch)
+    assert fetched == ["A", "B"]
