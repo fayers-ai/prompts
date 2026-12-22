@@ -2420,8 +2420,9 @@ class TestRenderForKiro:
             "description: some text\n---\n\n# Rule\n",
         )
         assert "inclusion: auto" in output
-        assert "name: subagents" in output
-        assert "description: some text" in output
+        unquoted = output.replace('"', "")
+        assert "name: subagents" in unquoted
+        assert "description: some text" in unquoted
         assert output.endswith("\n")
 
 

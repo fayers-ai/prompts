@@ -13,6 +13,9 @@ import pytest
 from support.frontends import new_frontend, render_text
 from support.frontends.features_stub import features_stub
 
+from llm_prompts.guards.push.submission import prompt_roots
+from llm_prompts.render.core.features import build_features
+
 if TYPE_CHECKING:
     from fai_core import Frontend
 
@@ -79,8 +82,9 @@ def test_fork_reader_text_names_no_list_models_command() -> None:
 def test_fork_reader_headings_name_no_frontend(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    features = build_features(Pi, prompt_roots())
     for frontend in (Pi, new_frontend(monkeypatch, Pi)):
-        text = _render(frontend)
+        text = _render(frontend, features)
         assert _FORK_READER in text
         headings = [line for line in text.splitlines() if line.startswith("#")]
         for name in (frontend.name, frontend.display_name):

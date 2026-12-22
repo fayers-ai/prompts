@@ -14,7 +14,7 @@ from fai_core.definitions.ai.frontends.kiro import Kiro
 from fai_core.definitions.ai.frontends.opencode import Opencode
 from fai_core.definitions.ai.frontends.pi import Pi
 import pytest
-from support.frontends import new_frontend
+from support.frontends import add_spawn_tool, new_frontend
 
 from llm_prompts.install import main as install_main
 
@@ -94,7 +94,10 @@ def test_ask_codex_installs_for_cross_author_delegates_or_codex_on_path(
 def test_ask_codex_installs_for_a_new_frontend_like_pi_without_codex(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    home = _install(tmp_path, new_frontend(monkeypatch, like=Pi))
+    frontend = new_frontend(monkeypatch, like=Pi)
+    add_spawn_tool(tmp_path / "overlay", frontend)
+
+    home = _install(tmp_path, frontend)
 
     assert any(home.rglob("ask-codex/SKILL.md"))
 
