@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from llm_prompts.common.cli.display_name import display_name
+
 import json
 import shutil
 import subprocess
@@ -79,24 +81,28 @@ def _validate_plugins(plugins: list[dict[str, Any]]) -> list[str]:
             errors.append(f"Plugin entry missing a name: {plugin}")
         source = str(plugin.get("source", ""))
         if "command" not in plugin and _extract_git_url(source) is None:
-            errors.append(f"[{name}] plugin source must be a git URL: {source}")
+            errors.append(
+                f"[{display_name(name)}] plugin source must be a git URL: {source}"
+            )
 
         if "frontmatter_overrides" not in plugin:
             continue
         frontmatter_overrides = plugin["frontmatter_overrides"]
         if not isinstance(frontmatter_overrides, dict):
-            errors.append(f"[{name}] frontmatter_overrides must be a table: {source}")
+            errors.append(
+                f"[{display_name(name)}] frontmatter_overrides must be a table: {source}"
+            )
             continue
         for skill_name, overrides in frontmatter_overrides.items():
             if not isinstance(overrides, dict):
                 errors.append(
-                    f"[{name}] frontmatter_overrides.{skill_name} must be a table"
+                    f"[{display_name(name)}] frontmatter_overrides.{skill_name} must be a table"
                 )
                 continue
             for key, value in overrides.items():
                 if not isinstance(value, str | bool | int | float):
                     errors.append(
-                        f"[{name}] frontmatter_overrides.{skill_name}.{key} must be "
+                        f"[{display_name(name)}] frontmatter_overrides.{skill_name}.{key} must be "
                         f"a string, bool, int, or float: {value!r}"
                     )
     return [redact_credentials(error) for error in errors]
@@ -132,12 +138,15 @@ def ensure_cloned(plugin: dict[str, Any]) -> Path | None:
         return dest
 
     if shutil.which("git") is None:
-        log("warn", f"[{name}] git not available; skipping clone")
+        log("warn", f"[{display_name(name)}] git not available; skipping clone")
         return None
 
     url = _extract_git_url(str(plugin["source"]))
     if url is None:
-        log("error", f"[{name}] plugin source is not a git URL: {plugin.get('source')}")
+        log(
+            "error",
+            f"[{display_name(name)}] plugin source is not a git URL: {plugin.get('source')}",
+        )
         return None
 
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -149,7 +158,7 @@ def ensure_cloned(plugin: dict[str, Any]) -> Path | None:
         timeout=GIT_TIMEOUT,
     )
     if result.returncode != 0:
-        log("error", f"[{name}] clone failed: {result.stderr.strip()}")
+        log("error", f"[{display_name(name)}] clone failed: {result.stderr.strip()}")
         return None
 
     ref = plugin.get("ref")
@@ -164,7 +173,7 @@ def ensure_cloned(plugin: dict[str, Any]) -> Path | None:
         if checkout.returncode != 0:
             log(
                 "error",
-                f"[{name}] checkout of ref '{ref}' failed: {checkout.stderr.strip()}",
+                f"[{display_name(name)}] checkout of ref '{ref}' failed: {checkout.stderr.strip()}",
             )
             return None
 
@@ -230,7 +239,9 @@ def _pull_one_plugin_source(plugin: dict[str, Any]) -> tuple[list[str], Reason |
         timeout=GIT_TIMEOUT,
     )
     if fetch.returncode != 0:
-        return [f"[{name}] fetch failed: {fetch.stderr.strip()}"], "source_fetch_failed"
+        return [
+            f"[{display_name(name)}] fetch failed: {fetch.stderr.strip()}"
+        ], "source_fetch_failed"
 
     target = _reset_target(checkout, plugin.get("ref"))
     reset = subprocess.run(
@@ -242,7 +253,7 @@ def _pull_one_plugin_source(plugin: dict[str, Any]) -> tuple[list[str], Reason |
     )
     if reset.returncode != 0:
         return [
-            f"[{name}] update failed: {reset.stderr.strip()}"
+            f"[{display_name(name)}] update failed: {reset.stderr.strip()}"
         ], "source_merge_failed"
 
     after = subprocess.run(
@@ -252,7 +263,9 @@ def _pull_one_plugin_source(plugin: dict[str, Any]) -> tuple[list[str], Reason |
         check=False,
         timeout=GIT_TIMEOUT,
     ).stdout.strip()
-    return [f"[{name}] updated to {after}"] if before != after else [], None
+    return [
+        f"[{display_name(name)}] updated to {after}"
+    ] if before != after else [], None
 
 
 def pull_plugin_sources(hold: Collection[str] = ()) -> dict[str, Reason]:
@@ -297,7 +310,7 @@ def plugin_source_messages(plugin: dict[str, Any], fetch: bool = True) -> list[s
     name = str(plugin.get("name", ""))
     checkout = _checkout_dir(name)
     if not (checkout / ".git").is_dir():
-        return [f"[{name}] not cloned (run `fai-prompts update`)"]
+        return [f"[{display_name(name)}] not cloned (run `fai-prompts update`)"]
 
     git_url = _extract_git_url(str(plugin.get("source", "")))
     if git_url is None:

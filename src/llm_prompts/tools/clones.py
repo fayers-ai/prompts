@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from llm_prompts.common.cli.display_name import display_name
+
 import contextlib
 import os
 import re
@@ -48,7 +50,7 @@ def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
 
 
 def _warn(name: str, message: str) -> None:
-    print(f"[{name}] {message}", file=sys.stderr)
+    print(f"[{display_name(name)}] {message}", file=sys.stderr)
 
 
 def _same_origin(clone: Path, git_url: str) -> bool:
@@ -332,12 +334,12 @@ def clone_missing(tools: list[dict[str, Any]], *, dry_run: bool = False) -> set[
         ):
             continue
         if dry_run:
-            print(f"[{name}] would clone it to {dest}")
+            print(f"[{display_name(name)}] would clone it to {dest}")
             pending.add(name)
         elif failure := _clone(repos.clone_url(name), dest, str(tool.get("ref") or "")):
             _warn(name, failure)
         else:
-            print(f"[{name}] cloned it to {dest}")
+            print(f"[{display_name(name)}] cloned it to {dest}")
     return pending
 
 
@@ -375,38 +377,40 @@ def migrate(tools: list[dict[str, Any]], *, dry_run: bool = False) -> bool:
         new_source = home.tilde(dest)
         if parsed.fragment:
             failures.append(
-                f"[{name}] its source ends in #{parsed.fragment}, which a clone cannot keep. "
+                f"[{display_name(name)}] its source ends in #{parsed.fragment}, which a clone cannot keep. "
                 f"Clone it to {dest} yourself and point its source at the folder it names, then rerun."
             )
             continue
         if dry_run:
-            print(f'[{name}] would clone it to {dest} and set source = "{new_source}"')
+            print(
+                f'[{display_name(name)}] would clone it to {dest} and set source = "{new_source}"'
+            )
             continue
         if _is_taken(dest):
             if not _same_origin(dest, git_url):
                 failures.append(
-                    f"[{name}] {dest} is not a clone of its repository. "
+                    f"[{display_name(name)}] {dest} is not a clone of its repository. "
                     f"Move {dest} away, or point its source at a clone, then rerun."
                 )
                 continue
             if ref and (failure := _follow_ref(dest, ref)):
-                failures.append(f"[{name}] {failure}")
+                failures.append(f"[{display_name(name)}] {failure}")
                 continue
-            print(f"[{name}] reusing the clone at {dest}")
+            print(f"[{display_name(name)}] reusing the clone at {dest}")
         elif failure := _clone(git_url, dest, ref):
-            failures.append(f"[{name}] {failure}")
+            failures.append(f"[{display_name(name)}] {failure}")
             continue
         else:
-            print(f"[{name}] cloned it to {dest}")
+            print(f"[{display_name(name)}] cloned it to {dest}")
         if (repointed := _repoint(text, name, new_source, added)) is None:
             ref_hint = f' and ref = "{added}"' if added else ""
             failures.append(
-                f"[{name}] could not edit its source line in {config_path()}. "
+                f"[{display_name(name)}] could not edit its source line in {config_path()}. "
                 f'Set source = "{new_source}"{ref_hint} there, then rerun.'
             )
             continue
         text, changed = repointed, True
-        print(f'[{name}] set source = "{new_source}" in {config_path()}')
+        print(f'[{display_name(name)}] set source = "{new_source}" in {config_path()}')
     if changed:
         _write_config(text)
     if failures:

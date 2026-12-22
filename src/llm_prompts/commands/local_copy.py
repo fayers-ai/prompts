@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from llm_prompts.common.cli.display_name import display_name
+
 import io
 import subprocess
 import sys
@@ -86,7 +88,7 @@ def _copy_recorded_into(
         )
     except subprocess.CalledProcessError as error:
         print(
-            f"[{name}] copying recorded worktrees failed ({first_stderr_line(error)})"
+            f"[{display_name(name)}] copying recorded worktrees failed ({first_stderr_line(error)})"
         )
         return False, "copy_failed", entries
     moved = run_git(repo, "rev-parse", "HEAD").stdout != before
@@ -104,7 +106,7 @@ def _copy_recorded_into(
         )
         if has_copy_code.returncode != 0:
             print(
-                f"[{name}] main has no copy-into-main code, so the next update cannot add "
+                f"[{display_name(name)}] main has no copy-into-main code, so the next update cannot add "
                 f"recorded copies: {', '.join(pending)}"
             )
     if status == 0 and moved and test:
@@ -178,7 +180,7 @@ def _source_steps(
         except subprocess.CalledProcessError as error:
             warning = f"unrecorded branches not checked ({first_stderr_line(error)})"
         if warning is not None:
-            print(f"[{name}] {warning}")
+            print(f"[{display_name(name)}] {warning}")
     return steps
 
 
@@ -211,7 +213,7 @@ def _pull_and_copy(
     recorded = _recorded_sources(tools, entries)
     for name, repo in recorded.items():
         if (blocker := _copy_blocker(repo)) is not None:
-            print(f"[{name}] {blocker}")
+            print(f"[{display_name(name)}] {blocker}")
             failed[name] = "copy_blocked"
     output = _ThreadOutput(sys.stdout)
     sys.stdout = output

@@ -8,6 +8,8 @@ from pathlib import Path
 import subprocess
 from typing import NamedTuple
 
+from llm_prompts.common.cli.display_name import display_name
+
 from ...git import worktrees
 from ...git.worktrees import WorktreeEntry
 from .body import PrBodyCheckError, _missing_on_base
@@ -120,7 +122,7 @@ def list_targets(targets: Sequence[Target]) -> int:
     for name, repo, _ in targets:
         key = _repo_key(repo)
         if len(targets) > 1:
-            print(f"[{name}]")
+            print(f"[{display_name(name)}]")
         base = base_ref(repo)
         mine = [e for e in entries if e.repo == key]
         _track(repo, mine, (base,))

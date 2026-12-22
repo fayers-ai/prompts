@@ -743,7 +743,7 @@ def test_update_says_when_main_has_no_copy_code_to_add_the_recorded_copies_next_
     cli._pull_local_sources()
 
     assert (
-        "[llm-prompts] main has no copy-into-main code, so the next update cannot add "
+        "[fai-prompts] main has no copy-into-main code, so the next update cannot add "
         "recorded copies: feat/a" in capsys.readouterr().out
     )
     (own / path).parent.mkdir(parents=True, exist_ok=True)

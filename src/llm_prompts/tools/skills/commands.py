@@ -12,6 +12,7 @@ from fai_core.definitions.host.multiplexers.herdr import HerdrApp
 from fai_core.definitions.signal.notifiers.herdr import Herdr
 
 from llm_prompts import home
+from llm_prompts.common.cli.display_name import display_name
 from llm_prompts.tools.plugins import (
     _SKILL_FILE,
     _SKILLS_DIR,
@@ -81,7 +82,7 @@ def ensure_generated(plugin: dict[str, Any]) -> Path | None:
     }
     found = shutil.which(command)
     if not found:
-        log("warn", f"[{name}] `{command}` is not on PATH")
+        log("warn", f"[{display_name(name)}] `{command}` is not on PATH")
         return root if skill.is_file() else None
     resolved = Path(found).resolve()
     binary = resolved.stat()
@@ -102,7 +103,7 @@ def ensure_generated(plugin: dict[str, Any]) -> Path | None:
             timeout=_SKILL_TIMEOUT,
         ).stdout
     except (OSError, subprocess.SubprocessError, UnicodeDecodeError) as e:
-        log("warn", f"[{name}] `{command} --skill` failed: {e}")
+        log("warn", f"[{display_name(name)}] `{command} --skill` failed: {e}")
         return root if skill.is_file() else None
     if not text.startswith("---"):
         text = (

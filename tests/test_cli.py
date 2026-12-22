@@ -1021,6 +1021,25 @@ class TestCollectUpdateMessages:
         assert kept == ([] if retargeted else failures)
         assert fake_subprocess.matching("fetch") == []
 
+    def test_a_core_source_failure_message_survives_the_cached_check(self) -> None:
+        from llm_prompts.commands.update_messages import (
+            _previous_source_messages,
+            _update_check_or_failure,
+        )
+
+        identity = ["llm-prompts", "https://x.invalid/c.git"]
+
+        def fail() -> list[str]:
+            raise OSError("offline")
+
+        (failure,) = _update_check_or_failure(identity, fail)
+        assert failure.startswith("[fai-prompts] update check failed")
+        with patch("llm_prompts.cli._get_installed_commit", return_value="sha"):
+            kept = _previous_source_messages(
+                identity, json.dumps([[*identity, "sha"]]), [failure]
+            )
+        assert kept == [failure]
+
     def test_rebuild_keeps_a_failure_only_for_the_source_that_failed(
         self, tmp_path: Path, fake_subprocess: FakeSubprocess
     ) -> None:

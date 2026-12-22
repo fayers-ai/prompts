@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from llm_prompts.common.cli.display_name import display_name
+
 import json
 import os
 from pathlib import Path
@@ -70,7 +72,7 @@ def run_update(args: argparse.Namespace, run: telemetry.Run) -> None:
         if manifest.pop(name, None) is not None:
             log(
                 "warn",
-                f"[{name}] no longer supported. Run `fai-prompts uninstall {name}`.",
+                f"[{display_name(name)}] no longer supported. Run `fai-prompts uninstall {name}`.",
             )
     if not manifest:
         raise ExitReason(

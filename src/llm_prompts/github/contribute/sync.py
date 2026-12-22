@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
+from llm_prompts.common.cli.display_name import display_name
+
 from ...git import worktrees
 from ...git.worktrees import (
     RECORD_HINT as _RECORD_HINT,
@@ -33,7 +35,14 @@ def copy_recorded(
     Every line it prints starts with ``[tool]``. A conflict waiting for its hand resolution leaves main as it is and the status 0.
     """
     sync = _RepoSync(
-        repo, entries, True, "", others, tool, label=f"[{tool}] ", ready_only=True
+        repo,
+        entries,
+        True,
+        "",
+        others,
+        tool,
+        label=f"[{display_name(tool)}] ",
+        ready_only=True,
     )
     status, updated = sync.copy_only()
     return status, updated, sync.branch_gone

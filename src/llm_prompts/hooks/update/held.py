@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from llm_prompts.common.cli.display_name import display_name
+
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
@@ -49,6 +51,7 @@ def held_notes(
             if (name := hold_name(source)) not in seen
         ]
     return [
-        f"[{name.removeprefix('plugin:')}] held at its installed version: {reason}"
+        f"[{display_name(name.removeprefix('plugin:'))}] "
+        f"held at its installed version: {reason}"
         for name, reason in notes
     ]

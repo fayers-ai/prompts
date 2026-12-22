@@ -8,6 +8,8 @@ from functools import partial
 from pathlib import Path
 import subprocess
 
+from llm_prompts.common.cli.display_name import display_name
+
 from ....git import worktrees
 from ..commands import _git, _pr_list
 from ..landed import _landed, _squashes, base_ref
@@ -222,7 +224,7 @@ def prune_unrecorded_targets(
     status = 0
     for name, repo, _ in targets:
         if len(targets) > 1:
-            print(f"[{name}]")
+            print(f"[{display_name(name)}]")
         status = max(status, _prune(repo, entries, delete, drop))
         if len(targets) > 1:
             print()

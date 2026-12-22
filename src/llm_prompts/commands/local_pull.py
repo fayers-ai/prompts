@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from llm_prompts.common.cli.display_name import display_name
+
 import shlex
 import subprocess
 from typing import TYPE_CHECKING, NamedTuple
@@ -51,7 +53,7 @@ def _source_test_warnings(name: str, repo: Path, test: str) -> list[str]:
     if passed:
         return []
     return [
-        f"[{name}] warning: `{test}` {problem}; undo with: git reset --keep {PRE_SYNC_REF}"
+        f"[{display_name(name)}] warning: `{test}` {problem}; undo with: git reset --keep {PRE_SYNC_REF}"
     ]
 
 
@@ -70,7 +72,7 @@ def _pull_one_local_source(
     if not (shas := unpublished(repo, UPSTREAM, worktrees.copied_identities(repo))):
         return outcome
     warning = (
-        f"[{name}] warning: main holds {len(shas)} commit(s) on no open PR"
+        f"[{display_name(name)}] warning: main holds {len(shas)} commit(s) on no open PR"
         f" ({', '.join(shas)}); drop them with:"
         f" cd {shlex.quote(str(repo))} && git reset --keep {UPSTREAM}"
     )
@@ -133,7 +135,7 @@ def _sync_local_source(
             name,
             False,
             [
-                f"[{name}] held at its version: {cli._HELD_CAUSES['source_edits_held']}",
+                f"[{display_name(name)}] held at its version: {cli._HELD_CAUSES['source_edits_held']}",
                 f"  {synced.detail}",
                 *pending,
             ],
@@ -149,18 +151,23 @@ def _sync_local_source(
             return held(synced)
         if synced.mode == "stopped":
             return _PullOutcome(
-                name, False, [f"[{name}] main not updated: {synced.detail}"]
+                name,
+                False,
+                [f"[{display_name(name)}] main not updated: {synced.detail}"],
             )
         if synced.mode == "failed":
             return _PullOutcome(
                 name,
                 False,
-                [f"[{name}] could not move to release {release}", f"  {synced.detail}"],
+                [
+                    f"[{display_name(name)}] could not move to release {release}",
+                    f"  {synced.detail}",
+                ],
                 failed="source_release_failed",
             )
         moved = [
-            f"[{name}] moved to release {release}; left {len(drops)} unreleased commit(s); undo with: git reset --keep {PRE_SYNC_REF}",
-            *(f"[{name}] {note}" for note in synced.notes),
+            f"[{display_name(name)}] moved to release {release}; left {len(drops)} unreleased commit(s); undo with: git reset --keep {PRE_SYNC_REF}",
+            *(f"[{display_name(name)}] {note}" for note in synced.notes),
         ]
         if test:
             moved += _source_test_warnings(name, repo, test)
@@ -181,22 +188,31 @@ def _sync_local_source(
             return held(synced)
         if synced.mode == "stopped":
             return _PullOutcome(
-                name, False, [f"[{name}] main not updated: {synced.detail}"]
+                name,
+                False,
+                [f"[{display_name(name)}] main not updated: {synced.detail}"],
             )
         if synced.mode == "failed":
             return _PullOutcome(
                 name,
                 False,
-                [f"[{name}] could not drop empty commits", f"  {synced.detail}"],
+                [
+                    f"[{display_name(name)}] could not drop empty commits",
+                    f"  {synced.detail}",
+                ],
                 failed="source_cleanup_failed",
             )
-        dropped = f"[{name}] dropped {len(empty)} empty copies of merged commits; undo with: git reset --keep {PRE_SYNC_REF}"
+        dropped = f"[{display_name(name)}] dropped {len(empty)} empty copies of merged commits; undo with: git reset --keep {PRE_SYNC_REF}"
         return _PullOutcome(
-            name, True, [dropped, *(f"[{name}] {note}" for note in synced.notes)]
+            name,
+            True,
+            [dropped, *(f"[{display_name(name)}] {note}" for note in synced.notes)],
         )
     pull = run_git(repo, "merge", "--ff-only", "--quiet", UPSTREAM)
     if pull.returncode == 0:
-        return _PullOutcome(name, True, [f"[{name}] pulled {count} new commit(s)"])
+        return _PullOutcome(
+            name, True, [f"[{display_name(name)}] pulled {count} new commit(s)"]
+        )
     pending: list[str] = []
     if pull.returncode == GIT_TIMED_OUT:
         synced = SyncResult("failed", detail=pull.stderr.strip())
@@ -210,24 +226,24 @@ def _sync_local_source(
             name,
             False,
             [
-                f"[{name}] {count} new commit(s) available but sync failed",
+                f"[{display_name(name)}] {count} new commit(s) available but sync failed",
                 f"  {synced.detail}",
                 *pending,
             ],
             failed="source_merge_failed",
         )
     if synced.mode == "reset":
-        message = (
-            f"[{name}] local commits already upstream; reset to {count} new commit(s)"
-        )
+        message = f"[{display_name(name)}] local commits already upstream; reset to {count} new commit(s)"
     elif synced.mode == "rebased":
-        message = f"[{name}] rebased local commits onto {count} new commit(s)"
+        message = (
+            f"[{display_name(name)}] rebased local commits onto {count} new commit(s)"
+        )
     elif synced.mode == "saved":
-        message = f"[{name}] moved main to {count} new commit(s)"
+        message = f"[{display_name(name)}] moved main to {count} new commit(s)"
         if synced.replayed:
             message += f"; replayed {synced.replayed} local commit(s)"
     else:
-        message = f"[{name}] dropped squash-merged commits"
+        message = f"[{display_name(name)}] dropped squash-merged commits"
         if synced.replayed:
             message += f"; replayed {synced.replayed} local commit(s)"
         message += f"; undo with: git reset --keep {PRE_SYNC_REF}"

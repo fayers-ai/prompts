@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from llm_prompts.common.cli.display_name import display_name
+
 import shutil
 import subprocess
 import sys
@@ -64,7 +66,7 @@ def _print_held(held: Mapping[str, Sequence[str]]) -> None:
 
     for name in held:
         print(
-            f"[{name}] held at its current version, so it may not match the "
+            f"[{display_name(name)}] held at its current version, so it may not match the "
             "others. Fix the errors above, then rerun `fai-prompts update`."
         )
     if held:

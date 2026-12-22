@@ -231,10 +231,10 @@ def test_a_failed_network_call_records_the_reason_and_logs_the_output(
     unblocked: Path, fake_subprocess: FakeSubprocess
 ) -> None:
     fake_subprocess.on_match(
-        _is_update, stdout="Checking...\n[llm-prompts] could not fetch\n", returncode=1
+        _is_update, stdout="Checking...\n[fai-prompts] could not fetch\n", returncode=1
     )
     auto_update.run()
-    assert auto_update.failure("v2") == "[llm-prompts] could not fetch"
+    assert auto_update.failure("v2") == "[fai-prompts] could not fetch"
     assert "could not fetch\n\nThe update exited with status 1.\n" in (
         unblocked / "auto-update.log"
     ).read_text(encoding="utf-8")

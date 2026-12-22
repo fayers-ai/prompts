@@ -307,7 +307,7 @@ def test_the_user_sees_each_version_change_with_its_changelog_link(
     _ReinstallDebouncer().store_notice(
         [
             (
-                "[llm-prompts] update available (v1.0.0 -> v1.1.0):\n"
+                "[fai-prompts] update available (v1.0.0 -> v1.1.0):\n"
                 "Changelog: https://example.test/CHANGELOG.md\n- feat: a thing"
             ),
             "Summarize these changes for the user.",
@@ -323,7 +323,7 @@ def test_the_user_sees_each_version_change_with_its_changelog_link(
     [note] = result.notes
     assert "feat: a thing" not in note
     [user_note] = result.user_notes
-    assert "llm-prompts" in user_note.user_text
+    assert "fai-prompts" in user_note.user_text
     assert "v1.0.0 -> v1.1.0" in user_note.user_text
     assert "Changelog: https://example.test/CHANGELOG.md" in user_note.user_text
     assert "feat: a thing" not in user_note.user_text

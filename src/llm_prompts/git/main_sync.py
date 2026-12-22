@@ -39,7 +39,8 @@ _PINNED_REF = "refs/llm-prompts/pinned"
 _LTS_REF = "refs/tags/lts"
 _COMMIT = re.compile(r"[0-9a-f]{7,40}")
 CONFLICT_BRANCH_PREFIX = "llm-prompts/conflict-"
-KEPT_STASH = "llm-prompts: edits from before a sync"
+KEPT_STASH = "fai-prompts: edits from before a sync"
+_OLD_KEPT_STASH = "llm-prompts: edits from before a sync"
 EDITS_HELD = "commit the edits, then rerun"
 _EARLIER_MAINS_IDENTITY = {
     f"GIT_{role}_{field}": value
@@ -431,7 +432,7 @@ def saved_conflicts(repo: Path) -> list[str]:
         for ref, _, subject in (
             line.partition("\t") for line in reversed(stashes.splitlines())
         )
-        if subject.endswith(KEPT_STASH)
+        if subject.endswith((KEPT_STASH, _OLD_KEPT_STASH))
     ]
 
 
@@ -762,7 +763,7 @@ def _tree_commit(repo: Path, tree: str) -> str:
         "commit-tree",
         tree,
         "-m",
-        "llm-prompts: merge-tree input",
+        "fai-prompts: merge-tree input",
         env=_EARLIER_MAINS_IDENTITY,
     ).strip()
     object_cache.remember_commit(repo, commit)
@@ -1204,7 +1205,7 @@ def _earlier_main(repo: Path, head: str) -> str:
         f"{head}^{{tree}}",
         *parents,
         "-m",
-        "llm-prompts: earlier main",
+        "fai-prompts: earlier main",
         env=_EARLIER_MAINS_IDENTITY,
     ).strip()
 
@@ -1216,7 +1217,7 @@ def _save_refs(repo: Path, earlier_main: str) -> subprocess.CompletedProcess[str
         "update-ref",
         "--create-reflog",
         "-m",
-        "llm-prompts: pre-sync",
+        "fai-prompts: pre-sync",
         "--stdin",
         input=f"update {PRE_SYNC_REF} HEAD\nupdate {EARLIER_MAINS_REF} {earlier_main}\n",
     )
