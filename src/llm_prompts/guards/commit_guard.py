@@ -68,7 +68,7 @@ from .commit.staging import (
     _stage,
     _staged_by_commit,
 )
-from .commit.gates.uncounted import note_uncounted, uncounted_text
+from .commit.gates.uncounted import BEFORE_RUN, note_run, note_uncounted, uncounted_text
 from .commit.worktree import (  # ruff: ignore[unused-import]
     _MARKS_CHARS,
     _add_mark,
@@ -104,9 +104,6 @@ _UNPARSED_RUN = "\0unparsed"
 _UNPARSED_NOTE = "The test run was not counted: the shell line did not parse (for example, an unclosed parenthesis). Run the test command alone."
 
 
-_BEFORE_RUN = "\0before run"
-
-
 _UNSTAGED_FIXES = "\0unstaged fixes"
 
 
@@ -139,13 +136,19 @@ class CommitGuard(GatePlugin):
         if (
             hook_name == CanonicalHook.POST_TOOL_USE
             and kwargs.get("tool_name") == CanonicalTool.SHELL
-            and kwargs.get("success")
         ):
-            return self._record(
-                cast("dict[str, str]", kwargs.get("parameters") or {}),
-                cast("list[str]", kwargs.get("workspace_roots") or []),
-                cast("str | None", kwargs.get("tool_result")),
+            parameters = cast("dict[str, str]", kwargs.get("parameters") or {})
+            roots = cast("list[str]", kwargs.get("workspace_roots") or [])
+            result = (
+                self._record(
+                    parameters, roots, cast("str | None", kwargs.get("tool_result"))
+                )
+                if kwargs.get("success")
+                else None
             )
+            if "action" not in parameters:
+                self._unmark(parameters.get("command", ""), roots)
+            return result
         return None
 
     def _record(
@@ -174,7 +177,7 @@ class CommitGuard(GatePlugin):
                 receipts, key = ReceiptStore(), _run_key(*run)
                 marks = receipts.update(
                     toplevel,
-                    _BEFORE_RUN,
+                    BEFORE_RUN,
                     partial(_drop_mark, key),
                 )
                 started = json.loads(marks or "{}").get(key)
@@ -206,6 +209,17 @@ class CommitGuard(GatePlugin):
             note_uncounted(repo[0], line, gate.command, _UNCHAINED)
         return None
 
+    def _unmark(self, command: str, workspace_roots: list[str]) -> None:
+        """Drop the start marks of the steps of a shell line that finished without counting."""
+        commands = _parse(command, split=True) or []
+        for index in _decided(commands, command, None, started=True):
+            step = _step(commands, index, workspace_roots)
+            if step:
+                ReceiptStore().update(
+                    step[0], BEFORE_RUN, partial(_drop_mark, _run_key(*step))
+                )
+                note_run(step[0], _run_key(*step), started=False)
+
     def _mark(self, command: str, workspace_roots: list[str]) -> None:
         """Store the repo's unstaged changes at the start of each step that may decide the shell line, keeping the latest marks per repo, so the record of a test run finds the files it changed."""
         commands = _parse(command, split=True) or []
@@ -216,9 +230,10 @@ class CommitGuard(GatePlugin):
             if step:
                 ReceiptStore().update(
                     step[0],
-                    _BEFORE_RUN,
+                    BEFORE_RUN,
                     partial(_add_mark, _run_key(*step), _unstaged(step[0])),
                 )
+                note_run(step[0], _run_key(*step), started=True)
 
     def _unparsed(self, line: str, workspace_roots: list[str]) -> HookResult | None:
         """Mark the repo's current files and return a note where an unparsed line names the repo's test command."""
@@ -416,7 +431,9 @@ class CommitGuard(GatePlugin):
                     if receipts.fresh_all(repo[0], fingerprints, _START_UNSEEN)
                     else ""
                 )
-                unparsed = unparsed or uncounted_text(receipts, repo[0], fingerprints)
+                unparsed = unparsed or uncounted_text(
+                    receipts, repo[0], fingerprints, gate.command
+                )
                 return HookResult(
                     block=f"Blocked `{shlex.join([cmd.name, *cmd.words])}`: MUST run the tests with {gate.label}{gate.scope} and see them pass on the current files before {submits}. Run it alone in its own shell call, then run {submits} in a later call. A run counts with a prefix such as `cd <dir> &&` or `timeout`, or redirected to a file. A run that is not the exact command must show its passing output in the tool result or in a file with a literal path, as a path with a shell variable set in the same command, such as `$log`, is not read. A prefix of `env` with only `-i`, `-u <name>` or `<name>=<value>` counts too. It also counts redirected and followed by an `echo` of its exit status, such as `; echo rc=$?` or `; rc=$?; echo rc=$rc`, after any `cd`, `rm`, `mkdir`, `touch` or `<name>=$(mktemp)` steps joined by `&&` and with any later steps, where the tool result shows the echoed line with status 0, such as `rc=0`, or followed by `&& echo`, `printf`, `true`, `pwd`, `ls` or `cat` writing to no file except /dev/null. Later steps after the echo count only when nothing but `&&`-joined `cd`, `rm`, `mkdir` or `touch` steps come before the run, and the run sends both stdout and stderr to a file. It doesn't count when piped or followed by anything else.{unparsed} {push_order(gate.label)}"
                 )
