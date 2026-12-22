@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { describe, test } from "vitest";
+import { describe, test, vi } from "vitest";
 import { applyStates, pinnedFor, type Link, LINK_SOURCES_CHANNEL, linkBadge, linkMarkdown, linkReason, linkUrl, parseLink } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/work/links.ts";
+import { scheduleLinkReads } from "../../../src/llm_prompts/prompts/pi/extensions/pi-context/work/link/schedule.ts";
 import { forksAgentDir, tempDir, useEnv, waitForEntry } from "../helpers.ts";
 import { load, storedFile } from "./helpers.ts";
 
@@ -181,6 +182,76 @@ process.stdin.on("end", () => process.exit(0));
 		assert.match((await wakes(2))[0].content, /a: acme\/widgets#3 has fixing PR acme\/widgets#9/);
 		issue({ comments: "11", prs: "acme/widgets#9", state: "CLOSED", closed: "true" });
 		assert.match((await wakes(3))[0].content, /a: acme\/widgets#3 closed/);
+	});
+
+	test("a link source streams updates without another read", async () => {
+		let send: ((ref: string, fields: Record<string, string>) => void) | undefined;
+		let reads = 0;
+		const review = { kind: "review", change: true, match: (ref: string) => ref === "REVIEW-42" ? ref : undefined, read: async (refs: string[]) => { reads++; return new Map(refs.map((ref) => [ref, { status: "open" }])); }, stream: (_refs: string[], onFields: typeof send) => { send = onFields; }, state: (fields: Record<string, string>) => fields.status, events: (fields: Record<string, string>) => fields.status === "merged" ? ["merged"] : [] };
+		const events = { on: () => () => {}, emit: (channel: string, data: { reply: (source: object) => void }) => channel === LINK_SOURCES_CHANNEL && data.reply(review) };
+		const { work } = await lead({ events });
+		await work({ action: "add", key: "a", text: "fix a", ref: "REVIEW-42" });
+		assert.ok(send);
+		const before = reads;
+		send("REVIEW-42", { status: "merged" });
+		assert.equal(await work({ action: "list" }), "no asks");
+		assert.equal(reads, before);
+	});
+
+	test("link sources read again at their own intervals", async () => {
+		const reads: Record<string, number> = { fast: 0, slow: 0 };
+		const source = (kind: string, interval: number) => ({ kind, interval, match: (ref: string) => ref === kind ? ref : undefined, read: async (refs: string[]) => { reads[kind]++; return new Map(refs.map((ref) => [ref, {}])); }, state: () => "open", events: () => ["open"] });
+		const sources = [source("fast", 100), source("slow", 10_000)];
+		const events = { on: () => () => {}, emit: (channel: string, data: { reply: (source: object) => void }) => { if (channel === LINK_SOURCES_CHANNEL) sources.forEach(data.reply); } };
+		const { work, ext, ctx } = await lead({ events });
+		await work({ action: "add", key: "a", text: "fix a", ref: "fast" });
+		await work({ action: "add", key: "b", text: "fix b", ref: "slow" });
+		const initial = { ...reads };
+		await ext.fire("session_start", { reason: "reload" }, ctx);
+		try {
+			await waitForEntry(() => [reads.slow], (count) => count > initial.slow, 2000);
+			const before = { ...reads };
+			await waitForEntry(() => [reads.fast], (count) => count > before.fast, 2000);
+			assert.equal(reads.slow, before.slow);
+		} finally {
+			await ext.fire("session_shutdown", {}, ctx);
+		}
+	});
+
+	test("linking another ref does not delay a source's scheduled read", async () => {
+		let reads = 0;
+		const source = { kind: "review", interval: 1000, match: (ref: string) => ref.startsWith("REVIEW-") ? ref : undefined, read: async (refs: string[]) => { reads++; return new Map(refs.map((ref) => [ref, {}])); }, state: () => "open", events: () => ["open"] };
+		const events = { on: () => () => {}, emit: (channel: string, data: { reply: (source: object) => void }) => { if (channel === LINK_SOURCES_CHANNEL) data.reply(source); } };
+		const { work, ext, ctx } = await lead({ events });
+		vi.useFakeTimers();
+		try {
+			await work({ action: "add", key: "a", text: "fix a", ref: "REVIEW-1" });
+			await ext.fire("session_start", { reason: "reload" }, ctx);
+			await vi.advanceTimersByTimeAsync(1);
+			await vi.advanceTimersByTimeAsync(500);
+			await work({ action: "add", key: "b", text: "fix b", ref: "REVIEW-2" });
+			const before = reads;
+			await vi.advanceTimersByTimeAsync(500);
+			assert.equal(reads, before + 1);
+		} finally {
+			await ext.fire("session_shutdown", {}, ctx);
+			vi.useRealTimers();
+		}
+	});
+
+	test("a long polling interval does not trigger an immediate read", async () => {
+		const source = { kind: "long", interval: 2 ** 31 + 1000, match: (ref: string) => ref === "long" ? ref : undefined, read: async () => new Map(), state: () => "open", events: () => ["open"] };
+		const events = { on: () => () => {}, emit: (channel: string, data: { reply: (source: object) => void }) => { if (channel === LINK_SOURCES_CHANNEL) data.reply(source); } };
+		await lead({ events });
+		vi.useFakeTimers();
+		try {
+			const read = vi.fn();
+			scheduleLinkReads([{ kind: "long", ref: "long" }], new Map([["long", Date.now()]]), read);
+			await vi.advanceTimersByTimeAsync(1);
+			assert.equal(read.mock.calls.length, 0);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	test("a link source another extension gives tracks its refs and ends an ask waiting on them", async () => {

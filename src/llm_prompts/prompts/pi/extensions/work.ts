@@ -23,7 +23,8 @@ import { sendNote } from "./pi-context/wake.ts";
 import { duplicateOf, idleWaiting } from "./pi-context/work/stale/rows.ts";
 import { staleMessage, type StaleAsk } from "./pi-context/work/stale/note.ts";
 import { AuthRejected, tokenRejected, useTokenNote } from "./pi-context/work/proc/token.ts";
-import { applyStates, pinnedFor, checkLink, closingIssue, firstUnread, issuesWaitable, linkBadge, linkMarkdown, linkReason, LINK_REFRESH_MS, type Link, openPrs, linksLanded, prsReady, prsUnread, prsWaitable, readStates, refLinks, resolveLink, streamed, streamStates, useLinkSources } from "./pi-context/work/links.ts";
+import { applyStates, pinnedFor, checkLink, closingIssue, firstUnread, issuesWaitable, linkBadge, linkMarkdown, linkReason, linkInterval, LINK_REFRESH_MS, type Link, openPrs, linksLanded, prsReady, prsUnread, prsWaitable, readStates, refLinks, resolveLink, streamed, streamStates, useLinkSources } from "./pi-context/work/links.ts";
+import { scheduleLinkReads } from "./pi-context/work/link/schedule.ts";
 import { useWatched } from "./pi-context/work/watch/watched.ts";
 import { active, askOf, counted, forked, type Fork, keysOf, ownForks, shownStatus, workGroups } from "./pi-context/work/rows.ts";
 import { addDiscovered } from "./pi-context/work/discover/add.ts";
@@ -198,7 +199,8 @@ export default function (pi: ExtensionAPI) {
 		told[site] = keys;
 		return changed && keys ? staleMessage(stale) : "";
 	};
-	let lastRead = 0;
+	const lastRead = new Map<string, number>();
+	let pollTimer: ReturnType<typeof setTimeout> | undefined, polling = false;
 	let reading: Promise<void> | undefined;
 	let followUp: Promise<void> | undefined;
 	let generation = 0;
@@ -223,8 +225,13 @@ export default function (pi: ExtensionAPI) {
 		}, stream.signal);
 	}
 
-	/** Reads the state of this session's tracked links once each while they have none, and the links that do not stream at most every LINK_REFRESH_MS, with tick (the refresh timer) whenever it fires, or with force at once, after any read in flight, only the links with no state yet, or with fresh also the links that look open, of only the links of `of` where given. Ends each ask waiting on PRs that all merged, tells the lead once of the wake events links newly show, with force of each link the read showed no state for, and with wake also of new stale asks, starting its turn unless the events are all QUIET_EVENTS and no queued ask can start. */
-	function refreshLinks(ctx: ExtensionContext, { force = false, wake = true, tick = false, fresh = false, of = undefined as Link[] | undefined } = {}): Promise<void> {
+	function scheduleReads(ctx: ExtensionContext): void {
+		clearTimeout(pollTimer);
+		if (polling) pollTimer = scheduleLinkReads(trackedLinks(sessionWork(ctx)), lastRead, detach(() => refreshLinks(ctx)));
+	}
+
+	/** Reads links without state and non-streaming links due for a read. A forced read reads links without state, or all links with fresh. */
+	function refreshLinks(ctx: ExtensionContext, { force = false, wake = true, fresh = false, of = undefined as Link[] | undefined } = {}): Promise<void> {
 		const started = generation;
 		if (reading) {
 			if (force && of) return reading.then(() => (started === generation ? refreshLinks(ctx, { force, wake, fresh, of }) : undefined));
@@ -235,16 +242,16 @@ export default function (pi: ExtensionAPI) {
 				});
 			return followUp ?? reading;
 		}
-		if (!force && !tick && Date.now() - lastRead < LINK_REFRESH_MS) return Promise.resolve();
-		const tracked = trackedLinks(sessionWork(ctx)).filter((link) => (!of || of.some((own) => own.kind === link.kind && own.ref === link.ref)) && (!link.events || fresh || (!force && !streamed(link))));
-		if (!tracked.length) return Promise.resolve();
-		if (!force) lastRead = Date.now();
+		const now = Date.now();
+		const tracked = trackedLinks(sessionWork(ctx)).filter((link) => (!of || of.some((own) => own.kind === link.kind && own.ref === link.ref)) && (!link.events || fresh || (!force && !streamed(link) && now - (lastRead.get(link.kind) ?? 0) >= linkInterval(link))));
+		if (!tracked.length) { scheduleReads(ctx); return Promise.resolve(); }
+		if (!force) for (const link of tracked) lastRead.set(link.kind, now);
 		reading = (async () => {
 			const states = await readStates(tracked, abort.signal).catch((error) => { if (!(error instanceof AuthRejected)) throw error; tellRejected(ctx); });
 			if (started !== generation || !states) return;
 			applyRead(ctx, states, tracked, { force, wake });
 			follow(ctx);
-		})().finally(() => (reading = undefined));
+		})().finally(() => { reading = undefined; scheduleReads(ctx); });
 		return reading;
 	}
 
@@ -318,11 +325,12 @@ export default function (pi: ExtensionAPI) {
 	pi.on("session_start", (_event, ctx) => {
 		offered = false;
 		Object.assign(told, { turn: "", reply: "" });
-		lastRead = 0;
+		lastRead.clear(); polling = true;
 		refresh(ctx);
 		follow(ctx);
+		scheduleReads(ctx);
 		clearInterval(timer);
-		timer = setInterval(detach(async () => { if (ctx.hasUI && (await addDiscovered(ctx.cwd, fileOf(ctx.cwd, ctx.sessionManager.getSessionId()), undefined, dropped))) refresh(ctx); await refreshLinks(ctx, { tick: true }); }), LINK_REFRESH_MS);
+		timer = setInterval(detach(async () => { if (ctx.hasUI && (await addDiscovered(ctx.cwd, fileOf(ctx.cwd, ctx.sessionManager.getSessionId()), undefined, dropped))) refresh(ctx); await refreshLinks(ctx); }), LINK_REFRESH_MS);
 		timer.unref();
 		unsubscribe?.();
 		unsubscribe = forkRegistry()?.onChange((run) => {
@@ -335,6 +343,7 @@ export default function (pi: ExtensionAPI) {
 		abort.abort();
 		abort = new AbortController();
 		clearInterval(timer);
+		polling = false; clearTimeout(pollTimer);
 		streamKey = "";
 		stream.abort();
 		unsubscribe?.();

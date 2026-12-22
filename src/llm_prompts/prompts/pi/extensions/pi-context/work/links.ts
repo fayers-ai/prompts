@@ -39,6 +39,10 @@ export type LinkSource = {
 	match(ref: string, kind?: string): string | undefined;
 	/** The fields of each ref it read, keyed by ref. A `comments` field flags new comments when it changes. `since` is the UTC time the earliest previous read of these refs started, if any: events since then count. */
 	read(refs: string[], signal?: AbortSignal, since?: string): Promise<Map<string, Fields | null>>;
+	/** Milliseconds between reads when the source does not stream. Defaults to LINK_REFRESH_MS. */
+	interval?: number;
+	/** Streams changes until `signal` aborts. A not-found failure counts as a miss for each ref. */
+	stream?(refs: string[], onFields: (ref: string, fields: Fields) => void, onFail: (notFound: boolean) => void, signal: AbortSignal, since?: string): void;
 	/** The short state shown next to the ask. */
 	state(fields: Fields): string;
 	/** The events the fields show, each `<name>` or `<name> <detail>`. The names are `merged`, `closed` (unmerged), `open` and those in `WAKE_TEXT`. `findings <count>` means unresolved review findings that need action, with bot-only notes left out. */
@@ -148,11 +152,6 @@ async function watchAll(source: string, args: string[], refs: string[], signal?:
 	return states;
 }
 
-type GithubSource = LinkSource & {
-	/** Starts a long-lived watch of `refs` that calls `onFields` with the fields of a ref each time one of the fields it tracks changes, until `signal` aborts. */
-	stream(refs: string[], onFields: (ref: string, fields: Fields) => void, onFail: (notFound: boolean) => void, signal: AbortSignal, since?: string): void;
-};
-
 /** Streams `refs` of `source` through the shared serve process, calling `onFields` with each event and `onFail` with whether a watch failed with a not-found. */
 function follow(args: string[], source: string, onFields: (ref: string, fields: Fields) => void, onFail: (notFound: boolean) => void, signal: AbortSignal): void {
 	serveWatch({
@@ -174,7 +173,7 @@ function follow(args: string[], source: string, onFields: (ref: string, fields: 
 }
 
 /** A GitHub link source for any repo, reading through `fai-prompts watch <source> --until <until>`, with `--since` where `since` is set, and streaming changes to `fields`. */
-const github = (kind: string, path: string, source: string, until: string, fields: string[], since = false): Omit<GithubSource, "state" | "events"> => {
+const github = (kind: string, path: string, source: string, until: string, fields: string[], since = false): Omit<LinkSource, "state" | "events"> => {
 	const sinceArgs = (time?: string) => (since && time ? ["--since", time] : []);
 	return {
 		kind,
@@ -192,13 +191,19 @@ const github = (kind: string, path: string, source: string, until: string, field
 const PR_FIELDS = ["state", "merged", "draft", "conflicts", "ci", "review_required", "labels", "head", "dequeued", "queue_failed", "idle", "blocked", "comments", "approved", "merged_any"];
 const ISSUE_FIELDS = ["state", "closed", "comments", "prs"];
 
-const GITHUB: GithubSource[] = [
+const GITHUB: LinkSource[] = [
 	{ ...github("pr", "pull", "gh-pr", "merged", PR_FIELDS, true), change: true, state: (f) => PR_STATES.find(([, test]) => test(f))?.[0] ?? "open", events: (f) => [...PR_EVENTS.filter(([, test]) => test(f)).map(([name]) => name), ...(awaitsUser(f) ? [`user-approval ${(f.head ?? "").slice(0, HEAD_LENGTH)}`] : []), ...listed("comment", f.comments)] },
 	{ ...github("issue", "issues", "gh-issue", "closed", ISSUE_FIELDS), state: (f) => (f.closed === "true" ? "closed" : "open"), events: (f) => [f.closed === "true" ? "closed" : "open", ...listed("comment", f.comments), ...listed("pr", f.prs)] },
 ];
 
-/** Whether a link's state streams from a long-lived watch, as a GitHub PR or issue does, instead of being read every LINK_REFRESH_MS. */
-export const streamed = (link: Link) => GITHUB.some((source) => source.kind === link.kind);
+/** Whether a link's source streams its state. */
+export const streamed = (link: Link) => sources().some((source) => source.kind === link.kind && source.stream);
+
+/** The interval between reads of a link's source. */
+export const linkInterval = (link: Link) => {
+	const interval = sources().find((source) => source.kind === link.kind)?.interval;
+	return interval && Number.isFinite(interval) && interval > 0 ? interval : LINK_REFRESH_MS;
+};
 
 let bus: { emit(channel: string, data: unknown): void } | undefined;
 
@@ -292,12 +297,12 @@ const now = () => new Date().toISOString().replace(/\.\d+Z$/, "Z");
 const since = (links: Link[]) => links.flatMap((link) => link.readAt ?? []).sort()[0];
 const toRead = (source: LinkSource, fields: Fields, readAt: string): Read => ({ state: source.state(fields), events: source.events(fields), comments: fields.comments, readAt });
 
-/** Streams the state of the GitHub links of `links`, with one long-lived watch per source, calling `onStates` with the read of a ref each time it changes, until `signal` aborts. A watch that fails with a not-found passes its links as `missed`. */
+/** Streams links with one watch per source until `signal` aborts. A not-found passes the source's links as `missed`. */
 export function streamStates(links: Link[], onStates: (states: Map<string, Read>, missed: Link[]) => void, signal: AbortSignal): void {
-	for (const source of GITHUB) {
+	for (const source of sources()) {
 		const own = links.filter((link) => link.kind === source.kind);
 		const refs = [...new Set(own.map((link) => link.ref))];
-		if (refs.length) source.stream(refs, (ref, fields) => onStates(new Map([[`${source.kind} ${ref}`, toRead(source, fields, now())]]), []), (notFound) => onStates(new Map(), notFound ? own : []), signal, since(own));
+		if (refs.length && source.stream) source.stream(refs, (ref, fields) => onStates(new Map([[`${source.kind} ${ref}`, toRead(source, fields, now())]]), []), (notFound) => onStates(new Map(), notFound ? own : []), signal, since(own));
 	}
 }
 
