@@ -10,8 +10,8 @@ export async function load(repo: string, files: Record<string, string> = {}, now
 	const appended: string[] = [];
 	const sent: any[] = [];
 	const called: any[] = [];
-	const run = (argv: string[], { cwd }: { cwd: string }) =>
-		argv[0] === "fai-prompts" ? Promise.resolve({ exitCode: 0, stdout: argv[3] === "eta.record_task_text" ? String(recordTaskText) : branchTypes, stderr: "" }) : new Promise((resolve) => execFile(argv[0], argv.slice(1), { cwd }, (error, stdout, stderr) => resolve({ exitCode: error ? 1 : 0, stdout, stderr })));
+	const run = (argv: string[], { cwd }: { cwd: string } = { cwd: repo }) =>
+		["mkdir", "mktemp", "mv", "rm"].includes(argv[0]) || argv[2] === "echo $PPID" ? Promise.resolve({ exitCode: 0, stdout: argv[0] === "mktemp" ? "/state/mock-claim" : "123", stderr: "" }) : argv[0] === "fai-prompts" ? Promise.resolve({ exitCode: 0, stdout: argv[3] === "eta.record_task_text" ? String(recordTaskText) : branchTypes, stderr: "" }) : new Promise((resolve) => execFile(argv[0], argv.slice(1), { cwd }, (error, stdout, stderr) => resolve({ exitCode: error ? 1 : 0, stdout, stderr })));
 	const $ = {
 		tool: { register: async () => {}, call: async (request: any) => (called.push(request), {}) },
 		command: { register: async () => {} },
@@ -23,6 +23,7 @@ export async function load(repo: string, files: Record<string, string> = {}, now
 		process: { run },
 		agent: { spawn: async (request: any) => (spawned.push(request), { model: "m", agentId: `agent${spawned.length}` }) },
 		session: {
+			id: async () => "session",
 			root: async () => repo,
 			usage: async () => ({ context: {}, promptCache: null }),
 			append: async ({ message }: any) => {

@@ -1,16 +1,16 @@
 # Issue rules
 
 These rules apply only in a repo that a `work.own_repos` pattern matches (`fai-prompts settings get work.own_repos`), or whose issues already use these fields or labels.
-Elsewhere MUST follow the repo's own issue rules.
+Elsewhere MUST follow the repo's issue rules.
 MUST NOT change `work.own_repos`.
 
 ## Content
 
-- An issue MUST hold everything anyone needs to finish it without asking, including each step only the user can do (a manual step, a secret, a login).
+- An issue MUST hold everything anyone needs to finish it without asking, including each user-only step (manual step, secret, login).
   A design-needed issue MUST state the core idea to design from.
 - MUST keep it short.
 - MUST end with `## Success criteria`: checkable bullets that say when it is done.
-  Each bullet MUST state an outcome. MUST NOT name a solution that needs design, such as a setting or UI field.
+  Each bullet MUST state an outcome, not a solution that needs design, such as a setting or UI field.
   Put candidate designs in their own `## Ideas` section, before `## Success criteria`.
 - MUST link related issues as `#<n>` in the body.
 - A pure idea without research MUST get the `idea` label (`gh label create idea -R <owner/name>` if missing).
@@ -53,13 +53,19 @@ Numeric id: `gh api repos/<owner>/<repo>/issues/<n> --jq .id`. Node id: same cal
 - MUST set a real status: it cannot clear one.
 - MUST set `Todo` on an issue picked for now, else `Backlog`. At filing, keep a workflow's Status.
 - MUST start `Todo` issues in `Target date` order, earliest first, unless the earlier one is blocked or waits on the user.
-- On starting work on an issue this part covers, MUST set `In progress` with the `setIssueStatus` call, unless it is or the issue is closed.
-- MUST set `Done` when it closes as completed, and `Not planned` when it closes as dropped.
+- On starting work on a covered issue, MUST set `In progress` with the `setIssueStatus` call, unless it is or the issue is closed.
+- MUST set `Done` on completion, `Not planned` on drop.
 - On a closed issue, MUST set only `Done` or `Not planned`. Check `gh api repos/<owner>/<repo>/issues/<n> --jq .state` first.
 - MUST NOT pick an issue where `gh api repos/<owner>/<repo>/issues/<n> --jq '.status.category, .assignees[].login'` shows category `started` or an assignee,
   or where an open PR links it. Our own linked PR sets `In progress`, so MUST check before opening it.
+{% if has_work_tool() %}
+- On starting, MUST run `work link <key> <owner>/<repo>#<n> issue`. If refused, pick another.
+  With no `work` tool or ask, MUST `gh issue comment <n> -R <owner>/<repo> --body "claim: <session>"`,
+  then read `gh api repos/<owner>/<repo>/issues/<n>/comments`. First claim wins, else pick another.
+{% else %}
 - On starting, MUST claim in the same step: `gh issue comment <n> -R <owner>/<repo> --body "claim: <session>"`,
-  then read `gh api repos/<owner>/<repo>/issues/<n>/comments`. The first claim wins. Else pick another.
+  then read `gh api repos/<owner>/<repo>/issues/<n>/comments`. First claim wins, else pick another.
+{% endif %}
 - MUST rerun this check before each push or PR creation for the issue. List its open linked PRs with
   `gh api repos/<owner>/<repo>/issues/<n>/timeline --paginate --jq '.[] | select(.event == "cross-referenced") | .source.issue | select(.pull_request and .state == "open") | .html_url'`.
   Where an open PR covers the change, MUST NOT push and MUST report that PR.

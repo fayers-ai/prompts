@@ -1,5 +1,5 @@
 // Tracks the user's asks of this session in a file with a cap on how many are in progress, shows them above the editor, and offers a new session the open asks of ended sessions in the same repo. Tracks the state of each ask's linked GitHub PRs and issues through `fai-prompts watch`, after checking through `gh api` that each exists, and of links other extensions read through the `work:link-sources` event channel, and tells the lead when a linked PR fails CI, conflicts, leaves the merge queue, gets blocked or merges, or a linked issue gets comments or a fixing PR, closes or reopens, and shows an ask waiting on a PR that waits on a review GitHub requires, or else carries the `pending:approval` label, as `approval`, telling the lead (unless `pin_user_approval` under `[work]` in config.toml is off) to pin an ask for the user's approval once two reads in a row show it at the same head. Queued asks are ordered by the Priority score of their linked issues, read through `fai-prompts issue priority`, unless moved by hand. A merge alone does not start the lead's turn.
-// Config: maxWork in pi-context/forks.json, or its value in the forks.json projects map for the directory holding the cwd (see pi-context/fork.ts). contribute (the repos ContributeGuard manages and its ready command, which the merge-queue wake note names for a PR in one of them) in pi-context/forks.json. ownRepos in pi-context/forks.json (from `own_repos` under `[work]` in config.toml): a fork or `work start` on an ask whose work is in a repo that one of these patterns matches and has no linked issue is refused with the `work link` fix, `work add` without an issue ref refuses it the same way unless the type is research, chore or fix, and the work note lists such asks. Asks are stored in work/<sha1 of the git toplevel>/<session id>.json in the pi agent directory.
+// Config: maxWork in pi-context/forks.json, or its value in the forks.json projects map for the directory holding the cwd (see pi-context/fork.ts). contribute (the repos ContributeGuard manages and its ready command, which the merge-queue wake note names for a PR in one of them) in pi-context/forks.json. ownRepos in pi-context/forks.json (from `own_repos` under `[work]` in config.toml): a fork or `work start` on an ask whose work is in a repo that one of these patterns matches and has no linked issue is refused with the `work link` fix, `work add` without an issue ref refuses it the same way unless the type is research, chore or fix, and the work note lists such asks. `work link` of an issue (also on `work add` and from a fork) is refused while another live session's doing or waiting ask links it, as is a start or wait of such a queued ask. Asks are stored in work/<sha1 of the git toplevel>/<session id>.json in the pi agent directory.
 // Env: PI_CONTEXT_CHILD (set in a delegate, which tracks no asks), PI_CONTEXT_WORK_FILE and PI_CONTEXT_WORK_KEY (set in a fork that staffs an ask: its work tool may link, unlink, wait on pr and done that one ask, under a lock file next to the ask file), PI_CONTEXT_STREAM_RETRY_MS (how long after a failed link stream it starts again, 30000 by default)
 // Keys: ctrl+shift+l expands or collapses the work list, collapsed by default to one line that names the asks waiting on approval and with failed CI.
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
@@ -18,6 +18,7 @@ import { collapsedMeta, registerWorkCollapse } from "./pi-context/work/view/coll
 import { endedWork, pickup } from "./pi-context/work/ended.ts";
 import { keysMissingIssue, missingIssueNote, useIssueNotes } from "./pi-context/work/issue-note.ts";
 import { rankQueue } from "./pi-context/work/rank/priority.ts";
+import { claimIssue, holdsIssues, isClaimRefusal } from "./pi-context/work/claim/claim.ts";
 import { useOpenLinks } from "./pi-context/work/open-link.ts";
 import { sendNote } from "./pi-context/wake.ts";
 import { duplicateOf, idleWaiting } from "./pi-context/work/stale/rows.ts";
@@ -300,10 +301,13 @@ export default function (pi: ExtensionAPI) {
 	function linkForkRefLocked(ctx: ExtensionContext, run: { work?: string }, file: string, found: Link[]): boolean {
 		const rows = readFile(file).rows;
 		const row = rows.find((candidate) => candidate.key === run.work);
-		const added = row ? newLinks(row, rows, found) : [];
-		if (!row || !added.length) return false;
-		row.links = [...(row.links ?? []), ...added];
-		writeFile(file, rows);
+		if (!row) return false;
+		const added: Link[] = [];
+		for (const link of newLinks(row, rows, found)) {
+			try { claimIssue(file, link, () => { added.push(link); row.links = [...(row.links ?? []), link]; writeFile(file, rows); }); }
+			catch (error) { if (!isClaimRefusal(error)) throw error; ctx.ui?.notify?.(`${error.message}. Not linked to ${row.key}`, "warning"); }
+		}
+		if (!added.length) return false;
 		detach(refreshLinks)(ctx, { force: true });
 		return true;
 	}
@@ -413,7 +417,8 @@ export default function (pi: ExtensionAPI) {
 					const missing = missingIssueNote(added, path.resolve(ctx.cwd, params.target ?? ""));
 					if (missing) throw new Error(`${missing} Or add it with ref <owner/repo>#<n> and kind issue${added.type === "review" ? ", or type review adds with a PR as ref (<owner/repo>#<n>, kind pr)" : ""}. Or pass \`target\` as the repo checkout the work is in. An ask with no tracker item, such as an investigation, sweep or retrospective, adds with type research or chore, and a small fix adds with type fix.`);
 					rows.splice(row ? rows.indexOf(row) : rows.length, row ? 1 : 0, added);
-					save();
+					if (link) claimIssue(file, added.links ?? [], save);
+					else save();
 					const note = link ? await verify(link, true, `. ${key} was added without the link`) : "";
 					if (link) await refreshLinks(ctx, { force: true, wake: false });
 					return reply(`${status === "doing" ? `started ${key} (${active(rows)}/${cap})` : capLine(rows, key)}${note}`);
@@ -421,15 +426,18 @@ export default function (pi: ExtensionAPI) {
 				const source = row || params.action === "wait" || params.action === "move" ? undefined : endedWork(ctx).find((ended) => ended.rows.some((candidate) => candidate.key === key && candidate.status !== "done"));
 				if (source) {
 					const adopted = source.rows.find((candidate) => candidate.key === key)!;
-					writeFile(source.file, source.rows.filter((candidate) => candidate !== adopted), source.pid);
-					if (params.action === "start") {
-						const status = active(rows) < cap ? "doing" : "queued";
-						rows.push({ ...adopted, closeout: undefined, status, at: Date.now() });
-						save();
-						return reply(status === "doing" ? `started ${key} (${active(rows)}/${cap})` : capLine(rows, key));
-					}
-					row = { ...adopted, closeout: undefined, status: "queued" };
+					const drop = () => writeFile(source.file, source.rows.filter((candidate) => candidate !== adopted), source.pid);
+					const status = params.action === "start" && active(rows) < cap ? "doing" : "queued";
+					row = { ...adopted, closeout: undefined, status, ...(params.action === "start" ? { at: Date.now() } : {}) };
 					rows.push(row);
+					if (params.action === "done" || params.action === "drop") drop();
+					else {
+						claimIssue(file, adopted.links ?? [], () => {
+							save();
+							drop();
+						});
+						if (params.action === "start") return reply(status === "doing" ? `started ${key} (${active(rows)}/${cap})` : capLine(rows, key));
+					}
 				}
 				if (!row) {
 					const own = (forkRegistry()?.all() ?? []).find((fork) => fork.name === key && askOf(rows, fork));
@@ -446,7 +454,8 @@ export default function (pi: ExtensionAPI) {
 					row.unlinked = (row.unlinked ?? []).filter((ref) => ref !== link.ref).concat(params.action === "unlink" ? link.ref : []);
 					if (!row.unlinked.length) delete row.unlinked;
 					const landed = landAsks(rows, ctx);
-					save();
+					if (params.action === "link") claimIssue(file, link, save);
+					else save();
 					const note = params.action === "link" ? await verify(link, added) : "";
 					if (params.action === "link") await refreshLinks(ctx, { force: true, wake: false });
 					return reply(`${params.action === "link" ? "linked" : "unlinked"} ${key} ${params.action === "link" ? "to" : "from"} ${linkMarkdown(link)}${note}${landed && `\n${landed}`}`);
@@ -473,9 +482,9 @@ export default function (pi: ExtensionAPI) {
 				if (params.action === "wait" && params.on === "pr") {
 					const found = ownForks(row, rows, (forkRegistry()?.all() ?? []).filter((fork) => fork.endedAt)).flatMap((fork) => refLinks(fork.replyRef));
 					const added = newLinks(row, rows, found);
-					if (added.length) {
-						row!.links = [...(row!.links ?? []), ...added];
-						save();
+					for (const link of added) {
+						try { claimIssue(file, link, () => { row!.links = [...(row!.links ?? []), link]; save(); }); }
+						catch (error) { if (!isClaimRefusal(error)) throw error; ctx.ui?.notify?.(`${error.message}. Not linked to ${key}`, "warning"); }
 					}
 				}
 				if (params.action === "wait" && params.on === "pr" && row.links?.some((link) => !link.events) && (await refreshLinks(ctx, { force: true, wake: false }).then(() => rows.splice(0, rows.length, ...readFile(file).rows)))) row = rows.find((candidate) => candidate.key === key)!;
@@ -486,6 +495,7 @@ export default function (pi: ExtensionAPI) {
 				const refusal = params.action === "wait" && (params.on === "pr" ? !prsWaitable(row.links) && !issuesWaitable(row.links) && `${key} needs linked PRs or other change links that all read open or merged. \`work link ${key} <ref>\`, then \`work wait ${key} on pr\`, or unlink a closed one, first. Where another ask's change carries its fix, \`work drop\` it and give its goal to that ask's fork. Else ${keep}` : !openAsks(branchOf(ctx.sessionManager) as never).length && `${key}: no pinned ask is open. Pin the user's decision with the asks tool (action add) first, then call work wait. Never pin a placeholder ask for a decision the user cannot act on yet. Where the ask waits on another ask's fix, not the user, \`work link ${key} <owner/repo>#<n> pr\`, then \`work wait ${key} on pr\`, or \`work drop\` it and give its goal to that ask's fork. Else ${keep}`);
 				if (params.action === "done" && row.type !== "review" && openPrs(row.links).length) throw new Error(`${key} links open PR ${openPrs(row.links).join(", ")}: call work with action=wait, key=${key}, on=pr. The ask ends by itself when the PR merges. Use work drop only to abandon it.`);
 				if (refusal) throw new Error(refusal);
+				const held = holdsIssues(row);
 				if (params.action === "drop" && dropped.add(key)) { rows.splice(rows.indexOf(row), 1); if (row.discovered) dropSkip(ctx.cwd, discoveredRef(row)); }
 				else if (params.action === "start") {
 					if (row.status === "waiting") { if (!forked(row, rows)) row.closeout = true; }
@@ -510,7 +520,7 @@ export default function (pi: ExtensionAPI) {
 				if (params.action === "wait") for (const link of row.links ?? []) link.seen = link.comments;
 				row.at = Date.now();
 				const landed = params.action === "wait" ? landAsks(rows, ctx) : "";
-				save();
+				!held && holdsIssues(row) ? claimIssue(file, row.links ?? [], save) : save();
 				if (params.action === "start") return reply(`started ${key}${row.closeout ? " to close it out, outside the cap" : ""} (${active(rows)}/${cap})`);
 				const left = ["drop", "done"].includes(params.action) ? (forkRegistry()?.live() ?? []).filter((fork) => fork.work === key).map((fork) => fork.name) : [];
 				return reply(landed || `${rewait}${params.action === "drop" ? "dropped" : params.action === "done" ? "done" : shownStatus(row) === "approval" ? "waiting on the user's approval:" : row.on ? "waiting on CI, review or merge:" : "waiting on the user:"} ${key}.${left.length ? ` Live forks still on it: ${left.join(", ")}. Move or end them.` : ""}${params.action === "done" ? " Report its outcome to the user in this reply." : ""}${nextLine(rows, ctx)}`);

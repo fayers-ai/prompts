@@ -1,6 +1,7 @@
-// Adds the work tool to track the user's asks of this session, at most the work cap (maxWork in watchers.json) in progress, lands an ask that waits on its PRs once they all merge, starts an ask that waits on its issues to close it out once they all close, each with a note on the next prompt, and gives the status shortcut its work groups.
+// Adds the work tool to track the user's asks of this session, at most the work cap (maxWork in watchers.json) in progress, lands an ask that waits on its PRs once they all merge, starts an ask that waits on its issues to close it out once they all close, each with a note on the next prompt, refuses a link to an issue, or a start of an ask that links one, while another live session's doing or waiting ask links it, and gives the status shortcut its work groups.
 import { group } from '../../core/status.js'
 import { forkTasks } from '../agents/fork.js'
+import { heldBy, publish } from './claim.js'
 
 const CONFIG_FILE = new URL('../../watchers.json', import.meta.url).pathname
 const DEFAULT_CAP = 3
@@ -20,6 +21,8 @@ const keys = (list) => list.map(({ key }) => key).join(', ')
 const line = (row) => `${row.key}: ${row.text}`
 const linkLines = (row) => row.links.map(({ ref, kind }) => `  ${kind ?? 'link'} ${ref}`)
 const linked = (row, type) => row.links.filter(({ kind }) => kind === type)
+const holds = (row) => row.status === 'doing' || row.status === 'waiting'
+const heldIssues = () => rows.filter(holds).flatMap((row) => linked(row, 'issue').map(({ ref }) => ({ key: row.key, ref })))
 
 function nextLine() {
   const [next] = of('queued')
@@ -60,16 +63,58 @@ function need(key) {
   return row
 }
 
+/** Links `link` to `row`, or throws where it is an issue another live session holds. Publishes before it reads, so two sessions never both link one. */
+async function claimLink($, row, link) {
+  const before = row.links
+  row.links = [...before.filter((each) => each.ref !== link.ref), link]
+  if (link.kind !== 'issue') return
+  try {
+    await publish($, heldIssues())
+    const refusal = await heldBy($, link.ref)
+    if (refusal) throw new Error(refusal)
+  } catch (error) {
+    row.links = before
+    await publish($, heldIssues())
+    throw error
+  }
+}
+
+/** Applies `change`, which starts `row`, or undoes it and throws where another live session holds one of its issues. */
+async function claimStart($, row, change) {
+  const before = { ...row }
+  Object.assign(row, change)
+  const issues = linked(row, 'issue')
+  if (holds(before) || !issues.length) return
+  try {
+    await publish($, heldIssues())
+    for (const { ref } of issues) {
+      const refusal = await heldBy($, ref)
+      if (refusal) throw new Error(refusal)
+    }
+  } catch (error) {
+    Object.assign(row, before)
+    await publish($, heldIssues())
+    throw error
+  }
+}
+
 async function addWork($, { key, text, ref, kind }) {
   if (!KEY_PATTERN.test(key ?? '')) throw new Error('key must be a short lowercase slug, such as fix-login.')
   if (!text) throw new Error('add needs the text of the ask.')
   const existing = find(key)
   if (existing && existing.status !== 'done') throw new Error(`${key} is already ${existing.status}. Pick another key, or start, done or drop it.`)
-  const links = ref ? [await parseLink($, ref, kind)] : []
+  const link = ref ? await parseLink($, ref, kind) : undefined
   const doing = active() < cap
   const busy = of('doing').filter((row) => !row.closeout)
   if (existing) rows.splice(rows.indexOf(existing), 1)
-  rows.push({ key, text, status: doing ? 'doing' : 'queued', links })
+  const row = { key, text, status: doing ? 'doing' : 'queued', links: [] }
+  rows.push(row)
+  if (link) {
+    await claimLink($, row, link).catch((error) => {
+      rows.splice(rows.indexOf(row), 1, ...(existing ? [existing] : []))
+      throw error
+    })
+  }
   if (doing) return `started ${key} (${active()}/${cap})`
   return `queued ${key}. Tell the user: We're already working on ${busy.length} things: ${keys(busy)}. I've queued ${key} and will start it when one finishes.`
 }
@@ -82,7 +127,7 @@ async function startWork($, { key }) {
     return `started ${key} to close it out, outside the cap (${active()}/${cap})`
   }
   if (active() >= cap) throw new Error(`at the cap of ${cap}: finish or wait an ask first. Doing: ${keys(of('doing').filter((each) => !each.closeout))}.`)
-  Object.assign(row, { status: 'doing', closeout: false })
+  await claimStart($, row, { status: 'doing', closeout: false })
   return `started ${key} (${active()}/${cap})`
 }
 
@@ -107,11 +152,11 @@ async function waitWork($, { key, on = 'user' }) {
     const states = prs.length ? ['OPEN', 'MERGED'] : ['OPEN']
     const unread = tracked.filter(({ state }) => !states.includes(state))
     if (unread.length) throw new Error(`${key}: ${unread.map(({ ref }) => ref).join(', ')} did not read ${states.join(' or ').toLowerCase()}.`)
-    Object.assign(row, { status: 'waiting', on: 'pr', closeout: false })
+    await claimStart($, row, { status: 'waiting', on: 'pr', closeout: false })
     return `${prs.length ? 'waiting on CI, review or merge' : 'waiting on its issues to close'}: ${key}.${nextLine()}`
   }
   if (!pinnedAsks().length) throw new Error(`${key}: no pinned ask is open. Pin the user's decision with the asks tool (action add) first, then call work wait, keep the ask doing with a fork on it, or \`work drop\` it.`)
-  Object.assign(row, { status: 'waiting', on: undefined, closeout: false })
+  await claimStart($, row, { status: 'waiting', on: undefined, closeout: false })
   return `waiting on the user: ${key}.${nextLine()}`
 }
 
@@ -130,7 +175,7 @@ async function linkWork($, { key, ref, kind }) {
   const row = need(key)
   if (!ref) throw new Error('link needs a ref.')
   const link = await parseLink($, ref, kind)
-  row.links = [...row.links.filter((each) => each.ref !== link.ref), link]
+  await claimLink($, row, link)
   return `linked ${key} to ${link.ref}.`
 }
 
@@ -196,6 +241,7 @@ export async function landMerged($) {
     if (!tracked.length || !states.every((state) => state === (prs.length ? 'MERGED' : 'CLOSED'))) continue
     if (prs.length) {
       Object.assign(row, { status: 'done', on: undefined })
+      await publish($, heldIssues())
       notes.push(`work: done ${row.key}, its PRs merged.${nextLine()}`)
     } else {
       Object.assign(row, { status: 'doing', on: undefined, closeout: true })
@@ -209,6 +255,11 @@ export function addWorkNote(e) {
 }
 
 export async function registerTools($) {
+  try {
+    await publish($, heldIssues())
+  } catch (error) {
+    $.ui.toast(`Cannot clear stale work claims: ${error.message}`)
+  }
   try {
     cap = JSON.parse(await $.fs.read(CONFIG_FILE)).maxWork ?? DEFAULT_CAP
   } catch {
@@ -266,6 +317,7 @@ export function register(on, openAsks) {
   on('tool.call', { tool: 'mcp__fai__work' }, async ($, e) => {
     try {
       const result = await runWork($, e)
+      await publish($, heldIssues())
       $.ui.invalidate('ui.render')
       return { result }
     } catch (error) {
