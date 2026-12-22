@@ -6,6 +6,7 @@ import { replyText } from "../reply.ts";
 import { type Event, type Landing, PUSH_REMOTE, type Worktree } from "../merge.ts";
 import { type Run, type RunState, sessionFileOf } from "../registry.ts";
 import type { Turn, Usage } from "../runner.ts";
+import { inPlaceNote } from "./dir/in-place.ts";
 import { checkoutNotes } from "./dir/notes.ts";
 
 export const readText = (file: string) => {
@@ -47,9 +48,9 @@ const warnings = (tree: Worktree) => `${tree.held ? ` Warning: your worktree hol
 /** Tells a team how to give a writer member its branch. */
 const TEAM_BRANCH_NOTE = " A writer member gets its own branch fork/<name> unless you pass branch, and cannot push your branch, so fork it with branch set. For another repo, pass target, branch and base, never a clone inside your worktree.";
 
-/** Tells a writer where its commits land, that it must not name its own checkout or other worktrees, and which files its `task` names are near the file-length limit, or that it writes in place in `dir`, which is not a git checkout. Empty for a reader. */
+/** Tells a writer where its commits land, that it must not name its own checkout or other worktrees, and which files its `task` names are near the file-length limit, or that it writes in place in `dir`, a linked worktree or a directory that is not a git checkout. Empty for a reader. */
 export const worktreeLine = (tree?: Worktree, dir?: string, task = "", team = false) =>
-	tree ? `Your worktree: ${tree.path}. ${tree.own ? `Your branch is ${tree.branch}, from ${tree.base.startsWith(`${PUSH_REMOTE}/`) ? "" : "the local branch "}${tree.base}. Push it to ${PUSH_REMOTE}: in a contribute repo, open the PR with \`fai-prompts contribute open\`.${team ? TEAM_BRANCH_NOTE : ""}${tree.backup ? ` The old local ${tree.branch} held commits ${tree.base} lacks, so it is kept as ${tree.backup}: report that name.` : ""}` : `Your commits land on ${tree.branch} in ${tree.repo} when you finish.${warnings(tree)}`} Do not name ${tree.repo} or other worktrees in commands.\n${checkoutNotes(tree, task)}` : dir ? `${dir} is not a git checkout, so you have no worktree: write in place there. Nothing lands.\n` : "";
+	tree ? `Your worktree: ${tree.path}. ${tree.own ? `Your branch is ${tree.branch}, from ${tree.base.startsWith(`${PUSH_REMOTE}/`) ? "" : "the local branch "}${tree.base}. Push it to ${PUSH_REMOTE}: in a contribute repo, open the PR with \`fai-prompts contribute open\`.${team ? TEAM_BRANCH_NOTE : ""}${tree.backup ? ` The old local ${tree.branch} held commits ${tree.base} lacks, so it is kept as ${tree.backup}: report that name.` : ""}` : `Your commits land on ${tree.branch} in ${tree.repo} when you finish.${warnings(tree)}`} Do not name ${tree.repo} or other worktrees in commands.\n${checkoutNotes(tree, task)}` : dir ? inPlaceNote(dir) : "";
 
 /** A note for the lead when a fork that waited for another fork's first request still wrote its prefix instead of reading it: `first` is its first request, `waited` whether it held for a fork with the same prefix, `missTokens` the write size that counts. A fork that was first with its prefix has no note. */
 export const firstMissNote = (first: Usage | undefined, waited: boolean, missTokens: number): string | undefined =>

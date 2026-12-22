@@ -97,12 +97,13 @@ export function rehomeSession(session: string, cwd: string): void {
 
 type Tree = NonNullable<Run["tree"]>;
 
-/** The worktree a resumed run works in: its kept one, or a new one for a writer that started without it (a summary fork that was lost before its worktree existed). */
+/** The worktree a resumed run works in: its kept one, or a new one for a writer that started without it (a summary fork that was lost before its worktree existed). None for a writer that works in place in a worktree it was given. */
 export async function resumeTree(registry: Registry, run: Run, writes: boolean, dir: string, root: string): Promise<Tree | undefined> {
 	if (run.tree) {
 		await restoreWorktree(run.tree, root);
 		return run.tree;
 	}
+	if (run.worktree && fs.existsSync(run.worktree)) return undefined;
 	const checkout = writes ? await checkoutOf(path.resolve(dir), true) : undefined;
 	const tree = checkout ? await createWorktree(checkout, root, run.name, run.own) : undefined;
 	if (tree) registry.update(run.id, { worktree: tree.path, branch: tree.branch, tree });

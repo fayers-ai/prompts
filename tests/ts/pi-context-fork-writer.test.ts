@@ -422,6 +422,56 @@ describe("fork tool", () => {
 			assert.equal(git(repo, "status", "--porcelain"), "");
 		});
 
+		test("with a linked worktree as target works in that worktree, keeps its commits on its branch and never removes it", async () => {
+			const tree = path.join(fs.realpathSync(tempDir("pi-context-inplace")), "kept");
+			git(repo, "worktree", "add", "-q", "-b", "kept-inplace", tree);
+			fs.writeFileSync(path.join(tree, "uncommitted.txt"), "mine");
+			const before = git(repo, "rev-parse", "HEAD");
+			const { tool, appended } = await fork({ task: "STUB_WRITE", role: "writer", name: "inplace", target: tree }, repo);
+			const prompt = (appended[0][1] as { text: string }).text;
+			assert.equal(JSON.parse(prompt.split("\n")[1]).worktree, tree);
+			assert.match(prompt, new RegExp(`${tree} is a linked git worktree, so you have no worktree of your own: write in place there\\.`));
+			assert.equal(git(tree, "log", "-1", "--format=%s", "kept-inplace"), "write");
+			assert.equal(git(tree, "status", "--porcelain"), "");
+			assert.equal(git(repo, "branch", "--list", "fork/inplace"), "");
+			assert.equal(git(repo, "rev-parse", "HEAD"), before);
+			assert.doesNotMatch(tool.details.digest, /\[merge:/);
+			const { tools, ctx } = await start({ task: "STUB_WRITE", role: "writer", name: "again", target: tree }, repo);
+			const run = () => registryOf().all().find((candidate) => candidate.name === "again")!;
+			await eventually(() => !isLive(run()));
+			await tools.fork_resume.execute("r", { name: "again", task: "STUB_WRITE" }, undefined, undefined, ctx);
+			await eventually(() => isLive(run()) || run().state !== "done");
+			await eventually(() => !isLive(run()));
+			assert.equal(git(tree, "log", "--format=%s", "kept-inplace", "-3").split("\n").filter((subject) => subject === "write").length, 3);
+			registryOf().update(run().id, { state: "lost" });
+			await tools.fork_resume.execute("r2", { name: "again" }, undefined, undefined, ctx);
+			await eventually(() => !isLive(run()));
+			assert.deepEqual([run().tree, run().worktree], [undefined, tree]);
+			assert.equal(git(repo, "branch", "--list", "fork/again"), "");
+			assert.equal(fs.existsSync(tree), true);
+		});
+
+		test("refuses a second live writer in a linked worktree another writer works in place in", async () => {
+			const tree = path.join(fs.realpathSync(tempDir("pi-context-inplace-twice")), "shared");
+			git(repo, "worktree", "add", "-q", "-b", "shared-inplace", tree);
+			const { tools, ctx } = await start({ task: "STUB_HANG", role: "writer", name: "first", target: tree }, repo);
+			const second = await fork({ task: "STUB_WRITE", role: "writer", name: "second", target: tree }, repo);
+			assert.match(String(second.tool), /fork first already writes in place in .*shared/);
+			assert.equal(git(repo, "branch", "--list", "fork/second"), "");
+			await tools.fork_cancel.execute("c", { name: "first" }, undefined, undefined, ctx);
+			assert.equal(fs.existsSync(tree), true);
+		});
+
+		test("refuses a second live writer in a linked worktree while the first, a cold fork, still writes its summary", async () => {
+			const tree = path.join(fs.realpathSync(tempDir("pi-context-inplace-cold")), "shared");
+			git(repo, "worktree", "add", "-q", "-b", "shared-cold", tree);
+			const { tools, ctx } = await start({ task: "STUB_HANG", role: "writer", name: "coldfirst", target: tree, mode: "cold" }, repo, undefined, undefined, undefined, () => new Promise<string>(() => undefined));
+			const second = await fork({ task: "STUB_WRITE", role: "writer", name: "coldsecond", target: tree }, repo);
+			assert.match(String(second.tool), /fork coldfirst already writes in place in .*shared/);
+			await tools.fork_cancel.execute("c", { name: "coldfirst" }, undefined, undefined, ctx);
+			assert.equal(git(repo, "branch", "--list", "fork/coldfirst"), "");
+		});
+
 		test("a writer with an unknown tier fails before it creates a worktree", async () => {
 			const { tool } = await fork({ task: "STUB_WRITE", role: "writer", name: "badtier", model: "nosuch" }, repo);
 			assert.match(String(tool), /unknown model tier nosuch/);
