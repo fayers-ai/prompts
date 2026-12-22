@@ -13,11 +13,8 @@ from pathlib import Path
 from llm_prompts.benchmark.agents.adapter import USER_CONFIG
 from llm_prompts.benchmark.agents.claude import (
     USER_ANSWER,
-    USER_SETTINGS,
     ClaudeAdapter,
-    login_settings,
 )
-from llm_prompts.benchmark.agents.files import write_json
 from llm_prompts.benchmark.agents.pi import USER_USAGE, PiAdapter
 from llm_prompts.benchmark.agents.pi_stream import USAGE_KEYS
 from llm_prompts.install import pi_provider_extensions
@@ -63,15 +60,15 @@ def main() -> int:
         )
         config = json.loads((agent_dir / USER_CONFIG).read_text())
         agent = ClaudeAdapter() if claude else PiAdapter()
-        if claude:
-            write_json(agent_dir / USER_SETTINGS, login_settings(agent_dir))
-            extra = ["--settings", str(agent_dir / USER_SETTINGS)]
-        else:
-            extra = [
+        extra = (
+            []
+            if claude
+            else [
                 arg
                 for path in pi_provider_extensions(agent_dir)
                 for arg in ("-e", path)
             ]
+        )
         result = subprocess.run(
             [*agent.judge_argv(SYSTEM), *extra, "--model", str(config["model"])],
             input=user_prompt(config, payload["tool_input"] if claude else payload),

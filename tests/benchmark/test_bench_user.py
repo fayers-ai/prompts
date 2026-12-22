@@ -19,7 +19,6 @@ from benchmark.traces import make_trace
 from llm_prompts.benchmark.agents import AGENTS
 from llm_prompts.benchmark.agents import pi as pi_agent
 from llm_prompts.benchmark.agents.adapter import USER_CONFIG
-from llm_prompts.benchmark.agents.claude import USER_SETTINGS
 from llm_prompts.benchmark.guard import user
 from llm_prompts.benchmark.types import DEFAULT_GATE, Scenario, Tokens
 
@@ -458,8 +457,6 @@ def test_the_benchmark_user_denies_ask_user_question_with_the_answer(
     reason: str,
 ) -> None:
     (tmp_path / USER_CONFIG).write_text(json.dumps({"prompt": "x", "model": "haiku"}))
-    login = {"awsCredentialExport": "creds", "env": {"AWS_REGION": "r"}}
-    (tmp_path / "settings.json").write_text(json.dumps({**login, "hooks": {}}))
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))
     monkeypatch.setattr(sys, "argv", ["user.py", "claude"])
     payload = {"tool_name": "AskUserQuestion", "tool_input": ASK}
@@ -478,18 +475,15 @@ def test_the_benchmark_user_denies_ask_user_question_with_the_answer(
     assert reason in output["permissionDecisionReason"]
     argv, prompt = calls[0]
     assert argv[:2] == ["claude", "-p"]
-    settings = tmp_path / USER_SETTINGS
-    assert argv[-4:] == ["--settings", str(settings), "--model", "haiku"]
-    assert json.loads(settings.read_text()) == login
-    assert settings.stat().st_mode & 0o777 == 0o600
+    assert argv[-2:] == ["--model", "haiku"]
+    assert "--safe-mode" in argv and "--settings" not in argv
     assert "Which timeout?" in prompt and "30s" in prompt
 
 
-def test_a_timed_out_benchmark_user_denies_without_the_settings(
+def test_a_timed_out_benchmark_user_denies_with_the_timeout(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     (tmp_path / USER_CONFIG).write_text(json.dumps({"prompt": "x", "model": "haiku"}))
-    (tmp_path / "settings.json").write_text(json.dumps({"apiKeyHelper": "secret"}))
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))
     monkeypatch.setattr(sys, "argv", ["user.py", "claude"])
     payload = {"tool_name": "AskUserQuestion", "tool_input": ASK}
@@ -501,7 +495,6 @@ def test_a_timed_out_benchmark_user_denies_without_the_settings(
         "permissionDecisionReason"
     ]
     assert "TimeoutExpired" in reason
-    assert "secret" not in reason and "settings" not in reason
 
 
 @pytest.mark.parametrize(

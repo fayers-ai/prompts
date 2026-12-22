@@ -51,7 +51,6 @@ from llm_prompts.benchmark.types import (
 DELEGATION_TOOLS = "Agent,Task"
 ASK_TOOL = "AskUserQuestion"
 USER_HOOK_TIMEOUT_S = 150
-USER_SETTINGS = "bench-user-settings.json"
 USER_ANSWER = (
     "The user answered your question: {}. Use this answer and do not ask again."
 )
@@ -95,12 +94,6 @@ def _claude_json(live: Path, home: Path) -> Path | None:
 
 def _points_into_live(value: JsonValue) -> bool:
     return isinstance(value, str) and any(marker in value for marker in live_markers())
-
-
-def login_settings(config_dir: Path) -> dict[str, JsonValue]:
-    """Return the login keys and env of the Claude settings in ``config_dir``."""
-    settings = read_json(config_dir / "settings.json", strict=False)
-    return {k: settings[k] for k in (*CLAUDE_SETTINGS_KEYS, "env") if k in settings}
 
 
 def _claude_settings(live: Path, home: Path) -> Path | None:
@@ -210,7 +203,7 @@ class ClaudeAdapter:
     def judge_argv(self, system_prompt: str) -> list[str]:
         return [
             ClaudeCode.cli().binary, "-p", "--output-format", "json", "--no-session-persistence", "--tools", "",
-            "--setting-sources", "", "--disable-slash-commands", "--strict-mcp-config",
+            "--safe-mode",
             "--system-prompt", system_prompt,
         ]  # fmt: skip
 
