@@ -80,6 +80,7 @@ def test_check_prints_values_with_defaults(
         "asks.max_pending = 10 (default)\n"
         "work.pin_user_approval = true (default)\n"
         "work.max_in_flight = 3 (default)\n"
+        "work.max_discovered = 5 (default)\n"
         "work.own_repos = [] (default)\n"
         "work.issue_sources = [] (default)\n"
         'eta.branch_types = ["fix=fix", "bugfix=fix", "feat=feature", '

@@ -353,6 +353,7 @@ def fork_limits_json() -> str:
         "afkFactor": afk_factor(),
         "afkMaxWork": configured("afk.max_work"),
         "maxPendingAsks": configured("asks.max_pending"),
+        "maxDiscovered": configured("work.max_discovered"),
         "afkMaxPendingAsks": configured("afk.max_pending_asks"),
         "maxLive": configured("forks.max_live"),
         "maxReaders": configured("forks.max_readers"),

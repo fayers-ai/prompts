@@ -23,6 +23,7 @@
 	"maxPendingAsks": 10,
 	"pinUserApproval": true,
 	"maxWork": 3,
+	"maxDiscovered": 5,
 	"afkMaxWork": 10,
 	"afkMaxPendingAsks": 5,
 	"collapseTurns": false

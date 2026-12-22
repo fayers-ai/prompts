@@ -66,3 +66,9 @@ export function forkSettings(pi: ExtensionAPI, ctx?: ExtensionContext): { mcpPro
 }
 
 /** Archives the full session outside the usage store and retains only the delegate's entries for accounting. */
+
+/** The most queued asks that discovery adds for issues: `maxDiscovered` of the installed `pi-context/forks.json`, where 0 turns it off. */
+export const maxDiscovered = (agentDir = getAgentDir()) => {
+	const value = installedValue("maxDiscovered", agentDir);
+	return Number.isInteger(value) && (value as number) >= 0 ? (value as number) : settingDefault("maxDiscovered");
+};

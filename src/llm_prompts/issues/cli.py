@@ -191,8 +191,9 @@ def _preview(args: argparse.Namespace) -> None:
 
 
 def _discover(_args: argparse.Namespace) -> None:
-    prs = discover.own_prs(configured_list(OWN_REPOS))
-    print(json.dumps({"prs": prs}))
+    patterns = configured_list(OWN_REPOS)
+    prs = discover.own_prs(patterns)
+    print(json.dumps({"prs": prs, "issues": discover.own_issues(patterns)}))
 
 
 def sighting_hash(repo: str, component: str, kind: str) -> str:
