@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import UserDict
+import json
 
 from conftest import FakeSubprocess, run_cli, watch_timeout
 import pytest
@@ -23,8 +24,19 @@ class MergeOnEventsRead(UserDict[str, object]):
         return super().__getitem__(path)
 
 
+def queue_entry(fake_subprocess: FakeSubprocess, entry: object) -> None:
+    pull = {"mergeQueueEntry": entry}
+    fake_subprocess.on(
+        "gh",
+        "api",
+        "graphql",
+        stdout=json.dumps({"data": {"repository": {"pullRequest": pull}}}),
+    )
+
+
 @pytest.fixture
 def github(fake_subprocess: FakeSubprocess) -> FakeGithub:
+    queue_entry(fake_subprocess, None)
     return FakeGithub(fake_subprocess)
 
 
@@ -69,6 +81,21 @@ def test_gh_pr_reports_dequeued_for_a_removal_after_the_watch_started(
     argv = ("7", "--repo", "o/r", "--until", "dequeued", "--json", "--timeout", timeout)
 
     assert run_cli(monkeypatch, "gh-pr", *argv) == expected
+
+
+def test_gh_pr_does_not_report_dequeued_while_the_merge_queue_holds_the_pr(
+    github: FakeGithub,
+    fake_subprocess: FakeSubprocess,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    github.pr([{"status": "completed", "conclusion": "success"}])
+    github.bodies["repos/o/r/issues/7/events?per_page=100"] = [ADDED, REMOVED]
+    queue_entry(fake_subprocess, {"id": "MQE_1"})
+    argv = ("7", "--repo", "o/r", "--until", "dequeued", "--json", "--timeout")
+
+    code = run_cli(monkeypatch, "gh-pr", *argv, str(watch_timeout(expect_timeout=True)))
+
+    assert code == 124
 
 
 def test_gh_pr_since_reports_a_removal_after_that_time(
