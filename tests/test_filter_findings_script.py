@@ -428,3 +428,18 @@ def test_a_failed_message_receipt_falls_back_to_the_findings_receipt(
         "review-receipt",
         "findings",
     ]
+
+
+@pytest.mark.parametrize(
+    ("likelihood", "receipt"), [("rare", "named"), ("likely", "declined")]
+)
+def test_declined_findings_write_a_named_receipt_only_where_all_are_rare(
+    mod: ModuleType,
+    capsys: pytest.CaptureFixture[str],
+    fake_subprocess: FakeSubprocess,
+    likelihood: str,
+    receipt: str,
+) -> None:
+    finding = {"severity": 2, "likelihood": likelihood, "declined": "ships"}
+    _run(mod, capsys, json.dumps([finding]))
+    assert fake_subprocess.matching("fai-prompts", "review-receipt", receipt)

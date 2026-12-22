@@ -31,7 +31,7 @@ description: Run a pipeline of delegates that each own one change from request t
 - While the user is away, the lead MUST answer an owner's reversible `ASK:` line itself per the `afk` skill's Decisions section.
 - The owner MUST, in order:
   1. Start a writer whose commits land on the owner's branch.
-  2. Start a cold reviewer on a different model from the writer's and run the review loop per `pr-review`'s `review-loop.md`, resuming the writer with findings, until `CLEAN`.
+  2. Start a cold reviewer on a different model from the writer's and run the review loop per `pr-review`'s `review-loop.md`, until `CLEAN` or the stop rule.
   3. Run any pre-push scan the rules require in its own call, then the repo's full test suite, to a pass.
   4. Push its branch and open a draft PR (`gh pr create --draft`) or review, with any agent-review label the repo uses in the create call.
 {% if has(FrontendCapability.ROLE_BUNDLES) %}

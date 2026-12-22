@@ -27,6 +27,15 @@ def filter_findings(findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return sorted(kept, key=lambda f: f["severity"])
 
 
+def receipt_for(findings: list[dict[str, Any]]) -> str:
+    """Return the receipt for findings that all passed the filter: clean, declined, or named where every declined one is rare."""
+    declined = [f for f in findings if str(f.get("declined", "")).strip()]
+    if not declined:
+        return "clean"
+    rare = all(f.get("likelihood") == "rare" for f in declined)
+    return "named" if rare else "declined"
+
+
 def parse_findings(text: str) -> list[dict[str, Any]]:
     findings = json.loads(text)
     if not isinstance(findings, list):
@@ -220,15 +229,7 @@ def main() -> int:
             if write_receipt("message-findings", sha) and not code:
                 write_receipt("findings", args.commit)
         return 0
-    if (
-        write_receipt(
-            "declined"
-            if any(str(f.get("declined", "")).strip() for f in findings)
-            else "clean",
-            args.commit,
-        )
-        == FINDINGS_REFUSED
-    ):
+    if write_receipt(receipt_for(findings), args.commit) == FINDINGS_REFUSED:
         print(
             "An earlier review of this diff left findings. Fix them, or pipe them again with a non-empty declined reason.",
             file=sys.stderr,

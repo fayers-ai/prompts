@@ -11,6 +11,7 @@ from llm_prompts.guards.receipts import (
     FINDINGS_REFUSED,
     REVIEW_DECLINED,
     REVIEW_FINDINGS,
+    REVIEW_NAMED,
     REVIEW_SCOPED,
     REVIEWED,
     ReceiptStore,
@@ -33,6 +34,7 @@ _COMMIT_CHANGES: dict[str, dict[str, bool]] = {
     REVIEW_SCOPED: {"scoped": True},
     REVIEW_FINDINGS: {"findings": True, "clean": False},
     REVIEW_DECLINED: {"findings": False, "clean": True},
+    REVIEW_NAMED: {"findings": False, "clean": True, "named": True},
     REVIEWED: {"clean": True},
 }
 
@@ -145,7 +147,7 @@ def record_commit_review(top: Path, command: str, commit: str) -> int:
     by = {"session": shell_session(), "sha": sha}
     change: dict[str, str | bool] = {
         **_COMMIT_CHANGES[command],
-        **(by if command in {REVIEWED, REVIEW_DECLINED} else {}),
+        **(by if command in {REVIEWED, REVIEW_DECLINED, REVIEW_NAMED} else {}),
     }
     ReceiptStore().update(
         review_store(top), REVIEWED_COMMITS, partial(_set_commit_review, key, change)
@@ -180,7 +182,11 @@ def uncovered_commits(
                 and review.get("clean")
                 and not review.get("findings")
                 and not flagged_messages(toplevel, [sha])
-                and not (session and review.get("session") == session)
+                and not (
+                    session
+                    and review.get("session") == session
+                    and not review.get("named")
+                )
             )
         if not covered:
             uncovered.append(sha)

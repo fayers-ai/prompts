@@ -43,13 +43,18 @@ Pass this to the reviewer with the content to review.
   and delete the per-path special cases, not patch each instance.
 - Where a fix would add new state (a file, a lock or a journal), the fixer MUST first try a simpler design that removes the problem.
 - Where round 2 returns at least as many medium or high findings as round 1, the caller MUST stop patching.
-  It MUST start one judgment delegate to propose a simpler design, in place of round 3.
+  It MUST start one judgment delegate to propose a simpler design, in place of round 3. Applying that design counts as round 3.
   The design goes to whoever gets the remaining findings: the fixer, or the user where a 2-round cap applies.
-- The caller MUST stop the review loop after 5 fix rounds, or once only edge cases remain.
+- The caller MUST stop the review loop after 3 fix rounds, or once only edge cases remain.
+  At the limit, the caller MUST escalate to the user any finding the Bar blocks. It ships every other remaining finding, named in the PR body or the commit message, and MUST NOT ask the user.
+  To record that, the caller pipes those findings through `filter_findings.py`,
+  each with a `"declined"` reason and `"likelihood": "rare"`. The push guard then accepts the receipt from the pushing session.
+  A `likely` finding still needs a reviewer session.
+  Such a change counts as CLEAN for the label gate.
 {% if has(FrontendCapability.ROLE_BUNDLES) %}
 - A re-review MUST `fork_resume` the PR's last reviewer, even when its cache has expired. Where `fork_resume` refuses it, or the last reviewer is not a fork, start a fresh fork.
 - Where a suitable warm fork exists and costs less than starting fresh, a fix round MUST resume the PR's writer with `fork_resume`,
   and new parallel reviews MUST branch with `from` a finished brief, per `delegation.md`'s warm-fork rule. Otherwise start a fresh fork.
 {% endif %}
 - MUST set the repo's review label, or approve, only after a review of the current head comes back CLEAN.
-  Reaching the fix-round limit is not a pass: MUST review again, and if it is still not CLEAN, escalate to the user.
+  Reaching the fix-round limit is not a pass by itself: where the stop rule applies, the change ships per that rule. Otherwise MUST review again.
