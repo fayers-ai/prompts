@@ -2,6 +2,7 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { forkActivity } from "../transcript-view.ts";
+import { retryNames, retryText } from "./retry.ts";
 import { assertMayFork, withMembers } from "./session.ts";
 import { elapsed, shortModel, tilde, tokens, type LiveView } from "../live-view.ts";
 import { etaText, teamEta } from "../eta/key.ts";
@@ -44,6 +45,19 @@ function forkLine(run: Run & { waitsFor?: string }, view: LiveView, now: number,
 	return parts.filter(Boolean).join(" \u00b7 ");
 }
 
+/** The lines for the kept retries whose fork has no run in `registry`. */
+const notStarted = (registry: Registry): string[] => {
+	const known = new Set(registry.all().map((run) => run.name));
+	return retryNames().filter((name) => !known.has(name)).map(retryText);
+};
+
+/** The activity of `run`, else the retry line for `name`, else an error. */
+function named(name: string, run: Run | undefined, view: LiveView, lines: number | undefined): string {
+	if (run) return forkActivity(run, view.pending(run.id), Math.max(1, lines ?? ACTIVITY_LINES));
+	if (retryNames().includes(name)) return retryText(name);
+	throw new Error(`no fork ${name}. Run fork_list for the fork names`);
+}
+
 export function registerForkList(pi: ExtensionAPI, view: LiveView, registry: Registry = registryOf()): void {
 	pi.registerTool({
 		name: "fork_list",
@@ -59,8 +73,7 @@ export function registerForkList(pi: ExtensionAPI, view: LiveView, registry: Reg
 			recordMainTools(ctx, toolCallId);
 			if (params.name) {
 				const run = withMembers(registry.all()).find((candidate) => !candidate.stub && candidate.name === params.name);
-				if (!run) throw new Error(`no fork ${params.name}. Run fork_list for the fork names`);
-				return { content: [{ type: "text", text: forkActivity(run, view.pending(run.id), Math.max(1, params.lines ?? ACTIVITY_LINES)) }], details: {} };
+				return { content: [{ type: "text", text: named(params.name, run, view, params.lines) }], details: {} };
 			}
 			const now = Date.now();
 			const runs = registry.all().filter((run) => !run.stub);
@@ -69,6 +82,7 @@ export function registerForkList(pi: ExtensionAPI, view: LiveView, registry: Reg
 			const waiting = registry.waiting().map(queuedRun);
 			const lines = [...runs.filter(isLive), ...waiting, ...finished.slice(hidden)].map((run) => forkLine(run, view, now, readTable(), registry));
 			if (hidden) lines.push(`... ${hidden} older finished fork${hidden === 1 ? "" : "s"}`);
+			lines.push(...notStarted(registry));
 			return { content: [{ type: "text", text: lines.join("\n") || "no forks" }], details: {} };
 		},
 	});

@@ -62,3 +62,19 @@ test("fork_list shows every live fork but only the latest finished ones, with a 
 	);
 	assert.equal(lines.at(-1), "... 2 older finished forks");
 });
+
+test("fork_list names a fork that did not start and how to retry it", async () => {
+	const { keepFailedStart, takeRetry } = await import("../../../src/llm_prompts/prompts/pi/extensions/pi-context/forks/retry.ts");
+	keepFailedStart("lost", { task: "t" }, "/nonexistent-files", new Error("boom"));
+	try {
+		const registry = new Registry();
+		const view = new LiveView(registry);
+		const tools: Record<string, any> = {};
+		registerForkList({ registerTool: (tool: any) => (tools[tool.name] = tool) } as any, view, registry);
+		const text = "lost did not start. Call fork_resume lost with no task to retry it as the same fork call";
+		assert.equal((await tools.fork_list.execute("c", {}, undefined, undefined, {})).content[0].text, text);
+		assert.equal((await tools.fork_list.execute("c", { name: "lost" }, undefined, undefined, {})).content[0].text, text);
+	} finally {
+		takeRetry("lost");
+	}
+});
