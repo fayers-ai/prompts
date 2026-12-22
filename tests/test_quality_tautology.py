@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import subprocess
 from typing import TYPE_CHECKING
 
@@ -41,11 +42,12 @@ def quality_on_since_epoch(isolated_config_dir: Path) -> None:
     marker.write_text("0", encoding="utf-8")
 
 
-def _findings(tmp_path: Path, test: str) -> list[str]:
+def _findings(tmp_path: Path, test: str, *, extra: str = "") -> list[str]:
     repo = tmp_path / "repo"
-    (repo / "tests").mkdir(parents=True)
+    (repo / "tests").mkdir(parents=True, exist_ok=True)
     subprocess.run(["git", "-C", str(repo), "init", "-q"], check=True)
     (repo / "mod.py").write_text(SOURCE, encoding="utf-8")
+    (repo / "unrelated.py").write_text(extra, encoding="utf-8")
     (repo / "tests" / "test_mod.py").write_text(test, encoding="utf-8")
     return tautology_findings(repo)
 
@@ -63,6 +65,45 @@ def test_flags_a_test_that_only_repeats_a_source_literal(tmp_path: Path) -> None
     assert len(findings) == 1
     assert "tests/test_mod.py" in findings[0]
     assert "test_fixed" in findings[0]
+
+
+def test_parses_only_source_files_that_hold_an_asserted_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    unrelated = "OTHER = 1\nprint(mod.ENDPOINT)\nENDPOINT = build()\n"
+    parsed: list[str] = []
+    parse = ast.parse
+
+    def record(source: str) -> ast.Module:
+        parsed.append(source)
+        return parse(source)
+
+    monkeypatch.setattr(ast, "parse", record)
+    findings = _findings(
+        tmp_path,
+        'def test_fixed():\n    assert mod.ENDPOINT == "https://example.test/api"\n',
+        extra=unrelated,
+    )
+    assert findings
+    assert unrelated not in parsed
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "FOUND: int = 7\n",
+        "FOUND = OTHER = 7\n",
+        "OTHER = FOUND = 7\n",
+        "FOUND = \\\n    7\n",
+        "FOUND: Final[\n    int\n] = 7\n",
+        "if True: FOUND = +7\n",
+        "class A:\n\tFOUND=7\n",
+    ],
+)
+def test_finds_the_literal_in_each_assignment_form(tmp_path: Path, source: str) -> None:
+    test = "def test_fixed():\n    assert mod.FOUND == 7\n"
+
+    assert _findings(tmp_path, test, extra=source)
 
 
 @pytest.mark.parametrize(
@@ -83,3 +124,28 @@ def test_flags_a_test_that_only_repeats_a_source_literal(tmp_path: Path) -> None
 )
 def test_ignores_tests_of_behaviour(tmp_path: Path, body: str) -> None:
     assert _findings(tmp_path, f"import mod\n\n\ndef test_it():\n{body}") == []
+
+
+def test_finds_the_literal_in_a_tracked_file_that_is_ignored(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    (repo / "build").mkdir(parents=True)
+    subprocess.run(["git", "-C", str(repo), "init", "-q"], check=True)
+    (repo / "build" / "mod.py").write_text("FOUND = 7\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(repo), "add", "build/mod.py"], check=True)
+    (repo / ".gitignore").write_text("build\n", encoding="utf-8")
+    test = "def test_fixed():\n    assert mod.FOUND == 7\n"
+    (repo / "test_mod.py").write_text(test, encoding="utf-8")
+
+    assert tautology_findings(repo)
+
+
+def test_finds_the_literal_when_git_always_colours_output(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "-C", str(repo), "init", "-q"], check=True)
+    subprocess.run(["git", "-C", str(repo), "config", "color.ui", "always"], check=True)
+
+    assert _findings(
+        tmp_path,
+        "import mod\n\n\ndef test_fixed():\n    assert mod.Thing.retries == 3\n",
+    )
