@@ -497,6 +497,30 @@ class TestAutoReinstallPlugin:
         fake_subprocess.assert_sequence()
 
 
+def test_write_hook_does_not_print_discovered_overlays(
+    plugin: AutoReinstallPlugin,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _write(tmp_path / "hook_overlay" / "prompts" / "rule.md", "# Rule")
+    _write(tmp_path / "hook_overlay" / "__init__.py", "")
+    _write(
+        tmp_path / "hook_overlay-1.dist-info" / "entry_points.txt",
+        "[llm_prompts]\nacme = hook_overlay\n",
+    )
+    monkeypatch.syspath_prepend(str(tmp_path))
+
+    plugin.on_hook(
+        "PreToolUse",
+        tool_name="write_to_file",
+        parameters={"path": str(tmp_path / "note.txt"), "content": "x"},
+        agent_id="a",
+    )
+
+    assert "Discovered" not in capsys.readouterr().err
+
+
 class TestShellChangedPaths:
     """Tests for the reinstall and size warning after a shell call changes files."""
 

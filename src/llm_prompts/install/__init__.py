@@ -675,7 +675,7 @@ def memoized_overlay_paths() -> contextlib.AbstractContextManager[None]:
     return overlay_memo.memoized(_discover_overlay_paths)
 
 
-def _discover_overlay_paths(*, quiet: bool = False) -> list[Path]:
+def _discover_overlay_paths(*, quiet: bool = True) -> list[Path]:
     """Discover overlay directories from installed packages via entry_points.
 
     Packages declare an ``llm_prompts`` entry point group where each entry
@@ -4804,7 +4804,7 @@ def main(
         log("error", f"Cannot load the installed overlays' frontends: {error}")
         return "install_failed"
 
-    overlay_dirs = record_internal_sources(_discover_overlay_paths())
+    overlay_dirs = record_internal_sources(_discover_overlay_paths(quiet=False))
     _validate_rule_conditions(root_dir, overlay_dirs)
     removed_names.warn(overlay_dirs)
     trusted = _running_as_installed_tool()
