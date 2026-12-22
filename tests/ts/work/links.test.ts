@@ -77,6 +77,7 @@ describe("work link wakes", () => {
 		const [message, options] = await wakes(1);
 		assert.deepEqual(options, { deliverAs: "steer", triggerTurn: true });
 		assert.match(message.content, /a: acme\/widgets#5 failed CI/);
+		assert.equal(message.display, true);
 		pr({ ci: "fail", dequeued: "true" });
 		const [dequeued] = await wakes(2);
 		assert.match(dequeued.content, /a: acme\/widgets#5 left the merge queue: fix the cause and mark it ready again/);
@@ -242,8 +243,10 @@ describe("work link wakes", () => {
 		await work({ action: "wait", key: "a", on: "pr" });
 		await ext.fire("session_start", { reason: "reload" }, ctx);
 		pr({ conflicts: "true" });
-		const [[message]] = await waitForEntry(() => [sent], (entries) => entries.length > 0, 5000);
+		const [[message, options]] = await waitForEntry(() => [sent], (entries) => entries.length > 0, 5000);
 		assert.match(message.content, /a: acme\/widgets#5 has a merge conflict/);
+		assert.equal(options.triggerTurn, true);
+		assert.equal(message.display, true);
 		assert.match(fs.readFileSync(args, "utf8"), /^watch gh-pr acme\/widgets#5 --follow --until changed:state .*--interval 60 --json$/m);
 	});
 
