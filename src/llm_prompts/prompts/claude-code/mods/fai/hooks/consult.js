@@ -1,19 +1,20 @@
 // Adds the consult tool, which asks a tool-less expert one question with the evidence given, in a fresh context.
+// Tools: consult
 import {
-  CONSULT_DESCRIPTION,
   EVIDENCE_DESCRIPTION,
   EXPERT_PROMPT,
   MOD_EXPERT_MODEL,
   NO_ANSWER_MESSAGE,
   QUESTION_DESCRIPTION,
   checkEvidence,
+  consultDescription,
   expertMessage,
 } from '../core/consult.js'
 
 export async function registerTools($) {
   await $.tool.register({
     name: 'consult',
-    description: CONSULT_DESCRIPTION,
+    description: consultDescription({}),
     inputSchema: {
       type: 'object',
       properties: {

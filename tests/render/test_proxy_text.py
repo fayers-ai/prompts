@@ -4,12 +4,11 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import TYPE_CHECKING
-from unittest.mock import patch
 
-from fai_core import FaiTool, Frontend, FrontendCapability, ToolRole
-from fai_core.definitions.ai.fai_tools.context.compact_now import CompactNow
+from fai_core import Frontend, FrontendCapability, ToolRole
 from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
-from fai_core.definitions.ai.frontends.codex import Codex
+from support.frontends import render_text
+from support.frontends.features_stub import features_stub
 
 from llm_prompts import frontends
 from llm_prompts.render.template import substitute_variables
@@ -27,9 +26,7 @@ _OPUS_AGENT = "an Opus agent"
 
 
 def _overlay_frontend(
-    monkeypatch: pytest.MonkeyPatch,
-    *capabilities: FrontendCapability,
-    tools: tuple[type[FaiTool], ...] = (),
+    monkeypatch: pytest.MonkeyPatch, *capabilities: FrontendCapability
 ) -> None:
     """Register an overlay-only frontend that declares just these capabilities."""
     shipped = frontends.load()
@@ -43,7 +40,6 @@ def _overlay_frontend(
             "display_name": "Overlay Front",
             "rules_label": "AGENTS.md",
             "capabilities": frozenset(capabilities),
-            "tools": tuple(tools),
             "native_tools": {role: role.value for role in ToolRole},
         },
     )
@@ -54,10 +50,10 @@ def _render(rule: str) -> str:
     return substitute_variables((_RULES / rule).read_text(), {"AGENT": _NAME})
 
 
-def test_capability_without_role_bundles_renders_the_capability_line(
+def test_frontend_without_models_renders_the_judgment_line(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _overlay_frontend(monkeypatch, FrontendCapability.CROSS_PROVIDER_DELEGATES)
+    _overlay_frontend(monkeypatch)
 
     text = _render("delegation.md")
 
@@ -69,6 +65,9 @@ def test_role_bundles_without_the_capability_omits_the_capability_line(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _overlay_frontend(monkeypatch, FrontendCapability.ROLE_BUNDLES)
+    monkeypatch.setattr(
+        frontends.get(_NAME), "model_providers", ClaudeCode.model_providers
+    )
 
     text = _render("delegation.md")
 
@@ -76,21 +75,23 @@ def test_role_bundles_without_the_capability_omits_the_capability_line(
     assert _JUDGMENT_AGENT not in text
 
 
-def test_compact_now_text_follows_the_tool_not_role_bundles(
+def test_fork_tool_without_bundles_or_messaging_renders_the_cold_worker_fork(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _overlay_frontend(monkeypatch, FrontendCapability.ROLE_BUNDLES)
-    assert "compact_now" not in _render("planning.md")
+    _overlay_frontend(monkeypatch)
+    frontend = frontends.get(_NAME)
+    monkeypatch.setattr(
+        frontend,
+        "native_tools",
+        {
+            role: name
+            for role, name in frontend.native_tools.items()
+            if role != ToolRole.SPAWN_AGENT
+        },
+    )
+    params = ("agent", "model", "branch", "base", "target", "from", "role")
+    features = features_stub([("fork", ToolRole.SPAWN_AGENT, params)])
 
-    _overlay_frontend(monkeypatch, tools=(CompactNow,))
-    assert "compact_now" in _render("planning.md")
+    text = render_text((_RULES / "delegation.md").read_text(), frontend, features)
 
-
-def test_has_tool_needs_the_claude_mod_for_claude_code() -> None:
-    template = "{% if has_tool(CompactNow) %}yes{% endif %}"
-    claude = {"AGENT": ClaudeCode.name}
-    with patch("llm_prompts.config.settings.configured", return_value=True):
-        assert substitute_variables(template, claude) == "yes"
-    with patch("llm_prompts.config.settings.configured", return_value=False):
-        assert substitute_variables(template, claude) == ""
-    assert substitute_variables(template, {"AGENT": Codex.name}) == ""
+    assert "as a cold worker (`fork`" in text

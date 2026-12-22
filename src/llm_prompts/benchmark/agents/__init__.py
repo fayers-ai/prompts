@@ -5,13 +5,16 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping
 from types import MappingProxyType
 
+from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
+from fai_core.definitions.ai.frontends.pi import Pi
+
 from llm_prompts.benchmark.agents.adapter import AgentAdapter
 from llm_prompts.benchmark.agents.claude import ClaudeAdapter
 from llm_prompts.benchmark.agents.pi import PiAdapter
 from llm_prompts.benchmark.types import Agent
 
 AGENTS: Mapping[Agent, AgentAdapter] = MappingProxyType(
-    {"claude": ClaudeAdapter(), "pi": PiAdapter()}
+    {ClaudeCode.cli().binary: ClaudeAdapter(), Pi.cli().binary: PiAdapter()}
 )
 
 

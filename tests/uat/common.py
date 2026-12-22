@@ -153,6 +153,22 @@ def stub_server(
     return server
 
 
+def write_stub_models(agent: Path, server: ThreadingHTTPServer) -> None:
+    """Point pi's ``uat`` provider in ``agent`` at ``server``."""
+    models = {
+        "providers": {
+            "uat": {
+                "baseUrl": f"http://127.0.0.1:{server.server_port}/v1",
+                "api": "openai-completions",
+                "apiKey": "uat",
+                "models": [{"id": "stub", "name": "stub"}],
+            }
+        }
+    }
+    agent.mkdir(parents=True, exist_ok=True)
+    (agent / "models.json").write_text(json.dumps(models), encoding="utf-8")
+
+
 def install(flow: str, target: str, home: Path, env: dict[str, str]) -> bool:
     """Install llm-prompts for ``target`` into ``home``.
 

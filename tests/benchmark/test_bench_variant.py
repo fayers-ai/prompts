@@ -500,7 +500,7 @@ def test_a_fresh_build_whose_template_names_a_cell_home_fails(
     install = variants.template
 
     def polluting(venv_dir: Path, agent: str, template_dir: Path) -> Path:
-        _pollute(install(venv_dir, agent, template_dir))  # type: ignore[arg-type]
+        _pollute(install(venv_dir, agent, template_dir))
         return template_dir
 
     monkeypatch.setattr(variants, "template", polluting)
@@ -533,7 +533,7 @@ def test_a_build_whose_hooks_run_a_binary_outside_the_variant_fails(
     install = variants.template
 
     def global_hooks(venv_dir: Path, agent: str, template_dir: Path) -> Path:
-        settings = install(venv_dir, agent, template_dir) / "hooks.json"  # type: ignore[arg-type]
+        settings = install(venv_dir, agent, template_dir) / "hooks.json"
         settings.write_text('{"command": "/home/u/.local/bin/cline-hook pi"}')
         return template_dir
 

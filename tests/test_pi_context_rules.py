@@ -3,28 +3,52 @@
 from __future__ import annotations
 
 from pathlib import Path
+import shutil
+from unittest.mock import patch
 
+from fai_core.definitions.ai.frontends.pi import Pi
 import pytest
 
-from llm_prompts.install import _targets_agent
-from llm_prompts.render.template import (
-    load_vars,
-    parse_frontmatter,
-    substitute_variables,
-)
+from llm_prompts.install import main as install_main
+from llm_prompts.render.template import parse_frontmatter, substitute_variables
 
 PROMPTS = Path(__file__).parent.parent / "src/llm_prompts/prompts"
 
 
 def render_for_pi(source: str) -> str:
     """Render a prompt source for pi."""
-    variables = {**load_vars(PROMPTS / "pi/vars.json"), "AGENT": "pi"}
+    variables = {"AGENT": "pi"}
     body, _ = parse_frontmatter((PROMPTS / source).read_text(encoding="utf-8"))
     return substitute_variables(body, variables)
 
 
-def test_agent_teams_rule_is_not_installed_for_pi() -> None:
-    assert not _targets_agent(PROMPTS / "shared/rules/agent-teams.md", "pi")
+@pytest.mark.usefixtures("bare_tree")
+def test_agent_teams_rule_is_not_installed_for_pi(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS", "1")
+    home = tmp_path / "home"
+    home.mkdir()
+    rules = tmp_path / "overlay" / "shared" / "rules"
+    rules.mkdir(parents=True)
+    shutil.copy(PROMPTS / "shared/rules/agent-teams.md", rules / "agent-teams.md")
+
+    with (
+        patch(
+            "llm_prompts.render.manifest.manifest_path",
+            return_value=tmp_path / "installed.json",
+        ),
+        patch("llm_prompts.install.Path.home", return_value=home),
+        patch("llm_prompts.install.shutil.which", return_value=None),
+        patch(
+            "llm_prompts.install._discover_overlay_paths",
+            return_value=[tmp_path / "overlay"],
+        ),
+    ):
+        install_main([Pi.name])
+
+    assert any(home.rglob("AGENTS.md"))
+    assert not any(home.rglob("agent-teams.md"))
 
 
 @pytest.mark.parametrize(

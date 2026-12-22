@@ -6,8 +6,10 @@ from cline_hooks.core.plugin import HookResult, hookimpl
 from cline_hooks.core.shared.specs import CommandRulesSpec as CommandRulesSpec
 from cline_hooks.core.vocabulary import PluginScope
 from cline_hooks.handlers.commands import CommandRule
+from fai_core import FrontendCapability
 
-from llm_prompts.guards.gate import ShellGuard
+from llm_prompts import frontends
+from llm_prompts.guards.gate import ShellGuard, session_frontend
 from llm_prompts.guards.shell.nodes import rule_block
 from llm_prompts.guards.shell.rules.bare_print import is_bare_print
 from llm_prompts.guards.shell.rules.command_checks import (
@@ -27,9 +29,25 @@ from llm_prompts.guards.shell.rules.inline_json import (
     INLINE_JSON_MESSAGE,
     _parses_stdin_json_inline,
 )
+from llm_prompts.render.core.features import session_features
 
 if TYPE_CHECKING:
     import logging
+
+
+def _wake() -> str:
+    """Return the clause saying a completion notification resumes the session, or none.
+
+    The session frontend has to wake on a background completion or on a finished fork.
+    """
+    name = session_frontend()
+    found = frontends.load().get(name)
+    wakes = (
+        found is not None and FrontendCapability.COMPLETION_WAKES in found.capabilities
+    )
+    if wakes or "fork-wake" in session_features(name)["features"]:
+        return " - a completion notification resumes you automatically."
+    return "."
 
 
 class CommandRulesPlugin(ShellGuard):
@@ -136,8 +154,8 @@ class CommandRulesPlugin(ShellGuard):
                 command="true",
                 message=(
                     "MUST NOT use `true` as a standalone command. When waiting on a background agent "
-                    "or task, MUST end your turn - a completion notification resumes you "
-                    "automatically."
+                    "or task, MUST end your turn"
+                    f"{_wake()}"
                 ),
                 validator=_is_standalone,
                 top_level_only=True,

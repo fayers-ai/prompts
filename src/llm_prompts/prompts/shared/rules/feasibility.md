@@ -1,6 +1,5 @@
 ---
 roles: lead
-targets: claude-code, pi
 ---
 
 # Check feasibility before designing

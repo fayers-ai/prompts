@@ -24,6 +24,7 @@ from .common import (
     run_frontend,
     skill_names,
     stub_server,
+    write_stub_models,
 )
 
 if TYPE_CHECKING:
@@ -64,17 +65,7 @@ def main() -> int:
         if not install("uat-pi", TARGET, home, env):
             return 1
         agent = home / ".pi" / "agent"
-        models = {
-            "providers": {
-                "uat": {
-                    "baseUrl": f"http://127.0.0.1:{server.server_port}/v1",
-                    "api": "openai-completions",
-                    "apiKey": "uat",
-                    "models": [{"id": "stub", "name": "stub"}],
-                }
-            }
-        }
-        (agent / "models.json").write_text(json.dumps(models), encoding="utf-8")
+        write_stub_models(agent, server)
         command = [str(PI_BIN), "--model", "uat/stub", "-p", "hello"]
         ran = run_frontend(command, env, home)
         failures = _check(ran, requests, agent)

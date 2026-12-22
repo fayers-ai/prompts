@@ -23,7 +23,7 @@ async function contextAfterFailures(config: object, between: { tool_name: string
 	const $ = fakeSession(config);
 	await Promise.all(mod.fire("session.start", $, {}));
 	await Promise.all(mod.fire("classic.PostToolUseFailure", $, { tool_name: "Read", tool_input: { file_path: "/repo/missing.md" }, error: "File does not exist." }));
-	await Promise.all(mod.fire("classic.PostToolUseFailure", $, { tool_name: "Bash", tool_input: { command: "just test" }, error: "Command exited with code 2" }));
+	await Promise.all(mod.fire("classic.PostToolUseFailure", $, { tool_name: "Bash", tool_input: { command: "just test" }, error: "Exit code 2" }));
 	for (const call of between) await Promise.all(mod.fire("classic.PostToolUse", $, call));
 	const [submitted] = await Promise.all(mod.fire("prompt.submit", $, { text: "next" }));
 	return (submitted.context ?? []).join("\n");

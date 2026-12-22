@@ -1,5 +1,5 @@
 // The one hooks module of the plugin: registers the hooks of each feature.
-import { register as registerAfk, registerCommands as registerAfkCommands } from './afk/mode.js'
+import { register as registerAfk, registerCommands as registerAfkCommands, submitAfk } from './afk/mode.js'
 import { compactTurn, register as registerCompactNow, registerTools as registerCompactNowTools } from './compact/compact-now.js'
 import { register as registerConsult, registerTools as registerConsultTools } from './consult.js'
 import { landTurn, register as registerFork, registerTools as registerForkTools } from './agents/fork.js'
@@ -15,7 +15,7 @@ import { countPrompt, saveTurn, timeStep } from './telemetry/session-stats.js'
 import { countTurn, pinnedAsks, register as registerStatus, registerTools as registerStatusTools, statusShortcut } from './status.js'
 import { addWorkNote, landMerged, register as registerWork, registerTools as registerWorkTools } from './work/work.js'
 import { register as registerReplyQuote, tagPrompt } from './replies/quote.js'
-import { addWatcherNote, loadWatchers, register as registerWatcher, watchTurn } from './watchers/watcher.js'
+import { addWatcherNote, loadWatchers, register as registerWatcher, watchPrompt, watchTurn } from './watchers/watcher.js'
 
 export function register(on) {
   on('session.start', async ($, e, next) => {
@@ -42,6 +42,8 @@ export function register(on) {
   })
   on('prompt.submit', async ($, e, next) => {
     await countPrompt($)
+    await submitAfk($, e)
+    watchPrompt($, e)
     return e.command ? next(e) : ((await statusShortcut($, e)) ?? next(tagPrompt(addWorkNote(addCacheNote(addReplyNote(addNoYapState(addWatcherNote(addFailureNote(e)))))))))
   })
   on('turn.step', async function* ($, e, next) {

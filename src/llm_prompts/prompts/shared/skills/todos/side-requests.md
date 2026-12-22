@@ -24,14 +24,14 @@ When the user asks for something **not directly related** to the current task, d
 2. **Explain** that you are focused on something else and will do it afterwards.
 3. **Add it as a TODO in memory.** Find its `feature/`, else create one. Then create a `planned` `task/` that `implements` it.
    Where the ask is work in a repo the user opted in, also file a tracking issue for it per the `file-issue` skill.
-4. **Add it to the end of the current {{TASK_PROGRESS}} checklist.**
+4. **Add it to the end of the current task progress checklist.**
 5. **Continue** the current task{% if
-   has(FrontendCapability.ROLE_BUNDLES) %}. Start the side request only in a free work slot, per the `work-cap.md` part{% else %} to completion before the side request{% endif %}.
+   has_fai_tool("work") %}. Start the side request only in a free work slot, per the `work-cap.md` part{% else %} to completion before the side request{% endif %}.
 
 **Steps 1-2 are not a substitute for steps 3-4.** A promise in prose ("I'll get to that after") is not tracked and gets lost.
 Make the memory write and checklist entry in the same response that acknowledges the ask, before anything else for the current task - never defer them.
 
-NOTE: You are allowed to write to files in {{PLAN_MODE}} for this use case, but prefer memory over a new file per the default above.
+NOTE: You are allowed to write to files in PLAN MODE for this use case, but prefer memory over a new file per the default above.
 
 ## Gaps in delivered work
 

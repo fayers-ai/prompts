@@ -3,11 +3,13 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
+from cline_hooks.core.frontend import FRONTEND_ENV_KEY
 from cline_hooks.core.plugin import HookResult
 from cline_hooks.core.vocabulary import CanonicalHook
 from cline_hooks.state.track.memory import record_mcp_call
 from cline_hooks.state.track.retrospective import get_count, record_session
 from cline_hooks.state.track.workspace import record_workspace
+from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
 import pytest
 from support.hooks.plugin_fixtures import canonical_state, mocker, stub_transcript  # ruff: ignore[unused-import]
 
@@ -112,6 +114,7 @@ def test_nested_edit_keeps_the_delegation_nudge(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS", "1")
+    monkeypatch.setenv(FRONTEND_ENV_KEY, ClaudeCode.name)
     result = DelegationPlugin().on_hook(
         CanonicalHook.PRE_TOOL_USE,
         logger=logging.getLogger("test"),

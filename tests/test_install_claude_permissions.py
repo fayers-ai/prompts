@@ -10,6 +10,7 @@ from unittest.mock import patch
 import pytest
 
 from llm_prompts.install import (
+    _CLAUDE_FRONTEND,
     prompts_dir,
     uninstall,
 )
@@ -254,6 +255,38 @@ class TestInstallAndUninstall:
             "permissions": {"allow": ["Bash(ls *)"]}
         }
         assert read_manifest()["claude-code"]["claude_permissions"] == recorded
+
+    def test_uninstall_keeps_the_status_line_when_the_config_dir_settings_are_a_symlink(
+        self, home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        config_dir = home / "custom-claude"
+        config_dir.mkdir()
+        monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(config_dir))
+        overlay = _defaults(tmp_path / "overlay", allow=["Bash(ls *)"])
+        other = tmp_path / "other.json"
+        other.write_text(
+            json.dumps({"permissions": {"allow": ["Bash(ls *)"]}}), encoding="utf-8"
+        )
+        settings = config_dir / "settings.json"
+
+        with (
+            patch("llm_prompts.install.Path.home", return_value=home),
+            patch(
+                "llm_prompts.install._discover_overlay_paths", return_value=[overlay]
+            ),
+        ):
+            install_main([_CLAUDE_FRONTEND])
+            script = config_dir / "llm-prompts-statusline.js"
+            line = {"type": "command", "command": f"node {script}"}
+            data = json.loads(settings.read_text("utf-8"))
+            data["statusLine"] = line
+            other.write_text(json.dumps(data), encoding="utf-8")
+            settings.unlink()
+            settings.symlink_to(other)
+
+            uninstall([_CLAUDE_FRONTEND])
+
+        assert json.loads(other.read_text("utf-8"))["statusLine"] == line
 
     def test_uninstall_keeps_the_record_of_unparseable_settings_for_a_retry(
         self, home: Path, tmp_path: Path

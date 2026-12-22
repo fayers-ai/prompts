@@ -1,6 +1,0 @@
-{
-  "agent": "Codex",
-  "AGENT": "codex",
-  "TOOL_ASK": "ask the user for more information",
-  "RULE_FILES": "AGENTS.md"
-}

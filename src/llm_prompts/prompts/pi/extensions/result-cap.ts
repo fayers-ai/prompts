@@ -1,4 +1,5 @@
 // Caps long tool results to a head and tail and adds the result_fetch tool to read the full text or filter a list back.
+// Tools: result_fetch
 // Env: RESULT_CAP_CHARS (longest result kept whole, default 6000)
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";

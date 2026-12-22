@@ -8,6 +8,10 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from fai_core import InstallKind
+
+from llm_prompts import frontends
+
 if TYPE_CHECKING:
     from llm_prompts.size.guard import Artifact
 
@@ -77,18 +81,21 @@ def _collect_sources(agent: str) -> dict[str, Path]:
                     sources.setdefault(f"skills/{skill_dir.name}", skill_file)
 
     # Agents
-    if agent in ("claude-code", "pi"):
+    frontend = frontends.get(agent)
+    if frontend.supports(InstallKind.AGENTS):
         for agents_src in _agent_source_dirs(root, overlay_dirs, agent):
             if agents_src.is_dir():
                 for f in sorted(agents_src.glob("*.md")):
                     sources.setdefault(f"agents/{f.name}", f)
 
-    # Extensions and seed files (pi only); the last overlay wins, as when installed
-    if agent == "pi":
-        for prompts in [root, *overlay_dirs]:
-            for ext in sorted((prompts / "pi" / "extensions").glob("*.ts")):
+    # Extensions and seed files; the last overlay wins, as when installed
+    for prompts in [root, *overlay_dirs]:
+        own = frontends.source_dir(prompts, frontend)
+        if frontend.supports(InstallKind.EXTENSIONS):
+            for ext in sorted((own / "extensions").glob("*.ts")):
                 sources[f"extensions/{ext.name}"] = ext
-            seed_dir = prompts / "pi" / "seed"
+        if frontend.supports(InstallKind.SEED_SETTINGS):
+            seed_dir = own / "seed"
             for seed in sorted(seed_dir.rglob("*")):
                 if seed.is_file():
                     sources[f"seed/{seed.relative_to(seed_dir)}"] = seed
@@ -210,20 +217,24 @@ def _run_size_check() -> None:
 
 
 def _run_extension_factory_check() -> None:
-    """Report pi extensions lacking a default factory or summary header and exit 1 if any."""
+    """Report pi extensions lacking a default factory, summary header or named tool and exit 1 if any."""
     from llm_prompts.pi.extension_factories import (
         find_missing_default_factory,
+        find_missing_header_items,
         find_missing_summary_header,
     )
 
     roots = cli._size_guard_roots()
     missing = find_missing_default_factory(roots)
     unsummarised = find_missing_summary_header(roots)
+    unnamed = find_missing_header_items(roots)
     for extension in missing:
         print(f"{extension}: no default factory function")
     for extension in unsummarised:
         print(f"{extension}: missing summary header")
-    if missing or unsummarised:
+    for line in unnamed:
+        print(line)
+    if missing or unsummarised or unnamed:
         sys.exit(1)
 
 

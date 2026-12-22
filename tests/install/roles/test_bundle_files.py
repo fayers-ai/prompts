@@ -1,23 +1,29 @@
-"""The role bundle files an agent writes come from its own table."""
+"""The role bundle files an agent writes come from the core facts of its frontend."""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock, patch
 
+from support.frontends import new_frontend
+
 from llm_prompts.install import _install_pi_lead_rules
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+    import pytest
 
-def test_install_writes_the_files_the_agent_table_names(tmp_path: Path) -> None:
+
+def test_install_writes_the_files_the_frontend_names(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    copy = new_frontend(
+        monkeypatch, role_bundle_files={"main": "MAIN.md", "delegate": "SUB.md"}
+    )
+
     class Custom:
-        name = "custom"
-        ROLE_BUNDLE_FILES = (
-            ("MAIN.md", False, False, False),
-            ("SUB.md", True, False, False),
-        )
+        name = copy.name
 
         def dest_dir(self, _sub: str) -> Path:
             return tmp_path

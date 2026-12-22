@@ -174,19 +174,25 @@ const onlyFlags = (spec, read) => {
 	return { ...spec, flags: Object.fromEntries(Object.entries(spec.flags).filter(([key]) => key in named)), labels: named, context: spec.context.filter((/** @type {string} */ each) => each !== "work-asks" && each !== "tracked-projects") };
 };
 
+/** The spec, in a host with no work asks, with the overlap_fork flag text that names none. @param {any} spec @param {boolean} asks */
+const withoutAsks = (spec, asks) => (asks || !spec.flags.overlap_fork ? spec : { ...spec, flags: { ...spec.flags, overlap_fork: "the turn's work overlaps a live fork." } });
+
 /**
  * The built-in watchers, then each valid `watchers` entry of pi-context/forks.json whose name is new, from `read`, which returns a forks.json value by key.
+ * The host's `afk` says whether the session is AFK, and an `afkQuiet` watcher's `on` reads it each time, so it is off while the session is AFK. Its `asks` is false where the host has no work asks. They default to pi's: not AFK, with asks.
  * @param {(key: string) => unknown} read
+ * @param {{ afk?: () => boolean, asks?: boolean }} [host]
  * @returns {Watcher[]}
  */
-export function watcherRegistry(read) {
+export function watcherRegistry(read, { afk = () => false, asks = true } = {}) {
 	const builtIn = BUILT_IN.map((full) => {
-		const spec = onlyFlags(full, read);
+		const spec = withoutAsks(onlyFlags(full, read), asks);
 		const [on, model, budget] = spec.forks.map(read);
 		const [modelKey, budgetKey] = spec.settingKeys ?? ["watcher_model", "watcher_budget_usd"];
 		const grouped = ["maintenance", "frustration", "work", "agreeability", "yappiness"].includes(spec.table);
 		const settings = grouped ? { model: `watcher.${spec.table}_model`, budget: `watcher.${spec.table}_budget_usd` } : { model: `${spec.table}.${modelKey}`, budget: `${spec.table}.${budgetKey}` };
-		return watcherOf(/** @type {any} */ (spec), { on: on === true, model: String(model ?? ""), budget: Number(budget ?? 0), dry: spec.dryKey ? read(spec.dryKey) === true : false, settings });
+		const watcher = watcherOf(/** @type {any} */ (spec), { on: on === true, model: String(model ?? ""), budget: Number(budget ?? 0), dry: spec.dryKey ? read(spec.dryKey) === true : false, settings });
+		return Object.defineProperty(watcher, "on", { get: () => on === true && !(spec.afkQuiet && afk()), enumerable: true });
 	});
 	const names = new Set(builtIn.map(({ name }) => name));
 	const custom = [read("watchers") ?? []].flat().flatMap((/** @type {any} */ entry) => {

@@ -20,14 +20,13 @@ from jinja2 import TemplateError
 from .. import frontends
 from ..install import (
     _GATING_FRONTMATTER_KEYS,
+    _agent_dialect,
     _agent_source_dirs,
     _agent_sources,
     _append_included_rules,
-    _builtin_skill_vars,
     _collect_content_srcs,
     _expand_agent_variants,
     _linked_content,
-    _pi_agent_dialect,
     _pi_definitions,
     _PiRuleBundle,
     _rendered_content,
@@ -53,7 +52,6 @@ from .guard import (
     Violation,
     _agent_for,
     _declared_allowances,
-    _own_vars_path,
     ceiling_violation,
     measured_skill_gate,
 )
@@ -121,7 +119,6 @@ def _counted_files(
     overlays: Sequence[Path],
     target: str,
     subdir: str,
-    vars_root: Path | None = None,
 ) -> Iterator[tuple[str, Path, LoadedBytes]]:
     """Yield each file one content subdir installs for a target, priority resolved.
 
@@ -136,17 +133,15 @@ def _counted_files(
         target: Render target.
         subdir: Content subdirectory (``"rules"``, ``"workflows"`` or
             ``"skills"``).
-        vars_root: Prompts directory to read variables from, instead of this
-            package's own.
 
     Yields:
         The installed name, the source file and its installed bytes. A skill's
         files all carry the skill's name, its ``SKILL.md`` first.
     """
-    vars_path = _own_vars_path(target, vars_root)
+    agent = _agent_for(target, root)
     if subdir != "skills":
         for name, src, agent_specific in _collect_content_srcs(
-            _agent_for(target, root),
+            agent,
             subdir,
             root / "shared" / subdir,
             [d / "shared" / subdir for d in overlays],
@@ -154,9 +149,9 @@ def _counted_files(
         ):
             try:
                 content = (
-                    _linked_content(src, vars_path)
+                    _linked_content(src, target)
                     if agent_specific
-                    else _rendered_content(src, vars_path, target)
+                    else _rendered_content(src, target)
                 )
             except TemplateError:
                 continue
@@ -164,7 +159,7 @@ def _counted_files(
         return
 
     variables = {
-        **_builtin_skill_vars(vars_path),
+        "AGENT": target,
         **skill_render_variables(MEASURED_SKILL_DIR),
     }
 
@@ -205,7 +200,6 @@ def _rendered_kind_bytes(
     overlays: Sequence[Path],
     target: str,
     subdir: str,
-    vars_root: Path | None = None,
 ) -> int:
     """Sum installed bytes for one rules/workflows subdir, priority resolved.
 
@@ -214,15 +208,12 @@ def _rendered_kind_bytes(
         overlays: Discovered overlay prompts directories, in priority order.
         target: Render target.
         subdir: Content subdirectory (``"rules"`` or ``"workflows"``).
-        vars_root: Prompts directory to read variables from, instead of this
-            package's own.
 
     Returns:
         Total bytes the install writes for this target and subdirectory.
     """
     return sum(
-        size.total
-        for _, _, size in _counted_files(root, overlays, target, subdir, vars_root)
+        size.total for _, _, size in _counted_files(root, overlays, target, subdir)
     )
 
 
@@ -230,7 +221,6 @@ def _skill_bytes(
     root: Path,
     overlays: Sequence[Path],
     target: str,
-    vars_root: Path | None = None,
 ) -> LoadedBytes:
     """Sum the bytes a session loads from skills for one target, priority resolved.
 
@@ -238,20 +228,13 @@ def _skill_bytes(
         root: This package's own prompts directory.
         overlays: Discovered overlay prompts directories, in priority order.
         target: Render target.
-        vars_root: Prompts directory to read variables from, instead of this
-            package's own.
 
     Returns:
         Skill bytes a session loads for this target, split into frontmatter and
         body.
     """
     return sum(
-        (
-            size
-            for _, _, size in _counted_files(
-                root, overlays, target, "skills", vars_root
-            )
-        ),
+        (size for _, _, size in _counted_files(root, overlays, target, "skills")),
         LoadedBytes(),
     )
 
@@ -260,7 +243,6 @@ def _agent_bytes(
     root: Path,
     overlays: Sequence[Path],
     target: str,
-    vars_root: Path | None = None,
 ) -> LoadedBytes:
     """Sum installed agent-definition bytes, expanding variants and included rules.
 
@@ -268,8 +250,6 @@ def _agent_bytes(
         root: This package's own prompts directory.
         overlays: Discovered overlay prompts directories, in priority order.
         target: Render target - only a frontend that installs agents counts.
-        vars_root: Prompts directory to read variables from, instead of this
-            package's own.
 
     Returns:
         Agent-definition bytes installed, split into frontmatter and body, or
@@ -277,7 +257,7 @@ def _agent_bytes(
     """
     if not frontends.get(target).supports(InstallKind.AGENTS):
         return LoadedBytes()
-    variables = _builtin_skill_vars(_own_vars_path(target, vars_root))
+    variables = {"AGENT": target}
     rules = _RuleSources.collect(_agent_for(target, root), overlays)
     total = LoadedBytes()
     for _, src, source in _agent_sources(_agent_source_dirs(root, overlays, target)):
@@ -300,7 +280,6 @@ def _bundle_bytes(
     root: Path,
     overlays: Sequence[Path],
     target: str,
-    vars_root: Path | None = None,
 ) -> LoadedBytes:
     """Sum the bytes of the global ``AGENTS.md`` and the rule files outside it.
 
@@ -313,18 +292,12 @@ def _bundle_bytes(
         root: This package's own prompts directory.
         overlays: Discovered overlay prompts directories, in priority order.
         target: Role-bundle render target.
-        vars_root: Prompts directory to read variables from, instead of this
-            package's own.
 
     Returns:
         Bytes of ``AGENTS.md`` as ``frontmatter`` and of the other rule files as
         ``body``.
     """
-    bundle = _PiRuleBundle.build(
-        _agent_for(target, root),
-        overlays,
-        vars_path=_own_vars_path(target, vars_root),
-    )
+    bundle = _PiRuleBundle.build(_agent_for(target, root), overlays)
     in_agents_md = set(bundle.lead_names())
     return LoadedBytes(
         len(bundle.lead_text().encode()),
@@ -340,7 +313,6 @@ def _definition_bytes(
     root: Path,
     overlays: Sequence[Path],
     target: str,
-    vars_root: Path | None = None,
 ) -> LoadedBytes:
     """Sum the role-bundle agent definition files, which reference rules.
 
@@ -348,21 +320,16 @@ def _definition_bytes(
         root: This package's own prompts directory.
         overlays: Discovered overlay prompts directories, in priority order.
         target: Role-bundle render target.
-        vars_root: Prompts directory to read variables from, instead of this
-            package's own.
 
     Returns:
         Bytes of the installed definitions, split into frontmatter and body.
     """
-    vars_path = _own_vars_path(target, vars_root)
-    bundle = _PiRuleBundle.build(
-        _agent_for(target, root), overlays, vars_path=vars_path
-    )
+    bundle = _PiRuleBundle.build(_agent_for(target, root), overlays)
     definitions, _ = _pi_definitions(
         definition_source_dirs(root, overlays, target),
         bundle,
-        _pi_agent_dialect(root, overlays, strict_skills=False),
-        _builtin_skill_vars(vars_path),
+        _agent_dialect(frontends.get(target), root, overlays, strict_skills=False),
+        {"AGENT": target},
     )
     total = LoadedBytes()
     for _, _, content in definitions:
@@ -370,17 +337,13 @@ def _definition_bytes(
     return total
 
 
-def _target_parts(
-    root: Path, overlays: Sequence[Path], target: str, vars_root: Path | None
-) -> dict[str, int]:
+def _target_parts(root: Path, overlays: Sequence[Path], target: str) -> dict[str, int]:
     """Measure one target's installed bytes by when a session loads them.
 
     Args:
         root: This package's own prompts directory.
         overlays: Discovered overlay prompts directories, in priority order.
         target: Render target.
-        vars_root: Prompts directory to read variables from, instead of this
-            package's own.
 
     Returns:
         Installed bytes by part metric.
@@ -402,20 +365,20 @@ def _target_parts(
             frontends.get(target).supports(FrontendCapability.ROLE_BUNDLES)
             and subdir == "rules"
         ):
-            bundle = _bundle_bytes(root, overlays, target, vars_root)
+            bundle = _bundle_bytes(root, overlays, target)
             parts[ALWAYS_RULE_BYTES] += bundle.frontmatter
             parts[ON_DEMAND_ROLE_RULE_BYTES] += bundle.body
         else:
             parts[_KIND_METRICS[subdir]] += _rendered_kind_bytes(
-                root, overlays, target, subdir, vars_root
+                root, overlays, target, subdir
             )
-    skills = _skill_bytes(root, overlays, target, vars_root)
+    skills = _skill_bytes(root, overlays, target)
     parts[ALWAYS_SKILL_FRONTMATTER_BYTES] = skills.frontmatter
     parts[ON_DEMAND_SKILL_BODY_BYTES] = skills.body
     agents = (
-        _definition_bytes(root, overlays, target, vars_root)
+        _definition_bytes(root, overlays, target)
         if frontends.get(target).supports(FrontendCapability.ROLE_BUNDLES)
-        else _agent_bytes(root, overlays, target, vars_root)
+        else _agent_bytes(root, overlays, target)
     )
     parts[ALWAYS_AGENT_FRONTMATTER_BYTES] = agents.frontmatter
     parts[ON_DEMAND_AGENT_BODY_BYTES] = agents.body
@@ -432,7 +395,6 @@ def _session_bytes(parts: dict[str, int]) -> int:
 def collection_artifacts(
     roots: Sequence[Path],
     targets: tuple[str, ...] = CHECKED_TARGETS,
-    vars_root: Path | None = None,
 ) -> list[Artifact]:
     """Measure one per-target collection total, and its parts, across every root.
 
@@ -446,8 +408,6 @@ def collection_artifacts(
             overlays after it - the shape both `install.main` and the `check`
             subcommand already assemble.
         targets: Render targets to measure.
-        vars_root: Prompts directory to read variables from, instead of this
-            package's own.
 
     Returns:
         One `collection_bytes` `Artifact` per target, carrying that target's
@@ -464,9 +424,9 @@ def collection_artifacts(
     root, overlays = roots[0], roots[1:]
     allowances, _ = _declared_allowances(root)
     declared = allowances.get(COLLECTION_BYTES, {})
-    measured = {t: _target_parts(root, overlays, t, vars_root) for t in targets}
+    measured = {t: _target_parts(root, overlays, t) for t in targets}
     core = {
-        t: _session_bytes(_target_parts(root, (), t, vars_root))
+        t: _session_bytes(_target_parts(root, (), t))
         if overlays
         else _session_bytes(parts)
         for t, parts in measured.items()
@@ -509,9 +469,7 @@ def collection_artifacts(
             for overlay in overlays
             for target in measured
             if (
-                added := _session_bytes(
-                    _target_parts(root, (overlay,), target, vars_root)
-                )
+                added := _session_bytes(_target_parts(root, (overlay,), target))
                 - core[target]
             )
             > 0

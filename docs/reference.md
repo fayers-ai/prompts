@@ -28,7 +28,7 @@
 - `contribute ready N [N...]` readies each PR in turn and exits nonzero if any fails.
 - With `design.adr_review` on, `contribute ready` forces `review:human` on a PR that changes a file under `docs/adr/`.
 - `contribute ready --tier T` posts the `review-tier` success status, described as `T`, on the PR head before it sets the `review:T` label. A failed post fails the ready. The label stays as tracking output and as the human UI path.
-- `contribute ready`, and `contribute sync --apply` for a `--reviewed` branch, post the `local-review` success status on the PR head when a clean pr-review covers that head commit. A rebase therefore needs a new review before ready. In a pi session, or a shell that pi started, `contribute ready` refuses a PR without one, unless `require_local_review = false` under `[reviews]`. Elsewhere, or with that setting off, it warns that a `review:agent` PR without one needs a human.
+- `contribute ready`, and `contribute sync --apply` for a `--reviewed` branch, post the `local-review` success status on the PR head when a clean pr-review covers that head commit. A rebase therefore needs a new review before ready. In a Pi or Claude Code session, or a shell that one started, `contribute ready` refuses a PR without one, unless `require_local_review = false` under `[reviews]`. Elsewhere, or with that setting off, it warns that a `review:agent` PR without one needs a human.
 - `contribute ready --repo OWNER/NAME` readies a PR in a repo that is not a configured tool, such as the CI repo. `contribute update --repo OWNER/NAME` rebases that repo's PRs from a checkout of it.
 - `contribute prune-unrecorded` lists local branches with no worktree record that are safe to delete: merged into main, landed by squash, or empty. It never lists a branch with unlanded work, a checked-out branch, a recorded branch or one with an open PR. `--delete` deletes them. `--drop BRANCH` also deletes that named branch even with unlanded work, and is repeatable. A dropped branch in a clean linked worktree is released first: its tip is saved as `backup/BRANCH` and the worktree is removed. A branch in the primary checkout, in a dirty or missing worktree, in one with ignored files, on an open PR or the base is refused.
 - `contribute ready N --wait` first checks the size of the PR's prompts, reviews and fixes it, rebases it onto main, then readies the PR. It stops at the first failing step. A pending CI does not stop it, and the message names the `fai-prompts watch gh-pr --repo OWNER/NAME N --until ci` command.
@@ -178,7 +178,7 @@ adr_review = true
 
 ### Work limit
 
-In pi, each session works on at most this many of your asks at once and queues the rest (default 3, or `max_work` under `[afk]` while that session is AFK, default 10). The `asks` tool refuses a new pinned ask once `max_pending` under `[asks]` asks wait on you (default 10, or `max_pending_asks` under `[afk]` while that session is AFK, default 5). Its message tells the lead to hold the ask or decide it. Every turn lists each ask marked doing with no live fork or background process. Each work reply and the work note also flag a doing ask whose forks all finished, and a waiting ask with a fork that finished since it waited:
+On Pi and Claude Code, each session works on at most this many of your asks at once and queues the rest (default 3, or `max_work` under `[afk]` while that session is AFK, default 10). The `asks` tool refuses a new pinned ask once `max_pending` under `[asks]` asks wait on you (default 10, or `max_pending_asks` under `[afk]` while that session is AFK, default 5). Its message tells the lead to hold the ask or decide it. Every turn lists each ask marked doing with no live fork or background process. Each work reply and the work note also flag a doing ask whose forks all finished, and a waiting ask with a fork that finished since it waited:
 
 ```toml
 [work]
@@ -278,7 +278,7 @@ full_schema_servers = ["memory", "docs"]
 
 ### Managed tools
 
-In pi, a write or edit under `src/llm_prompts/prompts/` that names an MCP server (`mcp__name__`) or an npm package (`npm:name`) is blocked unless the setup ships that tool or `managed` lists it. A fix for another tool belongs in your own config or an overlay. The value is a list of tool names, and the default is empty:
+On Pi and Claude Code, a write or edit under `src/llm_prompts/prompts/` that names an MCP server (`mcp__name__`) or an npm package (`npm:name`) is blocked unless the setup ships that tool or `managed` lists it. A fix for another tool belongs in your own config or an overlay. The value is a list of tool names, and the default is empty:
 
 ```toml
 [scope]
@@ -287,7 +287,7 @@ managed = ["posthog"]
 
 ### Long sessions
 
-In pi, a main session that has run `compact_turns` turns or `compact_minutes` minutes since its start or last compaction, or holds `compact_tokens` context tokens, gets a note on its next tool result. The note tells it to compact at the next task boundary and push more work to forks. It comes once per start or compaction:
+On Pi and Claude Code, a main session that has run `compact_turns` turns or `compact_minutes` minutes since its start or last compaction gets a note on its next tool result. On Pi, a main session that holds `compact_tokens` context tokens gets it too. The note tells it to compact at the next task boundary and push more work to forks. It comes once per start or compaction:
 
 ```toml
 [session]
@@ -442,7 +442,7 @@ yappiness = true
 yappiness_model = "<provider>/<id>"
 ```
 
-With `claude.mods` on, install writes these watcher settings into the `fai` mods plugin as `watchers.json`, with a Claude Code model in place of each pi model. `watcher.claude_model` (default `haiku`) sets the memory watcher's model and the default for each `[[watcher.custom]]` entry, and an entry's `claude_model` overrides it. The mod sends each main-session turn with a new user message to the watchers whose `scope` is `"lead"` and `trigger` is `"turn"`, one call per model at a time. Their findings go into the next prompt and the status line, and `/watcher` lists each watcher's model, calls and recent findings. Claude Code reports no cost for these calls, so the mod does not check `watcher_budget_usd` or `budget_usd`. The mod also checks each call of an action watcher's `before` tools, matching the tool name in any case, so `bash` also matches `Bash`. It denies a flagged call, or one it could not check, with no prompt to allow it. A dry-run watcher only shows a toast:
+With `mods.enabled` on, install writes these watcher settings into the `fai` mods plugin as `watchers.json`, with a Claude Code model in place of each pi model. `watcher.claude_model` (default `haiku`) sets the memory watcher's model and the default for each `[[watcher.custom]]` entry, and an entry's `claude_model` overrides it. The mod sends each main-session turn with a new user message to the watchers whose `scope` is `"lead"` and `trigger` is `"turn"`, one call per model at a time. Their findings go into the next prompt and the status line, and `/watcher` lists each watcher's model, calls and recent findings. Claude Code reports no cost for these calls, so the mod does not check `watcher_budget_usd` or `budget_usd`. The mod also checks each call of an action watcher's `before` tools, matching the tool name in any case, so `bash` also matches `Bash`. It denies a flagged call, or one it could not check, with no prompt to allow it. A dry-run watcher only shows a toast:
 
 ```toml
 [watcher]
@@ -460,8 +460,8 @@ An overlay adds context sources for a watcher's `context` list. Each `<package>/
 Pi loads the skills of every Claude Code plugin enabled in `~/.claude/settings.json` (default on). Turn it off when a pi extension adds those skills only in the repos where they apply:
 
 ```toml
-[pi]
-claude_plugin_skills = false
+[session]
+plugin_skills = false
 ```
 
 ### Collapsed turns in pi
@@ -469,7 +469,7 @@ claude_plugin_skills = false
 Pi folds the tool rows between two messages behind a one-line summary above them, as soon as the next message appears. The summary shows the tool count, duration and context growth over the folded calls (default off). User messages and replies stay shown. Running tool rows show only their call line. Thinking text and text written before a tool call are hidden. Ctrl+O, or a click on the summary line in fullscreen mode, expands them. Failed tool rows stay shown. Turn it on, then run `fai-prompts update`:
 
 ```toml
-[pi]
+[output]
 collapse_turns = true
 ```
 
@@ -494,14 +494,14 @@ Installs the `fai` plugin into `~/.claude/skills/fai` as a Claude Code skills-di
 The mod needs Claude Code 2.1.287 or newer, and `update` skips it with a warning on an older version. Turn it off with:
 
 ```toml
-[claude]
-mods = false
+[mods]
+enabled = false
 ```
 
 `update` sets `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` in `~/.claude/settings.json` unless it is already set. Turn on Claude Code's experimental Code Mode the same way with:
 
 ```toml
-[claude]
+[session]
 code_mode = true
 ```
 

@@ -13,8 +13,6 @@ from cline_hooks.core.parameters import FileEditParameters, parameters_for
 from cline_hooks.core.plugin import HookResult, HooksPlugin
 from cline_hooks.core.protocol import get_protocol
 from cline_hooks.core.vocabulary import FILE_EDIT_TOOLS, CanonicalHook, PluginScope
-from cline_hooks.frontends.claude_code import ClaudeCodeProtocol
-from cline_hooks.frontends.pi import PiProtocol
 from cline_hooks.handlers.commands import (
     extract_commands,
     is_read_only_git,
@@ -26,6 +24,10 @@ from cline_hooks.handlers.search_scope import effective_cwd
 from cline_hooks.server import agent_pid
 from cline_hooks.state.files.jsonfile import updated_json
 from cline_hooks.state.paths import get_data_dir
+from fai_core import FrontendCapability
+
+from llm_prompts import frontends
+from llm_prompts.guards.gate import session_frontend
 
 if TYPE_CHECKING:
     import logging
@@ -92,9 +94,10 @@ def _alive(lock: _Lock, now: float) -> bool:
 def _claim(paths: list[str | None], session: str, *, tree: bool = False) -> str | None:
     """Return a block message if another session holds a conflicting lock, else take the session's lock."""
     now = _clock()
+    frontend = frontends.load().get(session_frontend())
     pid = (
         agent_pid()
-        if isinstance(get_protocol(), PiProtocol | ClaudeCodeProtocol)
+        if frontend is not None and frontend.has(FrontendCapability.TOOL_CALL_GUARDS)
         else None
     )
     for path in paths:

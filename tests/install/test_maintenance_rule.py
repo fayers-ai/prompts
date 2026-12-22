@@ -19,10 +19,7 @@ def test_pi_loads_the_rule_only_under_its_dir_and_other_agents_name_the_dir(
         '[maintenance]\nenabled = true\ndir = "~/maint"\n', encoding="utf-8"
     )
 
-    text = substitute_template(
-        str(PROMPTS / "shared/rules/maintenance-mode.md"),
-        str(PROMPTS / agent / "vars.json"),
-    )
+    text = substitute_template(str(PROMPTS / "shared/rules/maintenance-mode.md"), agent)
 
     assert ("`~/maint` or inside it" in text) is named
     if agent == "pi":

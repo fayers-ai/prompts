@@ -1,6 +1,0 @@
-{
-  "agent": "Antigravity",
-  "AGENT": "antigravity",
-  "TOOL_ASK": "ask_question",
-  "RULE_FILES": "AGENTS.md"
-}

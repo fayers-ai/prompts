@@ -6,14 +6,16 @@ from typing import TYPE_CHECKING
 from cline_hooks.core.hook.hook_kwargs import PreToolUseKwargs
 from cline_hooks.core.host.git import run_git
 from cline_hooks.core.plugin import HookResult, HooksPlugin
-from cline_hooks.core.protocol import get_protocol
 from cline_hooks.core.vocabulary import FILE_EDIT_TOOLS, CanonicalHook
-from cline_hooks.frontends.pi import PiProtocol
+
+from llm_prompts.guards.gate import session_frontend
+from llm_prompts.render.core.features import session_features
 
 if TYPE_CHECKING:
     import logging
 
 WRITER_ROLE = "writer"
+WRITER_WORKTREES = "writer-worktrees"
 
 
 def _worktree_path(path: Path, worktree: str) -> Path | None:
@@ -39,7 +41,7 @@ def _worktree_path(path: Path, worktree: str) -> Path | None:
 
 
 class AgentWorktreePlugin(HooksPlugin):
-    """Bundled plugin sending a pi writer's file edit in the primary checkout to its worktree."""
+    """Bundled plugin sending a writer's file edit in the primary checkout to its worktree."""
 
     def on_hook(
         self, hook_name: str, *, logger: logging.Logger, **kwargs: object
@@ -49,8 +51,9 @@ class AgentWorktreePlugin(HooksPlugin):
         Returns:
             A HookResult carrying the rewritten input, or None.
         """
-        if hook_name != CanonicalHook.PRE_TOOL_USE or not isinstance(
-            get_protocol(), PiProtocol
+        if (
+            hook_name != CanonicalHook.PRE_TOOL_USE
+            or WRITER_WORKTREES not in session_features(session_frontend())["features"]
         ):
             return None
         call = PreToolUseKwargs.build(kwargs)

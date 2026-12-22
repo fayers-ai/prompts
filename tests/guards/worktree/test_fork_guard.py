@@ -1,9 +1,13 @@
 from __future__ import annotations
 
 import logging
+import os
 from typing import TYPE_CHECKING
+from unittest.mock import patch
 
+from cline_hooks.core.frontend import FRONTEND_ENV_KEY
 from cline_hooks.core.vocabulary import CanonicalTool, PluginScope
+from fai_core.definitions.ai.frontends.pi import Pi
 import pytest
 
 from llm_prompts.guards.worktree.fork_guard import ForkGuardPlugin
@@ -17,9 +21,10 @@ FORK: dict[str, object] = {"agent_id": "x"}
 
 def _run_command(command: str, agent: dict[str, object]) -> HookResult | None:
     kwargs = {"tool_name": CanonicalTool.SHELL, "command": command, **agent}
-    return ForkGuardPlugin().on_hook(
-        PluginScope.PRE_SHELL, logger=logging.getLogger(), **kwargs
-    )
+    with patch.dict(os.environ, {FRONTEND_ENV_KEY: Pi.name}):
+        return ForkGuardPlugin().on_hook(
+            PluginScope.PRE_SHELL, logger=logging.getLogger(), **kwargs
+        )
 
 
 @pytest.mark.parametrize(

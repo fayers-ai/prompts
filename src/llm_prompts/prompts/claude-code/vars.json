@@ -1,6 +1,0 @@
-{
-  "agent": "Claude Code",
-  "AGENT": "claude-code",
-  "TOOL_ASK": "ask the user for more information via the `AskUserQuestion` tool",
-  "RULE_FILES": "rules"
-}

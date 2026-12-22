@@ -7,6 +7,8 @@ import subprocess
 from functools import cache
 from resource import RLIMIT_CORE, RLIMIT_DATA, getrlimit, setrlimit
 
+from fai_core.definitions.ai.frontends.pi import Pi
+
 _LIST_MODELS_TIMEOUT_SECONDS = 30
 
 
@@ -27,12 +29,12 @@ def catalogue() -> dict[str, str]:
     """
     from ..install import _pi_env
 
-    pi = shutil.which("pi")
+    pi = shutil.which(Pi.cli().binary)
     if pi is None:
         return {}
     try:
         listing = subprocess.run(
-            [pi, "--offline", "--list-models"],
+            [pi, *Pi.cli().list_models],
             env=_pi_env(),
             capture_output=True,
             text=True,

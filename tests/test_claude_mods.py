@@ -1,4 +1,4 @@
-"""The ``claude.mods`` setting, on by default, installs the ``fai`` mods plugin into Claude Code."""
+"""The ``mods.enabled`` setting, on by default, installs the ``fai`` mods plugin into Claude Code."""
 
 from __future__ import annotations
 
@@ -8,10 +8,11 @@ import subprocess
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
+from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
 import pytest
 
 from llm_prompts.install import (
-    _claude_version,
+    _cli_version,
     _install_claude_mods,
     main as install_main,
 )
@@ -28,7 +29,7 @@ def _install(
     """Install for claude-code into a fake home, with ``claude --version`` reporting ``version``."""
     with (
         patch("llm_prompts.install.Path.home", return_value=home),
-        patch("llm_prompts.install._claude_version", return_value=version),
+        patch("llm_prompts.install._cli_version", return_value=version),
         patch("llm_prompts.install._discover_overlay_paths", return_value=[]),
         patch("llm_prompts.render.manifest.manifest_path", return_value=manifest),
         patch("llm_prompts.install._running_as_installed_tool", return_value=True),
@@ -69,7 +70,7 @@ def test_mods_setting_installs_the_fai_plugin_by_default_and_removes_it_when_off
         in json.loads(manifest.read_text())["agents"]["claude-code"]["files"]
     )
 
-    config.write_text("[claude]\nmods = false\n")
+    config.write_text("[mods]\nenabled = false\n")
     _install(home, manifest)
     assert not plugin.exists()
 
@@ -114,9 +115,10 @@ def test_mods_install_writes_the_watcher_config_with_claude_models(
     assert [(each["name"], each["model"]) for each in values["watchers"]] == [
         ("forgetting", "haiku"),
         ("tools", "claude-sonnet-5"),
+        ("linker", "haiku"),
         ("guard", "haiku"),
     ]
-    assert values["watchers"][2]["before"] == ["Bash"]
+    assert values["watchers"][3]["before"] == ["Bash"]
     assert "maintenanceWatcher" not in values
 
 
@@ -162,32 +164,38 @@ def test_mods_install_leaves_a_skill_of_the_same_name_alone(tmp_path: Path) -> N
     mods = Path(__file__).parents[1] / "src/llm_prompts/prompts/claude-code/mods"
     core = Path(__file__).parents[1] / "src/llm_prompts/prompts/pi/extensions/core"
 
-    with patch("llm_prompts.install._claude_version", return_value=(2, 1, 336)):
+    with patch("llm_prompts.install._cli_version", return_value=(2, 1, 336)):
         installed = _install_claude_mods(
-            [mods], skills, {str(skill.parent)}, core, {"fai"}
+            ClaudeCode, [mods], skills, {str(skill.parent)}, core, {"fai"}, True
         )
 
     assert installed == set()
     assert skill.read_text() == "a skill"
 
 
-def test_claude_version_reads_a_version_after_a_prefix(
+def test_cli_version_reads_a_version_after_a_prefix(
     fake_subprocess: FakeSubprocess,
 ) -> None:
     fake_subprocess.on_match(
         lambda argv: argv[1:] == ["--version"],
         stdout="claude 2.1.339.1926 (Vendor build of Claude Code, channel head)\n",
     )
-    with patch("llm_prompts.install.shutil.which", return_value="/bin/claude"):
-        assert _claude_version() == (2, 1, 339)
+    with patch(
+        "llm_prompts.install.shutil.which",
+        return_value=f"/bin/{ClaudeCode.cli().binary}",
+    ):
+        assert _cli_version(ClaudeCode) == (2, 1, 339)
 
 
-def test_claude_version_warns_when_the_output_has_no_version(
+def test_cli_version_warns_when_the_output_has_no_version(
     fake_subprocess: FakeSubprocess, capsys: pytest.CaptureFixture[str]
 ) -> None:
     fake_subprocess.on_match(lambda argv: argv[1:] == ["--version"], stdout="unknown\n")
-    with patch("llm_prompts.install.shutil.which", return_value="/bin/claude"):
-        assert _claude_version() is None
+    with patch(
+        "llm_prompts.install.shutil.which",
+        return_value=f"/bin/{ClaudeCode.cli().binary}",
+    ):
+        assert _cli_version(ClaudeCode) is None
     assert "Could not read the Claude Code version" in capsys.readouterr().err
 
 
@@ -205,7 +213,7 @@ def test_overlay_watcher_sources_merge_into_both_installs(
 
     with (
         patch("llm_prompts.install.Path.home", return_value=home),
-        patch("llm_prompts.install._claude_version", return_value=(2, 1, 336)),
+        patch("llm_prompts.install._cli_version", return_value=(2, 1, 336)),
         patch("llm_prompts.install._discover_overlay_paths", return_value=overlays),
         patch(
             "llm_prompts.render.manifest.manifest_path",

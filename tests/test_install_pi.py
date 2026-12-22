@@ -23,14 +23,13 @@ from llm_prompts import frontends
 from llm_prompts.common.exit_reason import ExitReason
 from llm_prompts.pi.fork_limits import contribute_setting
 from llm_prompts.install import (
+    _agent_dialect,
     _agent_source_dirs,
-    _claude_agent_dialect,
     _expanded_definition,
     _install_agents,
     _linked_content,
     _parse_roles,
     _passes_gate,
-    _pi_agent_dialect,
     _pi_agent_dir,
     _pi_extension_settings,
     _PiRuleBundle,
@@ -44,7 +43,6 @@ from llm_prompts.install import main as install_main
 from llm_prompts.render import manifest as manifest_module
 from llm_prompts.render.template import (
     clear_read_cache,
-    load_vars,
     strip_gating_keys,
 )
 from llm_prompts.size.guard import CheckResult, Violation, check
@@ -914,9 +912,7 @@ class TestPiPluginSkills:
         settings["skills"].append("/mine/skills")
         settings_path.write_text(json.dumps(settings), encoding="utf-8")
         config_path().parent.mkdir(parents=True, exist_ok=True)
-        config_path().write_text(
-            "[pi]\nclaude_plugin_skills = false\n", encoding="utf-8"
-        )
+        config_path().write_text("[session]\nplugin_skills = false\n", encoding="utf-8")
 
         _install(home, manifest)
 
@@ -2276,7 +2272,7 @@ class TestHerdsmanAgents:
         overlay = tmp_path / "o"
         (overlay / "shared" / "agents").mkdir(parents=True)
         (overlay / "shared" / "agents" / "odd.md").write_text(
-            "---\nname: odd\npi_skills: nonexistent-skill\n---\n\nbody\n",
+            "---\nname: odd\nsubagent_skills: nonexistent-skill\n---\n\nbody\n",
             encoding="utf-8",
         )
         assert _install(tmp_path / "home", tmp_path / "installed.json", [overlay])
@@ -2309,8 +2305,13 @@ class TestHerdsmanAgents:
 
     @pytest.mark.usefixtures("core_tree")
     def test_additions_append_to_a_skills_list(self, tmp_path: Path) -> None:
-        additions = {"pi_skills": ["tdd", "git-usage"], "generate_variants": []}
-        agents = _install_with_additions(tmp_path, "pi_skills: git-usage", additions)
+        additions = {
+            "subagent_skills": ["tdd", "git-usage"],
+            "generate_variants": [],
+        }
+        agents = _install_with_additions(
+            tmp_path, "subagent_skills: git-usage", additions
+        )
         _install(tmp_path / "h", tmp_path / "i.json", [tmp_path / "o"])
         assert (agents / "a.md").exists()
         skills = _frontmatter(agents / "a.md")["skills"]
@@ -2321,7 +2322,7 @@ class TestHerdsmanAgents:
         self, tmp_path: Path
     ) -> None:
         agents = _install_with_additions(
-            tmp_path, "pi_skills: tdd", {"generate_variants": ["sonnet-low"]}
+            tmp_path, "subagent_skills: tdd", {"generate_variants": ["sonnet-low"]}
         )
         skipped = {"pi": {(tmp_path / "o/shared/agents/a.md").resolve()}}
         skip = patch("llm_prompts.size.guard.resolve_skip_set")
@@ -2337,7 +2338,7 @@ class TestHerdsmanAgents:
         for name, skill in ("o", "pickup"), ("p", "todos"):
             (tmp_path / name / "pi").mkdir(parents=True)
             (tmp_path / name / "pi/agent-additions.json").write_text(
-                json.dumps({"worker": {"pi_skills": [skill]}})
+                json.dumps({"worker": {"subagent_skills": [skill]}})
             )
         _install(tmp_path / "h", tmp_path / "i.json", [tmp_path / "o", tmp_path / "p"])
         worker = tmp_path / "h/.pi/agent/agents/worker.md"
@@ -2413,15 +2414,8 @@ class TestAgentPiOnlyTools:
         self, tmp_path: Path, target: str, excluded: bool
     ) -> None:
         root = prompts_dir("llm_prompts")
-        dialect = (
-            _pi_agent_dialect(root, [], strict_skills=False)
-            if target == Pi.name
-            else _claude_agent_dialect(strict=False)
-        )
-        variables = {
-            **load_vars(root / "shared" / "vars.json"),
-            **load_vars(root / target / "vars.json"),
-        }
+        dialect = _agent_dialect(frontends.get(target), root, [], strict_skills=False)
+        variables = {"AGENT": target}
 
         _install_agents(
             _agent_source_dirs(root, [], target),
@@ -2598,8 +2592,6 @@ class TestRoles:
             ("roles: all\n", {"core"}),
             ("roles: lead, worker\n", {"lead", "worker"}),
             ("roles: 'reasoner,reviewer'\n", {"reasoner", "reviewer"}),
-            ("load_when: tool:sometool\npi_load_when: []\n", {"core"}),
-            ("load_when: tool:sometool\npi_load_when: custom\n", {"when:custom"}),
         ],
     )
     def test_roles_parse_with_core_default(
@@ -2623,7 +2615,6 @@ class TestRoles:
             'load_when: ""',
             "load_when: tool:",
             "load_when: env:",
-            "pi_load_when: tool:",
             "load_when: custom\nroles: worker",
             "load_when: a\nload_when: b",
             "load_when: env:A\npaths: x",
@@ -2878,7 +2869,7 @@ def test_install_lists_the_skills_each_command_needs_read(
     for name, frontmatter in {
         "zz-blocking": "read_when: tool:sh\nmetadata:\n  block_command: true",
         "zz-attached": "read_when: [tool:sh, tool:git]",
-        "zz-not-for-pi": "read_when: tool:sh\nexclude_targets: pi",
+        "zz-not-for-pi": "read_when: tool:sh\nload_when: env:ZZ_NOT_SET",
         "zz-load-gated": "load_when: tool:sh",
     }.items():
         (skills / name).mkdir(parents=True)
@@ -3305,12 +3296,7 @@ class TestRoleMetadataLeavesOtherOutputUnchanged:
         rule = tmp_path / "rule.md"
         rule.write_text("---\nroles: lead\ndescription: d\n---\n\nBody\n")
 
-        assert (
-            _linked_content(
-                rule, Path(__file__).parents[1] / "src/llm_prompts/prompts/pi/vars.json"
-            )
-            == "---\ndescription: d\n---\n\nBody\n"
-        )
+        assert _linked_content(rule, Pi.name) == "---\ndescription: d\n---\n\nBody\n"
 
 
 def _installed_package(home: Path, name: str, version: str | None) -> None:
@@ -3564,7 +3550,7 @@ class TestToolInstallIsolation:
         overlay = _overlay(tmp_path / "overlay", [])
         (overlay / "shared" / "agents").mkdir(parents=True)
         (overlay / "shared" / "agents" / "a.md").write_text(
-            "---\nname: a\npi_skills: gone\n---\n\nb\n"
+            "---\nname: a\nsubagent_skills: gone\n---\n\nb\n"
         )
         (overlay / "shared" / "rules").mkdir()
         (overlay / "shared" / "rules" / "r.md").write_text("rule\n")
@@ -3817,7 +3803,7 @@ class TestOnlyExtension:
         with (
             patch("llm_prompts.install._sync_pi_packages") as sync_packages,
             patch("llm_prompts.install._install_pi_packages") as install_packages,
-            patch("llm_prompts.install.try_install_hooks_pi") as hooks,
+            patch("llm_prompts.install.try_install_hooks_for") as hooks,
             patch("llm_prompts.install._sync_pi_mcp_servers") as sync_mcp,
         ):
             assert self._only(tmp_path, [prompts], source) is None

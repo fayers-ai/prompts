@@ -7,7 +7,6 @@ from pathlib import Path
 import shutil
 import subprocess
 
-HOOKED_AGENTS = frozenset({"claude-code", "pi"})
 SEARCH = (
     'Run `search_all_projects(query="task", {scope}entityType="task", '
     'status=["in-progress", "planned"], names_only=True, limit=500)`.'
@@ -106,7 +105,7 @@ def find_in_workspace(name: str) -> Path | None:
 def build_parser() -> argparse.ArgumentParser:
     """Build the CLI parser."""
     parser = argparse.ArgumentParser(description="Print the session-start steps")
-    parser.add_argument("--agent", required=True)
+    parser.add_argument("--hooked", action="store_true")
     parser.add_argument("--outstanding", action="store_true")
     parser.add_argument("--everywhere", action="store_true")
     parser.add_argument("--updates", action="store_true")
@@ -114,14 +113,13 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def build_steps(args: argparse.Namespace) -> list[str]:
-    """Return the steps that apply to the agent in the current directory."""
-    hooked = args.agent in HOOKED_AGENTS
-    if not hooked and find_in_workspace("HANDOFF.md"):
+    """Return the steps that apply in the current directory."""
+    if not args.hooked and find_in_workspace("HANDOFF.md"):
         return ["Run the `pickup` skill and stop."]
     steps: list[str] = []
     if find_in_workspace("RULES.md"):
         steps.append(RULES)
-    if not hooked:
+    if not args.hooked:
         steps.append('Run `read_graph(project="<repo-name>")`.')
     if args.outstanding or args.everywhere:
         scope = "" if args.everywhere else SCOPE

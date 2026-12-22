@@ -248,11 +248,11 @@ wheels = [
 
 [[package]]
 name = "fai-core"
-version = "0.8.0"
+version = "0.9.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/3d/3f/b990e079dc904b6c88055ff5c9e17fc8c5c191ffacbf11560e30cdc3eca4/fai_core-0.8.0.tar.gz", hash = "sha256:f8a473173dab5fc0a309a66f466777fbb0c6790c9a524847e2bd26c99e768e41", size = 98717, upload-time = "2026-12-19T11:02:07.942Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/9f/1a/7b1ed0398028010959dfb24a54285d681f740b8e8878d0515aa9d0b1f788/fai_core-0.9.0.tar.gz", hash = "sha256:6c5467e73fcb731adea0bec02f40a63aa21d8893c14c69e3db638222017adb97", size = 114103, upload-time = "2026-12-21T09:43:53.584Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/13/76/1b96402be41c455eb44e240be06e7d97ee1a3e4db372db61f8fcad32f4f1/fai_core-0.8.0-py3-none-any.whl", hash = "sha256:7cecc8ee34591f99885c77ae55b2b4cb0236db5791dfaa54d81c52d682aad3a0", size = 56889, upload-time = "2026-12-19T11:02:06.644Z" },
+    { url = "https://files.pythonhosted.org/packages/94/4a/08b1c400a6d2a2ce34678802d2d6f3a4373f15e028b9ee8c6ef333007391/fai_core-0.9.0-py3-none-any.whl", hash = "sha256:df72a79b09e2bac22bb6b3b048c39846f729c7759bcea532bdf728cc2c8fe8b8", size = 64901, upload-time = "2026-12-21T09:43:52.501Z" },
 ]
 
 [[package]]
@@ -501,7 +501,7 @@ dev = [
 requires-dist = [
     { name = "bashlex", specifier = ">=0.18" },
     { name = "cline-hooks", git = "https://github.com/fayers-ai/hooks.git" },
-    { name = "fai-core", specifier = ">=0.8.0" },
+    { name = "fai-core", specifier = ">=0.9.0" },
     { name = "jinja2", specifier = ">=3.1.6" },
     { name = "rich", specifier = ">=15.0.0" },
     { name = "textual", specifier = ">=8.2.8" },

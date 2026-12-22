@@ -11,6 +11,11 @@ import time
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from pathlib import Path
+from typing import cast
+
+from fai_core import Frontend, ToolRole
+from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
+from fai_core.definitions.ai.frontends.pi import Pi
 
 from ..benchmark.agents import AGENTS
 from ..benchmark.agents.adapter import ModelNotSet
@@ -49,18 +54,35 @@ MAX_MAIN_MOVES = 5
 REBASE_ATTEMPTS = 3
 HEAD_REMOTE = "origin"
 AGENT_TIMEOUT_S = 1800
+_REVIEWER_ROLES = (ToolRole.READ, ToolRole.SEARCH, ToolRole.FIND)
+_FIXER_ROLES = (
+    ToolRole.READ,
+    ToolRole.EDIT,
+    ToolRole.WRITE,
+    ToolRole.SEARCH,
+    ToolRole.FIND,
+)
+
+
+def _tool_args(
+    frontend: type[Frontend], roles: tuple[ToolRole, ...], *, headless: bool
+) -> list[str]:
+    """Return the CLI arguments that limit a headless run of ``frontend`` to the tools of ``roles``."""
+    cli = frontend.cli()
+    return [
+        cast("str", cli.tools_flag),
+        ",".join(frontend.native_tools[role] for role in roles),
+        *(cli.headless_flags if headless else ()),
+    ]
+
+
 FIXER_TOOLS: dict[Agent, list[str]] = {
-    "pi": ["--tools", "read,edit,write,grep,find"],
-    "claude": [
-        "--tools",
-        "Read,Edit,Write,Grep,Glob",
-        "--permission-mode",
-        "acceptEdits",
-    ],
+    frontend.cli().binary: _tool_args(frontend, _FIXER_ROLES, headless=True)
+    for frontend in (Pi, ClaudeCode)
 }
 REVIEWER_TOOLS: dict[Agent, list[str]] = {
-    "pi": ["--tools", "read,grep,find"],
-    "claude": ["--tools", "Read,Grep,Glob"],
+    frontend.cli().binary: _tool_args(frontend, _REVIEWER_ROLES, headless=False)
+    for frontend in (Pi, ClaudeCode)
 }
 REVIEW_TASK = (
     "Review this PR. Report only medium and high findings. "

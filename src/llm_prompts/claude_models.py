@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import os
 
+from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
+
 from llm_prompts.home import user_home
 
 
@@ -21,7 +23,9 @@ def catalogue() -> dict[str, str]:
     """
     try:
         settings = json.loads(
-            (user_home() / ".claude" / "settings.json").read_text(encoding="utf-8")
+            (user_home() / ClaudeCode.base_path / ClaudeCode.settings_file).read_text(
+                encoding="utf-8"
+            )
         )
     except (OSError, json.JSONDecodeError):
         return {}

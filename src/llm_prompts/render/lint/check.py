@@ -1,7 +1,7 @@
 """Jinja AST lint for the prompt templates, run by ``dev check``.
 
 It parses every template and walks all branches, active or not. It fails on:
-- a variable that no ``vars.json`` or Jinja global defines
+- a variable that no render-time name or Jinja global defines
   (render would leave ``{{NAME}}``)
 - an unknown member of a fai-core enum, such as ``Capability.NOPE``
 - an ``AGENT`` comparison above the per-file count in ``agent_allowlist.json``
@@ -24,7 +24,6 @@ from llm_prompts.render.template import FRONTEND_VAR, skill_render_variables
 SUFFIXES = (".md", ".j2", ".jinja", ".jinja2")
 ALLOWLIST = Path(__file__).with_name("agent_allowlist.json")
 AGENT_VAR = "AGENT"
-SHARED_DIR = "shared"
 _COMPARISONS = {"eq", "ne", "in", "notin"}
 
 
@@ -115,30 +114,13 @@ def _template_info(source: str) -> tuple[set[str], set[str]]:
 def known_variables(roots: list[Path]) -> dict[str, set[str]]:
     """Return the variable names each template may read, keyed by path under its root.
 
-    A template reads the shared ``vars.json`` keys, the keys of the agent it renders
-    for (those every agent defines, for a shared template), the render-time
-    variables, the names it sets or imports, and the names set by the templates
-    that extend or include it.
+    A template reads the render-time variables, ``AGENT``, the names it sets or
+    imports, and the names set by the templates that extend or include it.
 
     Returns:
         The known names per template.
     """
-    render_vars = set(skill_render_variables("")) | {FRONTEND_VAR}
-    shared: set[str] = set()
-    agents: dict[str, set[str]] = {}
-    for root in roots:
-        for path in root.glob("*/vars.json"):
-            names = set(json.loads(path.read_text(encoding="utf-8")))
-            if path.parent.name == SHARED_DIR:
-                shared |= names
-            else:
-                agents.setdefault(path.parent.name, set()).update(names)
-
-    def base_for(key: str) -> set[str]:
-        """Return the names defined for every target the template renders for."""
-        top = key.split("/", 1)[0]
-        targets = [agents[top]] if top in agents else list(agents.values())
-        return render_vars | shared | (set.intersection(*targets) if targets else set())
+    base = set(skill_render_variables("")) | {FRONTEND_VAR, AGENT_VAR}
 
     own: dict[str, set[str]] = {}
     referrers: dict[str, set[str]] = {}
@@ -152,8 +134,7 @@ def known_variables(roots: list[Path]) -> dict[str, set[str]]:
             for ref in refs:
                 referrers.setdefault(ref, set()).add(key)
     return {
-        key: base_for(key)
-        | own[key].union(*(own[k] for k in _referrers_of(key, referrers)))
+        key: base | own[key].union(*(own[k] for k in _referrers_of(key, referrers)))
         for key in own
     }
 

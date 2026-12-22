@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING
 from cline_hooks.core.plugin import HookResult, UserFacingNote
 
 from llm_prompts import home
+from llm_prompts.guards.gate import session_frontend
+from llm_prompts.render.core.features import session_features
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -28,6 +30,13 @@ def record(reason: str | None, version: str = "") -> None:
     )
 
 
+def reload_step() -> str:
+    """Return the step that loads an update, by what the session frontend has."""
+    if "reload_now" in session_features(session_frontend())["tools"]:
+        return "Run reload_now"
+    return "Start a new session"
+
+
 def note_since(since: float) -> str | None:
     """Return the note for an update that ended after ``since``, or None."""
     try:
@@ -40,9 +49,10 @@ def note_since(since: float) -> str | None:
         return f"The automatic update failed: {data['reason']}"
     version = data.get("version")
     return (
-        f"The automatic update finished (llm-prompts {version}). Reload to use it."
+        f"The automatic update finished (llm-prompts {version}). "
+        f"{reload_step()} to use it."
         if version
-        else "The automatic update finished. Reload to use it."
+        else f"The automatic update finished. {reload_step()} to use it."
     )
 
 

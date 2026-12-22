@@ -17,7 +17,7 @@ from cline_hooks.core.vocabulary import PluginScope
 from cline_hooks.handlers.commands import ParsedCommand, extract_commands
 from cline_hooks.handlers.search_scope import effective_cwd
 
-from ..pi.afk import afk_active, afk_factor, afk_limit
+from ..pi.afk import afk_factor, afk_limit, any_afk
 from ..telemetry_core import read_config
 from .gate import GatePlugin, guards_active
 from .review_total import queue_block, total_block
@@ -166,7 +166,7 @@ def review_limit(scope: str, cwd: str, afk: bool | None = None) -> int:
 def _afk() -> bool:
     from ..install import _pi_agent_dir
 
-    return afk_active(_pi_agent_dir())
+    return any_afk(_pi_agent_dir())
 
 
 def _configured_review_limit(scope: str, cwd: str) -> int:

@@ -15,10 +15,14 @@ from functools import cache
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from cline_hooks.plugins.file_structure import MAX_FILES_PER_FOLDER
-from fai_core import FaiTool, FrontendCapability, InstallKind, ToolRole
-from fai_core.definitions.ai.fai_tools.context.compact_now import CompactNow
-from fai_core.definitions.ai.fai_tools.work import Work
+from fai_core import (
+    ConditionKind,
+    ForkParam,
+    FrontendCapability,
+    InstallKind,
+    ToolRole,
+)
+from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
 from jinja2 import (
     BaseLoader,
     Environment,
@@ -29,14 +33,26 @@ from jinja2 import (
 )
 
 from .. import frontends
+from ..guards.edits.file_structure import MAX_FILES_PER_FOLDER
 from ..home import user_home
 from ..tools import repos
-from .core.frontend import current_frontend, tool_name
+from .core.features import build_features
+from .core.frontend import (
+    current_frontend,
+    has_fai_command,
+    has_fai_feature,
+    has_fai_tool,
+    has_tool_role,
+    prompt_roots,
+    tool_name,
+)
+from .core.models import cross_author_delegates, delegate_tier
 from .shipped import shipped
 
 if TYPE_CHECKING:
     from jinja2.runtime import Context
     from collections.abc import Callable, Sequence
+    from fai_core import Frontend, RuleFrontmatter
 
 
 FRONTEND_VAR = "frontend"
@@ -62,22 +78,6 @@ def _read_text(path: Path) -> str:
     if key not in _READ_CACHE:
         _READ_CACHE[key] = path.read_text(encoding="utf-8")
     return _READ_CACHE[key]
-
-
-def load_vars(vars_path: Path) -> dict[str, str]:
-    """Load a target's variables JSON merged over the shared variables.
-
-    Args:
-        vars_path: Target variables JSON path.
-
-    Returns:
-        Shared variables (if present) overridden by the target's own.
-    """
-    shared_path = vars_path.parent.parent / "shared" / "vars.json"
-    shared: dict[str, str] = (
-        json.loads(_read_text(shared_path)) if shared_path.exists() else {}
-    )
-    return {**shared, **json.loads(_read_text(vars_path))}
 
 
 def parse_frontmatter(content: str) -> tuple[str, dict[str, str]]:
@@ -284,11 +284,11 @@ def env_set(name: str) -> bool:
 
     Returns:
         True if the variable's value in ``os.environ``, else in the ``env``
-        block of ``~/.claude/settings.json``, is one Claude Code reads as on.
+        block of Claude Code's settings file, is one Claude Code reads as on.
     """
     value = os.environ.get(name)
     if not value:
-        settings_path = user_home() / ".claude" / "settings.json"
+        settings_path = user_home() / ClaudeCode.base_path / ClaudeCode.settings_file
         try:
             value = json.loads(_read_text(settings_path)).get("env", {}).get(name)
         except (json.JSONDecodeError, OSError):
@@ -324,55 +324,6 @@ def _has(context: Context, feature: FrontendCapability | InstallKind) -> bool:
     return current_frontend(context).supports(feature)
 
 
-def _tool_registered(context: Context, tool: type[FaiTool]) -> bool:
-    """Report whether the ``tool`` is registered in the session being rendered for.
-
-    A frontend with role bundles (pi) ships its tools itself. Claude Code only gets
-    them from the ``fai`` mod, which the ``claude.mods`` setting installs, so
-    declaring the tool is not enough there while the setting is off.
-
-    Args:
-        context: Render context, whose ``AGENT`` names the frontend.
-        tool: The tool class to check.
-
-    Returns:
-        True when the frontend declares the tool and something registers it.
-    """
-    frontend = frontends.get(str(context["AGENT"]))
-    if not frontend.has_tool(tool):
-        return False
-    return frontend.has(FrontendCapability.ROLE_BUNDLES) or bool(
-        _setting("claude.mods")
-    )
-
-
-@pass_context
-def _has_tool(context: Context, tool: type[FaiTool]) -> bool:
-    """Report whether the session being rendered for has the fai ``tool``.
-
-    Args:
-        context: Render context, whose ``AGENT`` names the frontend.
-        tool: A tool class exposed as a template global, such as ``CompactNow``.
-
-    Returns:
-        True when the frontend declares the tool and the tool is registered.
-    """
-    return _tool_registered(context, tool)
-
-
-@pass_context
-def _has_work_tool(context: Context) -> bool:
-    """Report whether the session being rendered for has the ``work`` tool.
-
-    Args:
-        context: Render context, whose ``AGENT`` names the frontend.
-
-    Returns:
-        True when the frontend declares ``Work`` and the tool is registered.
-    """
-    return _tool_registered(context, Work)
-
-
 @pass_context
 def _code_mode(context: Context) -> bool:
     """Report whether code mode is on for the frontend being rendered for.
@@ -389,32 +340,20 @@ def _code_mode(context: Context) -> bool:
     )
 
 
-@pass_context
-def _guards_active(context: Context) -> bool:
-    """Report whether the shell guards run in the frontend being rendered for.
-
-    Args:
-        context: Render context, whose ``AGENT`` names the frontend.
-
-    Returns:
-        True when the guards run in that frontend.
-    """
-    from ..guards.gate import frontend_guarded
-
-    return frontend_guarded(str(context.get("AGENT", "")))
-
-
 _JINJA_ENV.globals.update(
     has=_has,
-    guards_active=_guards_active,
-    has_work_tool=_has_work_tool,
-    has_tool=_has_tool,
-    CompactNow=CompactNow,
     code_mode=_code_mode,
+    has_fai_tool=has_fai_tool,
+    has_fai_command=has_fai_command,
+    has_fai_feature=has_fai_feature,
+    has_tool_role=has_tool_role,
     tool_name=tool_name,
+    delegate_tier=delegate_tier,
+    cross_author_delegates=cross_author_delegates,
     FrontendCapability=FrontendCapability,
     InstallKind=InstallKind,
     ToolRole=ToolRole,
+    ForkParam=ForkParam,
     has_command=_has_command,
     setting=_setting,
     env_set=env_set,
@@ -435,17 +374,26 @@ def substitute_variables(content: str, variables: dict[str, str]) -> str:
         variables: Mapping of variable names to replacement values.
 
     Returns:
-        Rendered content. Unknown variables stay as ``{{NAME}}``.
+        Rendered content, with retired frontmatter keys translated for the
+        frontend ``AGENT`` names. Unknown variables stay as ``{{NAME}}``.
 
     Raises:
         jinja2.TemplateSyntaxError: If ``content`` is not a valid template.
     """
     frontend = frontends.load().get(variables.get("AGENT", ""))
-    return _compile_template(content).render({FRONTEND_VAR: frontend, **variables})
+    context: dict[str, object] = {FRONTEND_VAR: frontend, **variables}
+    if frontend is not None and "FEATURES" not in variables:
+        context["FEATURES"] = build_features(frontend, prompt_roots())
+    rendered = _compile_template(content).render(context)
+    if frontend is None:
+        return rendered
+    from llm_prompts.render.compat import retired_keys
+
+    return retired_keys.translated(rendered, frontend.name)
 
 
 def skill_render_variables(skill_dir: str) -> dict[str, str]:
-    """Return the variables set while rendering a skill, outside any ``vars.json``.
+    """Return the variables set while rendering a skill.
 
     Args:
         skill_dir: Directory value for ``{{SKILL_DIR}}``.
@@ -488,77 +436,55 @@ def normalize_whitespace(content: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", content).strip() + "\n"
 
 
-CLAUDE_CODE_PATHS = "claude_code_paths"
+_INSTALL_PATHS = "install_paths"
+_SOFT_PATHS = "soft_paths"
+RULE_DIALECT_KEYS = ("inclusion", _INSTALL_PATHS, _SOFT_PATHS)
 
 
 def _scoped_paths(
-    frontmatter: dict[str, str], override_key: str | None = None
+    frontmatter: dict[str, str], frontend: type[Frontend] | None = None
 ) -> list[str]:
-    """Return the glob patterns scoping a rule, honouring a target override.
+    """Return the glob patterns scoping a rule for a frontend.
 
     Args:
         frontmatter: Parsed frontmatter key-value pairs.
-        override_key: Target-specific key that wins over ``paths`` when set.
+        frontend: Frontend the rule installs for. Where it checks ``load_when``
+            only at install, ``install_paths`` wins over ``paths``.
 
     Returns:
         Stripped, non-empty glob patterns in source order.
     """
     raw = frontmatter.get("paths", "")
-    if override_key is not None:
-        raw = frontmatter.get(override_key, raw)
+    if frontend is not None and not frontend.condition_kinds - {ConditionKind.PATH}:
+        raw = frontmatter.get(_INSTALL_PATHS, raw)
     return [p.strip() for p in raw.split(",") if p.strip()]
 
 
-def render_for_kiro(body: str, frontmatter: dict[str, str]) -> str:
-    """Render template for Kiro.
+def _dialect_keys(
+    frontmatter: dict[str, str],
+    frontend: type[Frontend],
+    dialect: RuleFrontmatter,
+) -> dict[str, str]:
+    """Return the generic rule keys a frontend's dialect reads.
 
     Args:
-        body: Template body.
         frontmatter: Parsed frontmatter key-value pairs.
+        frontend: Frontend the rule renders for.
+        dialect: The frontend's rule frontmatter dialect.
 
     Returns:
-        Kiro-formatted content, with inclusion-mode frontmatter when
-        ``kiro_inclusion`` is set or ``paths`` scopes the rule, otherwise the
-        normalized body only.
+        The frontmatter with ``paths`` holding the globs that scope the rule.
+        ``soft_paths`` wins where the dialect writes a ``fileMatch`` inclusion. A
+        ``fileMatch`` inclusion is left to the dialect to derive from the paths.
     """
-    patterns = _scoped_paths(frontmatter, "kiro_file_match_pattern")
-    inclusion = frontmatter.get("kiro_inclusion") or ("fileMatch" if patterns else None)
-    if not inclusion:
-        return normalize_whitespace(body)
-
-    new_frontmatter = ["---", f"inclusion: {inclusion}"]
-    if inclusion == "fileMatch" and patterns:
-        if len(patterns) == 1:
-            new_frontmatter.append(f"fileMatchPattern: '{patterns[0]}'")
-        else:
-            joined = ", ".join(f"'{p}'" for p in patterns)
-            new_frontmatter.append(f"fileMatchPattern: [{joined}]")
-    if inclusion == "auto":
-        if "name" in frontmatter:
-            new_frontmatter.append(f"name: {frontmatter['name']}")
-        if "description" in frontmatter:
-            new_frontmatter.append(f"description: {frontmatter['description']}")
-    new_frontmatter.append("---")
-    output = "\n".join(new_frontmatter) + "\n\n" + body
-    return normalize_whitespace(output)
-
-
-def render_for_claude_code(body: str, frontmatter: dict[str, str]) -> str:
-    """Render template for Claude Code.
-
-    Args:
-        body: Template body.
-        frontmatter: Parsed frontmatter key-value pairs.
-
-    Returns:
-        Normalized body, prefixed with a ``paths`` block when the rule is
-        scoped to specific files.
-    """
-    patterns = _scoped_paths(frontmatter, CLAUDE_CODE_PATHS)
-    if not patterns:
-        return normalize_whitespace(body)
-    listed = "\n".join(f'  - "{p}"' for p in patterns)
-    return normalize_whitespace(f"---\npaths:\n{listed}\n---\n\n{body}")
+    keys = dict(frontmatter)
+    if scoped := _scoped_paths(frontmatter, frontend):
+        keys["paths"] = ", ".join(scoped)
+    if (soft := keys.get(_SOFT_PATHS)) and dialect.render({"inclusion": "fileMatch"}):
+        keys["paths"] = soft
+    if keys.get("inclusion") == "fileMatch" and keys.get("paths"):
+        del keys["inclusion"]
+    return keys
 
 
 def render_for_codex(body: str) -> str:
@@ -589,54 +515,53 @@ def resolve_source_file(frontmatter: dict[str, str]) -> Path | None:
     )
 
 
-def substitute_template(template_path: str, variables_path: str) -> str:
+def substitute_template(template_path: str, target: str | None = None) -> str:
     """Substitute a template file's variables, leaving its frontmatter intact.
 
     Args:
         template_path: Path to the template file.
-        variables_path: Path to JSON file with variables.
+        target: Name of the frontend the template renders for, which sets ``AGENT``.
 
     Returns:
         The template content after variable substitution.
     """
     template_content = _read_text(Path(template_path))
-    variables = load_vars(Path(variables_path))
+    variables = {"AGENT": target} if target else {}
     variables.setdefault(
         "REPO_ROOT", str(Path(__file__).parent.parent.parent.resolve())
     )
     return substitute_variables(template_content, variables)
 
 
-def render_template(template_path: str, variables_path: str, target: str) -> str:
+def render_template(template_path: str, target: str) -> str:
     """Render a template file with variable substitution.
 
     Args:
         template_path: Path to the template file.
-        variables_path: Path to JSON file with variables.
-        target: Target format (`kiro`, `claude-code`, `codex`, `antigravity`, `opencode`, or `pi`).
+        target: Name of a frontend that core defines.
 
     Returns:
-        Rendered content.
+        Rendered content, with the frontmatter block of the frontend's rule
+        frontmatter dialect, or the plain body where it has none.
 
     Raises:
-        ValueError: If target is not a recognised format.
+        ValueError: If target is not a frontend that core defines.
     """
-    body, frontmatter = parse_frontmatter(
-        substitute_template(template_path, variables_path)
-    )
+    try:
+        frontend = frontends.get(target)
+    except KeyError as error:
+        msg = f"Unknown target format: {target}"
+        raise ValueError(msg) from error
+    body, frontmatter = parse_frontmatter(substitute_template(template_path, target))
     source = resolve_source_file(frontmatter)
     if source:
         body = _read_text(source)
 
-    # Render based on target
-    if target == "kiro":
-        return render_for_kiro(body, frontmatter)
-    if target == "claude-code":
-        return render_for_claude_code(body, frontmatter)
-    if target in ("codex", "antigravity", "opencode", "pi"):
+    dialect = frontend.rule_frontmatter
+    if dialect is None:
         return render_for_codex(body)
-    msg = f"Unknown target format: {target}"
-    raise ValueError(msg)
+    block = dialect.render(_dialect_keys(frontmatter, frontend, dialect))
+    return normalize_whitespace(f"{block}\n{body}" if block else body)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -649,17 +574,9 @@ def build_parser() -> argparse.ArgumentParser:
         description="Render a template file for an agent.",
     )
     parser.add_argument("template_path", help="Path to the template file.")
-    parser.add_argument("variables_path", help="Path to JSON file with variables.")
     parser.add_argument(
         "target",
-        choices=[
-            "kiro",
-            "claude-code",
-            "codex",
-            "antigravity",
-            "opencode",
-            "pi",
-        ],
+        choices=frontends.names(),
         help="Output target format.",
     )
     return parser
@@ -676,7 +593,7 @@ def run_cli(argv: Sequence[str] | None = None) -> int:
     """
     parser = build_parser()
     args = parser.parse_args(argv)
-    output = render_template(args.template_path, args.variables_path, args.target)
+    output = render_template(args.template_path, args.target)
     sys.stdout.write(output)
     return 0
 

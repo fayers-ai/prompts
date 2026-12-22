@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import difflib
+import functools
 import io
 import os
 from pathlib import Path
@@ -35,17 +36,35 @@ def _checkout(ref: str, into: Path) -> None:
         tar.extractall(into, filter="data")
 
 
+@functools.cache
+def _uv_cache() -> str:
+    return subprocess.run(
+        [shutil.which("uv") or "uv", "cache", "dir"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+
+
 def _install(source: Path, name: str, home: Path) -> None:
     env = {
         "PATH": os.environ["PATH"],
         "HOME": str(home),
         "XDG_CONFIG_HOME": str(home / ".config"),
         "XDG_CACHE_HOME": str(home / ".cache"),
+        "UV_CACHE_DIR": _uv_cache(),
         "PYTHONPATH": str(source / "src"),
     }
     subprocess.run(
         [
+            shutil.which("uv") or "uv",
+            "run",
+            "--frozen",
+            "--project",
+            str(source),
+            "--python",
             sys.executable,
+            "python",
             "-c",
             _INSTALL,
             "install",
@@ -62,16 +81,21 @@ def _install(source: Path, name: str, home: Path) -> None:
     )
 
 
-def render_tree(ref: str) -> Tree:
+def render_tree(ref: str | None) -> Tree:
     """Install llm-prompts for every frontend at ``ref`` into a temporary home.
+
+    A ref installs from a checkout of that commit, in the env its lock file pins.
+    ``None`` installs from the working tree, uncommitted files included.
 
     Returns:
         Each installed file's text, keyed by frontend name and path under its home.
     """
     tree: Tree = {}
     with tempfile.TemporaryDirectory(prefix="render-diff-") as tmp:
-        source = Path(tmp) / "source"
-        _checkout(ref, source)
+        source = _REPO
+        if ref is not None:
+            source = Path(tmp) / "source"
+            _checkout(ref, source)
         for name in frontends.names():
             home = Path(tmp) / "homes" / name
             home.mkdir(parents=True)

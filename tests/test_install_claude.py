@@ -10,7 +10,8 @@ from unittest.mock import patch
 
 import pytest
 
-from llm_prompts.install import _AllExcept, _ClaudeAgent
+from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
+from llm_prompts.install import _Agent, _AllExcept
 from llm_prompts.install import main as install_main
 from llm_prompts.render.manifest import read_manifest, write_manifest
 
@@ -25,7 +26,7 @@ def _make_rule(directory: Path, name: str, content: str) -> Path:
 
 
 class TestClaudeRulesJoin:
-    def _build(self, tmp_path: Path) -> _ClaudeAgent:
+    def _build(self, tmp_path: Path) -> _Agent:
         root = tmp_path / "prompts"
         shared = root / "shared" / "rules"
         _make_rule(shared, "coding.md", "# coding\n\ncoding body\n")
@@ -38,9 +39,8 @@ class TestClaudeRulesJoin:
         _make_rule(
             root / "claude-code" / "rules", "shell.md", "# shell\n\nshell body\n"
         )
-        (root / "claude-code" / "vars.json").write_text("{}", encoding="utf-8")
         dirs = {"claude-code": {"rules": tmp_path / "home" / ".claude" / "rules"}}
-        return _ClaudeAgent(name="claude-code", root_dir=root, dirs=dirs)
+        return _Agent(name=ClaudeCode.name, root_dir=root, dirs=dirs)
 
     def test_unscoped_rules_join_into_one_file_in_name_order(
         self, tmp_path: Path
@@ -77,14 +77,14 @@ class TestClaudeRulesJoin:
             .startswith("---\npaths:")
         )
 
-    def test_claude_code_paths_scopes_a_rule_only_for_claude(
+    def test_install_paths_scope_a_rule_whose_condition_only_a_session_checks(
         self, tmp_path: Path
     ) -> None:
         agent = self._build(tmp_path)
         _make_rule(
             agent.root_dir / "shared" / "rules",
             "build.md",
-            "---\nload_when: build-tool\nclaude_code_paths: '**/Config'\n---\n\n"
+            "---\nload_when: cwd:/work\ninstall_paths: '**/Config'\n---\n\n"
             "# build\n\nbuild body\n",
         )
 
@@ -111,7 +111,7 @@ def _owning(*paths: Path) -> dict[str, Any]:
 class TestClaudeBundleOwnership:
     def _install(
         self,
-        agent: _ClaudeAgent,
+        agent: _Agent,
         skip_set: Container[Path] = frozenset(),
         previous: dict[str, Any] | None = None,
     ) -> set[str]:
@@ -123,7 +123,7 @@ class TestClaudeBundleOwnership:
             previous,
         )
 
-    def _agent(self, tmp_path: Path, scoped_name: str = "scoped.md") -> _ClaudeAgent:
+    def _agent(self, tmp_path: Path, scoped_name: str = "scoped.md") -> _Agent:
         agent = TestClaudeRulesJoin()._build(tmp_path)
         _make_rule(
             agent.root_dir / "shared" / "rules",
@@ -187,7 +187,7 @@ class TestClaudeUpgradeWithHeldBackRule:
         ):
             yield
 
-    def _setup(self, tmp_path: Path) -> tuple[_ClaudeAgent, Path, Path]:
+    def _setup(self, tmp_path: Path) -> tuple[_Agent, Path, Path]:
         agent = TestClaudeRulesJoin()._build(tmp_path)
         rules_dir = agent.dest_dir("rules")
         old = _make_rule(rules_dir, "coding.md", "old coding")

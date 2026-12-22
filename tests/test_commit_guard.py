@@ -1709,16 +1709,19 @@ def test_a_failed_file_listing_never_matches_a_receipt(tmp_path: Path) -> None:
 class TestPrimaryCheckoutGuard:
     @pytest.fixture
     def primary(self, repo: Path, monkeypatch: pytest.MonkeyPatch) -> RunHook:
-        """Return a hook runner for the primary checkout guard in a pi fork, with no frontend set."""
+        """Return a hook runner for the primary checkout guard in a delegate, with no frontend set."""
         monkeypatch.delenv("CLINE_HOOKS_FRONTEND", raising=False)
-        monkeypatch.setenv("PI_CONTEXT_CHILD", "/fork/handshake.json")
         subprocess.run(
             ["git", "-C", str(repo), "remote", "add", "origin", "."], check=True
         )
 
         def run(command: str, root: Path = repo) -> HookResult | None:
             return PrimaryCheckoutGuard().on_hook(
-                "PreShell", logger=LOGGER, workspace_roots=[str(root)], command=command
+                "PreShell",
+                logger=LOGGER,
+                workspace_roots=[str(root)],
+                command=command,
+                agent_id="r1",
             )
 
         return run
@@ -1732,11 +1735,14 @@ class TestPrimaryCheckoutGuard:
         blocked = primary(command)
         assert blocked is not None and "worktree" in (blocked.block or "")
 
-    def test_blocks_only_a_fork_or_subagent(
-        self, primary: RunHook, repo: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.delenv("PI_CONTEXT_CHILD")
-        assert primary("git reset --hard HEAD") is None
+    def test_blocks_only_a_fork_or_subagent(self, primary: RunHook, repo: Path) -> None:
+        lead = PrimaryCheckoutGuard().on_hook(
+            "PreShell",
+            logger=LOGGER,
+            workspace_roots=[str(repo)],
+            command="git reset --hard HEAD",
+        )
+        assert lead is None
         subagent = PrimaryCheckoutGuard().on_hook(
             "PreShell",
             logger=LOGGER,

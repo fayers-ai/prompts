@@ -24,3 +24,15 @@ export async function loadMod(...hooksFiles: string[]) {
 	}
 	return { plugin, fire: (event: string, $: object, payload: object, next: Handler = async (e) => e) => hooks.filter((hook) => hook.event === event && Object.entries(hook.filter).every(([key, value]) => !(key in payload) || (payload as Record<string, unknown>)[key] === value)).map((hook) => hook.handler($, payload, next)) };
 }
+
+/** The `model`, `ui` and `clock` of a fake mods API, whose model records each request in `requests` and answers `text`. */
+export const fakeModel = <T>(requests: T[], text: string) => ({
+	model: {
+		complete: async (request: T) => {
+			requests.push(request);
+			return { isAnswered: true, text };
+		},
+	},
+	ui: { invalidate: () => {}, toast: () => {} },
+	clock: { now: async () => 0, after: () => ({ cancel: () => {} }) },
+});

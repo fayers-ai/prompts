@@ -1,4 +1,5 @@
 // Shows a one-line `>` quote of the user message a reply answers on the first assistant text of a turn, and hides a quote the model wrote atop a message. The target is the user message that started the turn, not a steered ask answer sent mid-turn, or for a turn a fork result woke, the user message whose turn started that fork, following forks started in earlier wake turns back to it. That default quote shows only once per user message. A model-written quote, which may follow a leading emoji, picks the latest user message containing its first line instead, or the user message whose id it names, such as `> #u7`. A `> #u7` line later in a message, outside code fences, shows as that user message's quote, or is hidden when no message has that id. Each typed user message ends with its id, such as `[#u7]`, which the quote and the user message display leave out. Apart from that id, this is display only: the session and model context are unchanged.
+// Features: reply-ids
 import { branchOf } from "../pi-context/branch.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { RESULTS_TYPE } from "../pi-context/background.ts";

@@ -65,11 +65,14 @@ export async function upstreamOf(run, cwd) {
 	return `${PUSH_REMOTE}/main`;
 }
 
+const FORK_PARAMS = ["agent", "model", "branch", "base", "target", "from"];
+
 /**
- * The landing steps, bound to the I/O in `deps`.
+ * The landing steps, bound to the I/O in `deps`. The host's `forkParams` lists the params of its fork tool, and defaults to pi's.
  * @param {LandingDeps} deps
+ * @param {{ forkParams?: string[] }} [host]
  */
-export function makeLanding({ git: run, exists, homedir, removeProvided }) {
+export function makeLanding({ git: run, exists, homedir, removeProvided }, { forkParams = FORK_PARAMS } = {}) {
 	/** @param {string} cwd @param {string[]} args */
 	const git = (cwd, ...args) => run(cwd, args);
 	/** @param {string} cwd */
@@ -360,7 +363,7 @@ export function makeLanding({ git: run, exists, homedir, removeProvided }) {
 		const checkout = checkoutOf(tree);
 		if ((await gitOut(checkout, "rev-list", "--count", `${tree.base}..HEAD`)) === "0") return { state: "landed", note: await cleanup(tree) };
 		const tracked = (await git(tree.repo, "rev-parse", "--abbrev-ref", `${tree.base}@{upstream}`)).out.trim();
-		if (tracked.startsWith(`${PUSH_REMOTE}/`)) return escalate(`${tree.base} tracks ${tracked}, so landing there leaves commits on no remote. The fork keeps ${tree.branch}. Give the fork a branch to land it`);
+		if (tracked.startsWith(`${PUSH_REMOTE}/`)) return escalate(`${tree.base} tracks ${tracked}, so landing there leaves commits on no remote. The fork keeps ${tree.branch}. ${forkParams.includes("branch") ? "Give the fork a branch to land it" : `Push ${tree.branch} or land it by hand`}`);
 		if (signal?.aborted) return escalate(CANCELLED);
 		const fetched = await run(tree.repo, ["fetch", "-q", checkout, "HEAD"], signal);
 		if (fetched.code) return escalate(`could not fetch ${tree.branch} from ${checkout}: ${fetched.out.trim()}`);

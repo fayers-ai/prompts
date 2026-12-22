@@ -1,26 +1,25 @@
-"""Cline-hooks plugin that gives a Claude Code headless run the headless rule."""
+"""Cline-hooks plugin that gives a headless run the headless rule."""
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 from cline_hooks.core.plugin import HooksPlugin, hookimpl
 
 from llm_prompts.guards.session.startup_blocks import StartupBlock
 
-from .reinstall import _HEADLESS_ENTRYPOINTS
+from .reinstall import _frontend_headless
 
 _HEADLESS_RULE = Path(__file__).parents[1] / "prompts/shared/rules/headless.md"
 
 
 class HeadlessBlock(HooksPlugin):
-    """Injects the headless rule into a Claude Code headless run."""
+    """Injects the headless rule into a headless run."""
 
     @hookimpl
     def startup_blocks(self, workspace_roots: list[str]) -> list[StartupBlock]:
         """Return the headless rule block, or none in an interactive run."""
-        if os.environ.get("CLAUDE_CODE_ENTRYPOINT") not in _HEADLESS_ENTRYPOINTS:
+        if not _frontend_headless():
             return []
         from llm_prompts.render.template import split_frontmatter
 

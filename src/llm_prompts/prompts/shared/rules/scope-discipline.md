@@ -1,6 +1,5 @@
 ---
 roles: lead
-targets: claude-code, pi
 ---
 
 # Scope discipline during execution

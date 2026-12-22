@@ -1,4 +1,4 @@
-"""The gate for every guard: the pi or Claude Code frontend."""
+"""The gate for every guard: a frontend that can stop a tool call."""
 
 from __future__ import annotations
 
@@ -10,8 +10,9 @@ from typing import TYPE_CHECKING
 from cline_hooks.core.frontend import FRONTEND_ENV_KEY
 from cline_hooks.core.plugin import HookResult, HooksPlugin
 from cline_hooks.core.vocabulary import PluginScope
+from fai_core import FrontendCapability
 
-from llm_prompts import home
+from llm_prompts import frontends, home
 
 from .shell.nodes import blocked_prefix, command_steps
 
@@ -19,13 +20,27 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 
-_GUARDED_FRONTENDS = frozenset({"pi", "claude-code"})
-_AGENT_SHELL_ENV = {"PI_CODING_AGENT": "pi", "CLAUDECODE": "claude-code"}
-
-
 def frontend_guarded(frontend: str) -> bool:
     """Report whether the guards run in ``frontend``."""
-    return frontend in _GUARDED_FRONTENDS
+    found = frontends.load().get(frontend)
+    return (
+        found is not None and FrontendCapability.TOOL_CALL_GUARDS in found.capabilities
+    )
+
+
+def _agent_shell_env() -> dict[str, str]:
+    """Map each shell variable a frontend sets to the name of that frontend."""
+    return {
+        frontend.shell_env: name
+        for name, frontend in frontends.load().items()
+        if frontend.shell_env
+    }
+
+
+def __getattr__(name: str) -> dict[str, str]:
+    if name == "_AGENT_SHELL_ENV":
+        return _agent_shell_env()
+    raise AttributeError(name)
 
 
 def session_frontend() -> str:
@@ -34,13 +49,14 @@ def session_frontend() -> str:
     That is the hook frontend, else the agent that started the shell.
     """
     started = next(
-        (name for key, name in _AGENT_SHELL_ENV.items() if os.environ.get(key)), ""
+        (name for key, name in _agent_shell_env().items() if os.environ.get(key)),
+        "",
     )
     return os.environ.get(FRONTEND_ENV_KEY) or started
 
 
 def guards_active() -> bool:
-    """Report whether the guards run: pi or Claude Code, or a shell one started."""
+    """Report whether the guards run in the session frontend."""
     return frontend_guarded(session_frontend())
 
 

@@ -2,14 +2,21 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import bashlex  # type: ignore[import-untyped]
 from cline_hooks.handlers.commands import check_rules, extract_commands
 from fai_core import ToolRole
+from fai_core.definitions.ai.frontends.pi import Pi
 import pytest
+from support.frontends import new_frontend
 
 from llm_prompts import frontends
 from llm_prompts.guards import gate, shell_rules
 from llm_prompts.guards.shell_rules import ShellRules
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def volume_message(monkeypatch: pytest.MonkeyPatch, env_key: str, value: str) -> str:
@@ -47,3 +54,27 @@ def test_volume_message_names_no_tool_for_a_frontend_without_an_ask_tool(
     message = volume_message(monkeypatch, "CLINE_HOOKS_FRONTEND", frontend)
     assert "tool" not in message
     assert not any(tool in message for tool in ASK_TOOLS.values() if tool)
+
+
+def test_volume_message_names_the_ask_tool_a_runtime_feature_gives(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    natives = {
+        role: tool
+        for role, tool in Pi.native_tools.items()
+        if role != ToolRole.ASK_QUESTION
+    }
+    copy = new_frontend(monkeypatch, native_tools=natives)
+    entry = tmp_path / copy.name / "extensions" / "entry.ts"
+    entry.parent.mkdir(parents=True)
+    entry.write_text(
+        f"// Entry.\n// Tools: interview (role: {ToolRole.ASK_QUESTION.value})\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        "llm_prompts.install._discover_overlay_paths", lambda **_: [tmp_path]
+    )
+
+    message = volume_message(monkeypatch, "CLINE_HOOKS_FRONTEND", copy.name)
+
+    assert "`interview`" in message

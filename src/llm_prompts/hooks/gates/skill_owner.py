@@ -7,6 +7,9 @@ from typing import TYPE_CHECKING
 
 from cline_hooks.core.plugin import HookResult
 
+from llm_prompts.guards.gate import session_frontend
+from llm_prompts.render.core.features import session_features
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -50,8 +53,14 @@ def skill_owner_block(path: Path, source_dirs: Sequence[Path]) -> HookResult | N
     if any(d.parent.name == package for _, d in owners):
         return None
     owner = owners[0][1]
+    fork = session_features(session_frontend())["tools"].get("fork")
+    where = (
+        "fork with target set to its checkout"
+        if fork and "target" in fork["params"]
+        else "work in a session in that checkout"
+    )
     return HookResult(
         block=f"Blocked: the skill {name} belongs to the prompt source {owner},"
         f" not {package}."
-        " Edit it in that repo, and fork with target set to its checkout."
+        f" Edit it in that repo, and {where}."
     )

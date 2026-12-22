@@ -17,24 +17,24 @@ description: Run a pipeline of delegates that each own one change from request t
 
 ## Owners
 
-- MUST start one owner delegate per change or group of related changes in one repo.{% if has(FrontendCapability.ROLE_BUNDLES) %} Each is a `fork` `team` with `branch` and `base`,
+- MUST start one owner delegate per change or group of related changes in one repo.{% if has_fai_tool("fork", param="target") %} Each is a `fork` `team` with `branch` and `base`,
   so its writers land on that branch and it pushes.
   Its `target` MUST be the change's repo checkout{% else %} Each can start its own delegates,
   with each writer in its own worktree or the repo's isolated workspace mechanism{% endif %}.
 - A steer never moves a writer to another repo. Start a new writer with that `target`.
 - MUST start each owner and its writer on {% if
-  has(FrontendCapability.CROSS_PROVIDER_DELEGATES) %}the Mechanical tier{% if has(FrontendCapability.ROLE_BUNDLES) %} (`agent` `worker@sonnet` with `role` `team`){% endif %}{% else %}a Sonnet tier (`-mid`){% endif %},
-  and only design or review on {% if has(FrontendCapability.CROSS_PROVIDER_DELEGATES) %}the Judgment tier{% else %}Opus{% endif %}.
+  cross_author_delegates() %}the Mechanical tier{% if has_fai_tool("fork", param="agent") %} (`agent` `worker@sonnet` with `role` `team`){% endif %}{% else %}a {{ delegate_tier("mid") }} tier (`-mid`){% endif %},
+  and only design or review on {% if delegate_tier("frontier") == "Judgment" %}the Judgment tier{% else %}{{ delegate_tier("frontier") }}{% endif %}.
 - MUST skip an issue someone has started. For a GitHub issue, check it per the `llm-prompts` skill's `issue-rules.md` Status part.
 - Each owner task MUST be self-contained: issues, branch, test command, that it may push and open the PR, and that it follows this Owners section.
 - The lead MUST only start the owner and read its one-line result. MUST NOT run the change's review, tests, push or merge steps itself.
 - While the user is away, the lead MUST answer an owner's reversible `ASK:` line itself per the `afk` skill's Decisions section.
 - The owner MUST, in order:
   1. Start a writer whose commits land on the owner's branch.
-  2. Start a cold reviewer on a different model from the writer's and run the review loop per `pr-review`'s `review-loop.md`, until `CLEAN` or the stop rule.
+  2. Start a cold reviewer on {% if cross_author_delegates() %}a model by a different author{% else %}a different model{% endif %} from the writer's and run the review loop per `pr-review`'s `review-loop.md`, until `CLEAN` or the stop rule.
   3. Run any pre-push scan the rules require in its own call, then the repo's full test suite, to a pass.
   4. Push its branch and open a draft PR (`gh pr create --draft`) or review, with any agent-review label the repo uses in the create call.
-{% if has(FrontendCapability.ROLE_BUNDLES) %}
+{% if has_fai_feature("work-pr-events") %}
   5. Once the PR is open, mark it ready for review through the repo's own ready command, else with the host's ready action.
      MUST NOT start a watch, even where another skill says to watch CI.
 {% else %}
@@ -50,7 +50,7 @@ description: Run a pipeline of delegates that each own one change from request t
      MUST NOT rebase by hand where the repo's automation rebases auto-merge PRs.
      After rebasing a ready auto-merge PR, MUST rerun its ready command: a merge-queue removal turns auto-merge off.
      On a review comment, the writer MUST reply to and resolve every unresolved review thread in its thread. A wrong one stays open.
-{% if has(FrontendCapability.ROLE_BUNDLES) %}
+{% if has_fai_feature("work-pr-events") %}
   7. Reply with one line: the PR number and its merge state.
      The lead resumes this owner on each CI failure, review comment or conflict, for step 6.
 {% else %}
@@ -60,7 +60,7 @@ description: Run a pipeline of delegates that each own one change from request t
 
 ## Watching
 
-{% if has(FrontendCapability.ROLE_BUNDLES) %}
+{% if has_fai_feature("work-pr-events") %}
 - MUST link each owner's PR to its work ask: start the owner with `work`, so the PR URL in its reply `ref` links it, else `work link`.
   The `work` tool wakes the lead on each event below except `merged`, which wakes it only when an ask newly went stale, or the merge ends an ask and a queued ask can start.
   MUST handle `merged` next turn. MUST NOT `watch gh-pr` linked PRs.
@@ -73,15 +73,15 @@ description: Run a pipeline of delegates that each own one change from request t
 {% endif %}
 - The lead MUST NOT start one watch per change, nor poll in the foreground.
 - Per event, the lead MUST:
-{% if has(FrontendCapability.ROLE_BUNDLES) %}
+{% if has_fai_feature("work-pr-events") and has_fai_tool("fork_resume") %}
   - `failed CI`, `has new comments`, `is blocked`, `has a merge conflict`, `left the merge queue`,
     `failed its merge-queue checks` or `has made no progress` -> `fork_resume` the owner that replied for the PR's branch, with a task.
     MUST NOT act where it still runs. With none, start a new owner on the pushed branch.
     A flagged-PR note naming a `fork_resume`: MUST run it that turn. With none, start a new fork for the PR. MUST NOT wait.
 {% endif %}
-  - {% if has(FrontendCapability.ROLE_BUNDLES) %}`had CI cancelled`{% else %}`ci=cancelled`{% endif %} -> `gh run rerun <id>` for each run from `gh run list --commit <head> --status cancelled`.
+  - {% if has_fai_feature("work-pr-events") %}`had CI cancelled`{% else %}`ci=cancelled`{% endif %} -> `gh run rerun <id>` for each run from `gh run list --commit <head> --status cancelled`.
   - `merged` -> delete the branch. Tell only owners of dependent changes to rebase once per step 6.
-  - {% if has(FrontendCapability.ROLE_BUNDLES) %}`closed` or `waits on CI approval`{% else %}`state=CLOSED` or `ci=approval`{% endif %} -> ask the user.
+  - {% if has_fai_feature("work-pr-events") %}`closed` or `waits on CI approval`{% else %}`state=CLOSED` or `ci=approval`{% endif %} -> ask the user.
 - On each merge, MUST record it in memory and resolve its task.
 
 ## Staffing

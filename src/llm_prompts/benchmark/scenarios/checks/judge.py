@@ -7,7 +7,9 @@ import shutil
 import subprocess
 import tempfile
 from collections.abc import Mapping
-from typing import cast
+
+from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
+from fai_core.definitions.ai.frontends.pi import Pi
 
 from llm_prompts.benchmark.agents import AGENTS
 from llm_prompts.benchmark.agents.adapter import ModelNotSet
@@ -120,8 +122,9 @@ class JudgeMissing(RuntimeError):
 def judge_harness(choice: str) -> Agent:
     """Return the judge command for ``choice``: pi when on PATH for ``auto``, else claude."""
     if choice == "auto":
-        return "pi" if shutil.which("pi") else "claude"
-    return cast(Agent, choice)
+        pi = Pi.cli().binary
+        return pi if shutil.which(pi) else ClaudeCode.cli().binary
+    return choice
 
 
 def require_judge(choice: str) -> None:

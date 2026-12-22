@@ -7,6 +7,8 @@ from collections.abc import Iterator
 from pathlib import Path
 from unittest.mock import patch
 
+from fai_core.definitions.ai.frontends.codex import Codex
+from fai_core.definitions.ai.frontends.pi import Pi
 import pytest
 from conftest import installed_agent_home
 import yaml
@@ -473,7 +475,7 @@ class TestExtraVariants:
         src = _make_variant_template(tmp_path, "scout.md", "scout", "sonnet-low")
         text = src.read_text(encoding="utf-8").replace(
             "generate_variants: sonnet-low",
-            "generate_variants: sonnet-low\npi_extra_variants: zed-low,zed-high",
+            "generate_variants: sonnet-low\nextra_variants: zed-low,zed-high",
         )
         src.write_text(text, encoding="utf-8")
         return src
@@ -496,7 +498,7 @@ class TestExtraVariants:
         }
         _, frontmatter = parse_frontmatter(generated["scout-zed-high.md"])
         assert frontmatter["model"] == "acme/zed"
-        assert "pi_extra_variants" not in frontmatter
+        assert "extra_variants" not in frontmatter
 
     def test_extra_variants_skipped_when_alias_unresolved(self, tmp_path: Path) -> None:
         src = self._template(tmp_path)
@@ -511,8 +513,8 @@ class TestExtraVariants:
             "---\nname: scout\ndescription: D\ngenerate_variants: haiku-high\n---\n\nB.\n"
         )
 
-        pi = dict(_expand_agent_variants(src, lambda t: t, None, "pi"))
-        other = dict(_expand_agent_variants(src, lambda t: t, None, "codex"))
+        pi = dict(_expand_agent_variants(src, lambda t: t, None, Pi.name))
+        other = dict(_expand_agent_variants(src, lambda t: t, None, Codex.name))
 
         _, pi_frontmatter = parse_frontmatter(pi["scout-haiku-high.md"])
         _, other_frontmatter = parse_frontmatter(other["scout-haiku-high.md"])
@@ -531,7 +533,7 @@ class TestExtraVariants:
             "generate_variants: haiku-low,haiku-high,sonnet-low,sonnet-high\n---\n\nB.\n"
         )
 
-        pi = dict(_expand_agent_variants(src, lambda t: t, None, "pi"))
+        pi = dict(_expand_agent_variants(src, lambda t: t, None, Pi.name))
 
         assert set(pi) == {"worker.md"}
         _, frontmatter = parse_frontmatter(pi["worker.md"])
@@ -541,16 +543,18 @@ class TestExtraVariants:
             "D [spawn as worker@<model>:<effort> - haiku low (thinking off), sonnet low/high]"
         )
 
-    def test_extra_variants_ignored_for_other_targets(self, tmp_path: Path) -> None:
+    def test_extra_variants_skipped_for_targets_that_cannot_serve_them(
+        self, tmp_path: Path
+    ) -> None:
         src = self._template(tmp_path)
 
-        generated = dict(_expand_agent_variants(src, lambda t: "m", None, "codex"))
+        generated = dict(_expand_agent_variants(src, lambda t: t, None, "codex"))
         no_target = dict(_expand_agent_variants(src))
 
         assert set(generated) == {"scout-sonnet-low.md"}
         assert set(no_target) == {"scout-sonnet-low.md"}
         _, frontmatter = parse_frontmatter(no_target["scout-sonnet-low.md"])
-        assert "pi_extra_variants" not in frontmatter
+        assert "extra_variants" not in frontmatter
 
 
 class TestInstallAgents:
@@ -1027,9 +1031,6 @@ def _rule_sources(
     skip_set: frozenset[Path] = frozenset(),
 ) -> _RuleSources:
     """Collect claude-code rule sources from a prompts root."""
-    vars_path = prompts_root / "claude-code" / "vars.json"
-    vars_path.parent.mkdir(parents=True, exist_ok=True)
-    vars_path.write_text("{}", encoding="utf-8")
     agent = _Agent(name="claude-code", root_dir=prompts_root, dirs={})
     return _RuleSources.collect(agent, overlays or [], skip_set)
 

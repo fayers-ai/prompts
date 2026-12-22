@@ -1,6 +1,7 @@
 // The turn-waste context source: tool calls of a turn that repeat, differ only in numbers, page a result by offset or read a path again. Keep it free of pi imports.
 const CALL = /^(?:assistant: )?call (\S+) (.*)$/;
 const NUMBER = /(?<![\w.])\d+(?:\.\d+)?(?![\w])/g;
+const PI_READ_TOOLS = { names: ["read"], pathKey: "path" };
 
 /** @param {string} raw */
 const parse = (raw) => {
@@ -48,18 +49,20 @@ const paged = (list) =>
 		.filter(({ offsets }) => offsets.length > 1 && offsets.every((n, i) => i === 0 || n > offsets[i - 1]))
 		.map(({ ref, offsets }) => `- result_fetch ${ref} fetched at consecutive offsets ${offsets.join(", ")}`);
 
-/** @param {{ args?: any }[]} list */
-const reread = (list) =>
-	[...groupBy(list, ({ args }) => (typeof args?.path === "string" ? args.path : undefined))]
+/** @param {{ args?: any }[]} list @param {string} pathKey */
+const reread = (list, pathKey) =>
+	[...groupBy(list, ({ args }) => (typeof args?.[pathKey] === "string" ? args[pathKey] : undefined))]
 		.filter(([, same]) => same.length > 1)
 		.map(([file, same]) => `- read ${file} ${same.length} times`);
 
 /**
  * Lists the waste in the tool calls of a transcript delta, one line per hit, or "" for none.
+ * The host's `readTools` names its read tools and their path argument key, and defaults to pi's.
  * @param {string} delta
+ * @param {{ readTools?: { names: string[], pathKey: string } }} [host]
  * @returns {string}
  */
-export function turnWaste(delta) {
+export function turnWaste(delta, { readTools = PI_READ_TOOLS } = {}) {
 	const calls = String(delta)
 		.split("\n")
 		.flatMap((line) => {
@@ -70,7 +73,7 @@ export function turnWaste(delta) {
 		...identical(tool, list),
 		...numbersOnly(tool, list),
 		...(tool === "result_fetch" ? paged(list) : []),
-		...(tool === "read" ? reread(list) : []),
+		...(readTools.names.includes(tool) ? reread(list, readTools.pathKey) : []),
 	]);
 	return [...new Set(hits)].join("\n");
 }

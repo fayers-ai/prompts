@@ -39,7 +39,7 @@ Decision order for touching this repo's own rule/skill/workflow/agent sources.
 - A skill is a directory: SKILL.md plus optional scripts. Prefer a script or hook over prose wherever the step is checkable or computable exactly.
 - New skill: `src/llm_prompts/prompts/shared/skills/<name>/SKILL.md`, `name` = directory, `description` states what + when. Directory scan registers it.
 - A task that fits an existing skill's group SHOULD be a part of it: a sibling `<part>.md` listed in that skill's index, never named `SKILL.md`.
-  A skill a hook or `pi_skills` names MUST keep its own `SKILL.md`.
+  A skill a hook or `subagent_skills` names MUST keep its own `SKILL.md`.
 
 ## 6. Size
 

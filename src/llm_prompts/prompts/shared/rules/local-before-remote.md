@@ -13,7 +13,8 @@ description: Check memory and known targets before guessing - ask the user rathe
   MUST expand only the relevant hits, including any with omitted observations, before concluding memory lacks the answer.
 - Memory has nothing and the answer is a known target (a relevant file, a tool's own `--help`/`man` page, a symbol in this codebase, an authoritative doc or URL):
   resolve it directly without asking.
-  A task above the delegation inline floor instead goes to {% if has(FrontendCapability.ROLE_BUNDLES) %}parallel `fork`s, one per unit{% else %}a `coordinator`{% endif %}.
+  A task above the delegation inline floor instead goes to {% if
+  has(FrontendCapability.AGENT_MESSAGING) and env_set("CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS") %}a `coordinator`{% elif has_fai_tool("fork") %}parallel `fork`s, one per unit{% else %}delegates, one per unit{% endif %}.
 - Memory has nothing and no known target fits: public web search is allowed. If no usable source is available, MUST ask the user where to look.
   MUST NOT guess with a broad local search (`find` across unrelated directories, grepping the whole filesystem, walking directories with no reason to be relevant).
 - Where memory's paths metadata records a source checkout for an installed tool, MUST learn the tool from its `--help` or that checkout, never its installed copy under `.venv/site-packages`.

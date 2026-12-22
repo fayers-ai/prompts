@@ -33,7 +33,7 @@ If the score for any category is less than 10, state how it can be improved usin
 Don't ask the user before doing this.
 
 If, after deep investigation, you are unable to find a high-scoring solution or answer, ask the user for more information{% if
-frontend.tool_name(ToolRole.ASK_QUESTION) %} via the `{{ tool_name(ToolRole.ASK_QUESTION) }}` tool{% endif %}. However, this should be avoided if possible.
+has_tool_role(ToolRole.ASK_QUESTION) %} via the `{{ tool_name(ToolRole.ASK_QUESTION) }}` tool{% endif %}. However, this should be avoided if possible.
 
 Once you have calculated the scores and ways to improve, present the scores and improvements to the user.
 

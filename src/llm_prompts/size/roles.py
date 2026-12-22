@@ -5,16 +5,16 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from llm_prompts import frontends
 from llm_prompts.install import (
+    _agent_dialect,
     _agent_source_dirs,
-    _builtin_skill_vars,
     _expanded_definition,
-    _pi_agent_dialect,
     _pi_definitions,
     _PiRuleBundle,
 )
 
-from .guard import Artifact, _agent_for, _declared_allowances, _own_vars_path
+from .guard import Artifact, _agent_for, _declared_allowances
 from .limits import (
     COLLECTION_SHARE_BYTES,
     OVERLAY_SHARE_CAP,
@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 
 
 def _role_prompts(
-    root: Path, overlays: Sequence[Path], target: str, vars_root: Path | None
+    root: Path, overlays: Sequence[Path], target: str
 ) -> tuple[dict[str, tuple[int, Path]], dict[tuple[str, Path], None]]:
     """Measure each role prompt of one installation union.
 
@@ -36,18 +36,13 @@ def _role_prompts(
         root: This package's own prompts directory.
         overlays: Overlay prompts directories to install with it.
         target: Role-bundle render target.
-        vars_root: Prompts directory to read variables from, instead of this
-            package's own.
 
     Returns:
         Each role's expanded prompt bytes and source by role name: the global
         ``AGENTS.md`` as ``lead``, then each generated definition. Then the
         (name, source) of each source that failed to render.
     """
-    vars_path = _own_vars_path(target, vars_root)
-    bundle = _PiRuleBundle.build(
-        _agent_for(target, root), overlays, vars_path=vars_path
-    )
+    bundle = _PiRuleBundle.build(_agent_for(target, root), overlays)
     failed = {
         (src.name, src): None for src, _ in (*bundle.failures, *bundle.selector_errors)
     }
@@ -55,8 +50,8 @@ def _role_prompts(
     definitions, unrendered = _pi_definitions(
         definition_source_dirs(root, overlays, target),
         bundle,
-        _pi_agent_dialect(root, overlays, strict_skills=False),
-        _builtin_skill_vars(vars_path),
+        _agent_dialect(frontends.get(target), root, overlays, strict_skills=False),
+        {"AGENT": target},
     )
     failed.update(((src.name, src), None) for src in unrendered)
     for name, src, content in definitions:
@@ -70,9 +65,7 @@ def _role_prompts(
     return sizes, failed
 
 
-def role_artifacts(
-    roots: Sequence[Path], target: str, vars_root: Path | None = None
-) -> Iterator[Artifact]:
+def role_artifacts(roots: Sequence[Path], target: str) -> Iterator[Artifact]:
     """Yield each role prompt's core bytes and each overlay's share of it.
 
     `pi_role_prompt_bytes` measures this package's own sources only. Each
@@ -83,14 +76,12 @@ def role_artifacts(
     Args:
         roots: Prompts directories, this package's own first, then overlays.
         target: Role-bundle render target.
-        vars_root: Prompts directory to read variables from, instead of this
-            package's own.
     """
     if not roots:
         return
     root, overlays = roots[0], roots[1:]
     allowances = _declared_allowances(root)[0].get(PI_ROLE_PROMPT_BYTES, {})
-    core, failed = _role_prompts(root, (), target, vars_root)
+    core, failed = _role_prompts(root, (), target)
     for name, (size, src) in core.items():
         yield Artifact(
             PI_ROLE_PROMPT_BYTES, target, name, size, src, allowances.get(name)
@@ -101,7 +92,7 @@ def role_artifacts(
             .get(COLLECTION_SHARE_BYTES, {})
             .get(target, OVERLAY_SHARE_CAP)
         )
-        combined, overlay_failed = _role_prompts(root, (overlay,), target, vars_root)
+        combined, overlay_failed = _role_prompts(root, (overlay,), target)
         failed.update(overlay_failed)
         for name, (size, _) in combined.items():
             if (added := size - core.get(name, (0, root))[0]) > 0:

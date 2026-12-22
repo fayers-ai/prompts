@@ -20,6 +20,7 @@ from cline_hooks.core.plugin import (
 from llm_prompts import home
 from llm_prompts.common.jsonfile import write_json_atomic, write_text_atomic
 from llm_prompts.hooks.update.pending import PendingChecks
+from llm_prompts.render.core.features import session_features
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
@@ -114,11 +115,7 @@ def settle_changes(
 
 def is_subagent(kwargs: dict[str, object]) -> bool:
     """Return True for a hook from a subagent, teammate or pi delegate."""
-    return bool(
-        _hooks_is_subagent(kwargs)
-        or kwargs.get("agent_type")
-        or os.environ.get("PI_CONTEXT_CHILD")
-    )
+    return bool(_hooks_is_subagent(kwargs) or kwargs.get("agent_type"))
 
 
 def _advice(frontend: str) -> str:
@@ -126,7 +123,7 @@ def _advice(frontend: str) -> str:
         "Only a session already running needs a reload. A new session loads "
         "them. Run reload_now at a safe point. With a large context, rewind or "
         "compact_now first, as a reload breaks the prompt cache."
-        if frontend == "pi"
+        if "reload_now" in session_features(frontend)["tools"]
         else "Start a new session to load them."
     )
 
@@ -295,7 +292,7 @@ class UpdateNoticeMixin:
         result = self._handle_hook(hook_name, **kwargs)
         if (
             is_subagent(kwargs)
-            or _is_headless()
+            or _is_headless(kwargs.get("headless"))
             or os.environ.get("PI_CONTEXT_HEADLESS") == "1"
         ):
             return result

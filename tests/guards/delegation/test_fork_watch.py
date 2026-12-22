@@ -6,7 +6,9 @@ from typing import TYPE_CHECKING
 from unittest.mock import patch
 
 from cline_hooks._main import _run_hook
+from cline_hooks.core.frontend import FRONTEND_ENV_KEY
 from cline_hooks.core.plugin import load_plugins, plugins_override
+from fai_core.definitions.ai.frontends.pi import Pi
 import pytest
 
 from llm_prompts.guards.delegation.fork_watch import ForkWatchPlugin
@@ -33,6 +35,7 @@ def _run(
     }
     with (
         plugins_override(plugins or [ForkWatchPlugin()]),
+        patch.dict("os.environ", {FRONTEND_ENV_KEY: Pi.name}),
         patch("sys.stdin", io.StringIO(json.dumps(payload))),
         pytest.raises(SystemExit),
     ):

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { loadMod } from "../mod-helpers.ts";
+import { fakeModel, loadMod } from "../mod-helpers.ts";
 
 const REPLY = '```json\n{"memory_candidates": [{"quote": "I always want tabs", "confidence": 0.9}]}\n```';
 
@@ -16,14 +16,7 @@ function fakeSession(config: object = { memoryWatcher: true, memoryWatcherModel:
 		fs: { read: async () => JSON.stringify(config), write: noop },
 		env: { get: async () => undefined },
 		process: { run: async (argv: string[]) => ["mkdir", "mktemp", "mv", "rm"].includes(argv[0]) || argv[2] === "echo $PPID" ? { exitCode: 0, stdout: argv[0] === "mktemp" ? "/tmp/mock-claim" : "123" } : gh(argv) },
-		model: {
-			complete: async (request: { model: string; prompt: string; system: string }) => {
-				calls.push(request);
-				return { isAnswered: true, text: REPLY };
-			},
-		},
-		ui: { invalidate: () => {}, toast: () => {} },
-		clock: { now: async () => 0, after: () => ({ cancel: () => {} }) },
+		...fakeModel(calls, REPLY),
 	};
 	return { $, calls, messages };
 }

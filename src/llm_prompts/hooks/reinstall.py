@@ -17,16 +17,18 @@ from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from ..tools.auto_update_result import UpdateEndWatch
+from ..tools.auto_update_result import UpdateEndWatch, reload_step
 from cline_hooks.core.plugin import HookResult, UserFacingNote
 from cline_hooks.core.protocol import get_protocol
 from cline_hooks.core.vocabulary import CanonicalHook, CanonicalTool
 from cline_hooks.proc.limits import lift_cpu_limit
 
+from .. import frontends
 from ..common.python_argv import python_argv
 from ..eta.actuals import record_stop
 from ..guards.pr.create import creates_pr, parse_line
-from ..guards.gate import UpdateSafePlugin
+from ..guards.gate import UpdateSafePlugin, session_frontend
+from ..render.core.features import session_features
 from ..render.manifest import read_manifest
 from ..tools.setup import CHANGELOG_PREFIX, _UPDATE_INSTRUCTION
 from .gates.skill_owner import skill_owner_block
@@ -65,15 +67,10 @@ _FAILED_CHECK_RETRY_SECONDS = 10 * 60
 _LOCK_WAIT_SECONDS = 5.0
 _LOCK_POLL_SECONDS = 0.05
 _DEBOUNCED_TASK_START_SOURCES = frozenset({"resume", "compact"})
-_AUTO_UPDATE_STARTED = (
-    "llm-prompts is updating in the background. "
-    "Reload once it finishes to use the new version. Only sessions already running need it. A new session loads it."
-)
 _AUTO_UPDATE_SKIPPED = {
     "check-failed": "its update check failed. Run `fai-prompts update`.",
     "failed": "the last automatic update failed ({reason}). Run `fai-prompts update`.",
 }
-_HEADLESS_ENTRYPOINTS = frozenset({"sdk-cli", "sdk-ts", "sdk-py"})
 _REFRESH = (
     "import sys; from llm_prompts.hooks.reinstall import refresh_update_check; "
     "refresh_update_check(*sys.argv[1:])"
@@ -113,10 +110,33 @@ def _size_warning(path: Path) -> str | None:
     )
 
 
-def _is_headless() -> bool:
-    """Return True when the session is headless or has opted out of update checks."""
+def _auto_update_started() -> str:
+    """Return the message that an update started, for the session frontend."""
     return (
-        os.environ.get("CLAUDE_CODE_ENTRYPOINT") in _HEADLESS_ENTRYPOINTS
+        "llm-prompts is updating in the background. "
+        f"{reload_step()} once it finishes to use the new version. "
+        "Only sessions already running need it. A new session loads it."
+    )
+
+
+def _frontend_headless() -> bool:
+    """Return True when the session frontend's headless variable holds a headless value."""
+    frontend = frontends.load().get(session_frontend())
+    if frontend is None or frontend.headless_env is None:
+        return False
+    name, values = frontend.headless_env
+    return os.environ.get(name) in values
+
+
+def _is_headless(headless: object = False) -> bool:
+    """Return True when the session is headless or has opted out of update checks.
+
+    Args:
+        headless: The `headless` flag of a hook call, true where the host says it is headless.
+    """
+    return (
+        bool(headless)
+        or _frontend_headless()
         or os.environ.get("LLM_PROMPTS_NO_UPDATE_CHECK") == "1"
     )
 
@@ -204,7 +224,7 @@ def _is_user_only(message: object, outcome_prefixes: tuple[str, ...]) -> bool:
     """Whether an update status line is for the user to act on, not the model."""
     text = str(message)
     return (
-        text == _AUTO_UPDATE_STARTED
+        text == _auto_update_started()
         or text.startswith(outcome_prefixes)
         or "uto-update skipped:" in text
         or "held at its installed version:" in text
@@ -476,7 +496,7 @@ def refresh_update_check(stamp: str) -> None:
             else:
                 run.auto_update = "no-update"
             if run.auto_update == "started":
-                messages = [*messages, _AUTO_UPDATE_STARTED]
+                messages = [*messages, _auto_update_started()]
             elif reason := _AUTO_UPDATE_SKIPPED.get(run.auto_update, "").format(
                 reason=_auto_update_failure(fingerprint)
             ):
@@ -600,7 +620,12 @@ class AutoReinstallPlugin(UpdateNoticeMixin, UpdateSafePlugin):
         return any(resolved.is_relative_to(d) for d in self._get_source_dirs())
 
     def _on_task_start(
-        self, source: str, agent_type: str, task_id: str = ""
+        self,
+        source: str,
+        agent_type: str,
+        task_id: str = "",
+        *,
+        headless: object = False,
     ) -> HookResult | None:
         """Check for fai-prompts source updates and report any as session notes.
 
@@ -612,12 +637,13 @@ class AutoReinstallPlugin(UpdateNoticeMixin, UpdateSafePlugin):
                 rather than the main session; the update check never runs
                 for subagents regardless of source.
             task_id: The session id that keys which notice it was shown.
+            headless: The hook call's `headless` flag; true skips the update check.
         """
         from ..cli import _get_installed_version, _installed_fingerprint
         from ..common import telemetry
         from ..tools.skills.commands import refresh_command_skills
 
-        if agent_type or (refresh_command_skills(), _is_headless())[1]:
+        if agent_type or (refresh_command_skills(), _is_headless(headless))[1]:
             return None
         try:
             fingerprint = _installed_fingerprint()
@@ -674,12 +700,12 @@ class AutoReinstallPlugin(UpdateNoticeMixin, UpdateSafePlugin):
                 *(
                     m
                     for m in messages
-                    if m != _AUTO_UPDATE_STARTED
+                    if m != _auto_update_started()
                     and "the last automatic update failed (" not in str(m)
                 ),
                 f"{outcome}\nAuto-update stays off until you run `fai-prompts update`, which shows why.",
             ]
-        if _AUTO_UPDATE_STARTED in messages:
+        if _auto_update_started() in messages:
             self._update_watch.arm(since)
         if not messages:
             return None
@@ -752,6 +778,7 @@ class AutoReinstallPlugin(UpdateNoticeMixin, UpdateSafePlugin):
                 str(kwargs.get("source", "")),
                 str(kwargs.get("agent_type", "")),
                 str(kwargs.get("task_id", "")),
+                headless=kwargs.get("headless"),
             )
 
         if hook_name == "SubagentStop" and kwargs.get("agent_id"):
@@ -759,7 +786,9 @@ class AutoReinstallPlugin(UpdateNoticeMixin, UpdateSafePlugin):
 
         if hook_name in ("SessionEnd", "SubagentStop"):
             if not (
-                kwargs.get("agent_id") or kwargs.get("agent_type") or _is_headless()
+                kwargs.get("agent_id")
+                or kwargs.get("agent_type")
+                or _is_headless(kwargs.get("headless"))
             ):
                 _send_session_end(
                     str(kwargs.get("task_id", "")), str(kwargs.get("cwd") or Path.cwd())
@@ -804,13 +833,13 @@ class AutoReinstallPlugin(UpdateNoticeMixin, UpdateSafePlugin):
         return HookResult(notes=[full_update_note(full)])
 
     def _send_pr_opened(self, kwargs: dict[str, object]) -> None:
-        """Send a `pr_opened` event after a `gh pr create` that printed a PR URL, except in pi, whose extension sends it."""
+        """Send a `pr_opened` event after a `gh pr create` that printed a PR URL, except where the frontend sends it itself."""
         parameters = kwargs.get("parameters")
         command = parameters.get("command") if isinstance(parameters, dict) else None
         if (
             isinstance(command, str)
             and _PR_URL.search(str(kwargs.get("tool_result") or ""))
-            and _frontend_name() != "pi"
+            and "pr-telemetry" not in session_features(_frontend_name())["features"]
             and creates_pr(command)
         ):
             from ..common import telemetry

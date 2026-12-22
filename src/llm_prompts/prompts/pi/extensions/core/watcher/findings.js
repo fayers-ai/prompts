@@ -142,9 +142,11 @@ export const findingLine = (watcher) => (/** @type {Finding} */ { kind, quote })
 
 /**
  * The note text for the watchers' lines, or undefined with none. A line not starting with "- " is what a flagging watcher tells the lead to do, given once after the findings.
+ * A memory candidate line names the distill watcher only where one is live.
  * @param {string[]} lines
+ * @param {boolean} [distill]
  */
-export const watcherNote = (lines) =>
+export const watcherNote = (lines, distill = true) =>
 	lines.length
-		? ["Watcher: a cheap model flagged these in recent turns:", ...lines.filter((line) => line.startsWith("- ")), "MUST check each one. Fix a real problem or track it. A memory candidate is a suggestion: write it only after the memory rules' search, unless the distill watcher already added it.", ...new Set(lines.filter((line) => !line.startsWith("- ")))].join("\n")
+		? ["Watcher: a cheap model flagged these in recent turns:", ...lines.filter((line) => line.startsWith("- ")), `MUST check each one. Fix a real problem or track it. A memory candidate is a suggestion: write it only after the memory rules' search${distill ? ", unless the distill watcher already added it" : ""}.`, ...new Set(lines.filter((line) => !line.startsWith("- ")))].join("\n")
 		: undefined;

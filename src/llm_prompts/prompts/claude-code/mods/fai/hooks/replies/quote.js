@@ -1,4 +1,5 @@
 // Shows a one-line `>` quote of the typed prompt a reply answers atop the first reply of its turn, once per prompt. Each typed prompt gets an id, such as `[#u7]`, that the model reads as context. A `> #u7` marker outside code fences shows as that prompt's quote, or is hidden when no prompt has that id. Text after the marker on its line shows below the quote. Any other `#u7` outside code is hidden.
+// Features: reply-ids
 const MAX_QUOTE_CHARS = 80
 const TYPED = ['composer', 'bridge']
 const LEADING_QUOTE = /^\s*(\p{Extended_Pictographic}[^\s>]*\s*)?>/u

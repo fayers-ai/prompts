@@ -32,10 +32,7 @@ class TestRenderForAntigravity:
             "# Heading\n\n\n\nBody text.\n",
             encoding="utf-8",
         )
-        vars_file = tmp_path / "vars.json"
-        vars_file.write_text("{}", encoding="utf-8")
-
-        output = render_template(str(template), str(vars_file), "antigravity")
+        output = render_template(str(template), "antigravity")
 
         assert "description:" not in output
         assert "---" not in output

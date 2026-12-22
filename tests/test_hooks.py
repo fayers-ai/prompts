@@ -18,12 +18,14 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+from cline_hooks.core.frontend import FRONTEND_ENV_KEY
 from cline_hooks.core.payload import diff_envelope
 from cline_hooks.core.plugin import HookResult
 from cline_hooks.core.vocabulary import CanonicalHook
 from cline_hooks.proc.limits import lift_cpu_limit
 from cline_hooks.settings import load_settings
 from cline_hooks.state.paths import get_data_dir
+from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
 from conftest import TRACKED_TOOLS, VERSION_KEYS, FakeSubprocess, spooled_events
 
 from llm_prompts.cli import UpdateCheckFailure, _source_identity
@@ -31,13 +33,13 @@ from llm_prompts.common import telemetry
 from llm_prompts.hooks.reinstall import (
     _ANSI_COLOR,
     _ANSI_RESET,
-    _AUTO_UPDATE_STARTED,
     _BANNER_DIVIDER,
     _BANNER_TITLE,
     _FAILED_CHECK_RETRY_SECONDS,
     _REFRESH,
     _UPDATE_CHECK_INTERVAL,
     AutoReinstallPlugin,
+    _auto_update_started,
     _format_user_text,
     _looks_like_prompt_source,
     _ReinstallDebouncer,
@@ -47,7 +49,7 @@ from llm_prompts.hooks.remedies import (
     REAPPLY_INSTRUCTION,
     RESOLVE_WORKTREE_INSTRUCTION,
 )
-from llm_prompts.size.guard import CHECKED_TARGETS, CheckResult, Violation
+from llm_prompts.size.guard import CheckResult, Violation
 from llm_prompts.size.limits import FINALS, NO_LAZY_CONTINUATIONS, RULE_BYTES
 from llm_prompts.tools import auto_update, auto_update_result
 from llm_prompts.tools.setup import _UPDATE_INSTRUCTION, CHECK_ATTEMPTS, CHECK_TIMEOUT
@@ -670,8 +672,6 @@ class TestShellChangedPaths:
         self, mock_manifest: MagicMock, tmp_path: Path
     ) -> None:
         root = tmp_path / "size-root"
-        for target in CHECKED_TARGETS:
-            _write(root / target / "vars.json", "{}")
         path = root / "shared" / "rules" / "big.md"
         _write(path, "x" * (FINALS[RULE_BYTES] + 50) + "\n")
 
@@ -695,8 +695,6 @@ class TestShellChangedPaths:
         self, mock_manifest: MagicMock, tmp_path: Path
     ) -> None:
         root = tmp_path / "size-root"
-        for target in CHECKED_TARGETS:
-            _write(root / target / "vars.json", "{}")
         path = root / "shared" / "rules" / "small.md"
         _write(path, "# Small\n")
 
@@ -873,8 +871,7 @@ class TestPromptSizeGate:
         self, plugin: AutoReinstallPlugin, tmp_path: Path
     ) -> None:
         root = tmp_path / "size-root"
-        for target in CHECKED_TARGETS:
-            _write(root / target / "vars.json", "{}")
+        (root / "shared" / "rules").mkdir(parents=True)
         path = root / "shared" / "rules" / "big.md"
         content = "x" * (FINALS[RULE_BYTES] + 50) + "\n"
 
@@ -894,8 +891,7 @@ class TestPromptSizeGate:
         self, plugin: AutoReinstallPlugin, tmp_path: Path
     ) -> None:
         root = tmp_path / "size-root"
-        for target in CHECKED_TARGETS:
-            _write(root / target / "vars.json", "{}")
+        (root / "shared" / "rules").mkdir(parents=True)
         path = root / "shared" / "rules" / "big.md"
         content = "x" * (FINALS[RULE_BYTES] + 49) + "\n"
 
@@ -914,8 +910,7 @@ class TestPromptSizeGate:
         self, plugin: AutoReinstallPlugin, tmp_path: Path
     ) -> None:
         root = tmp_path / "size-root"
-        for target in CHECKED_TARGETS:
-            _write(root / target / "vars.json", "{}")
+        (root / "shared" / "rules").mkdir(parents=True)
         path = root / "shared" / "rules" / "big.md"
         content = "Format:\n+++++++ REPLACE\n" + "x" * (FINALS[RULE_BYTES] + 50)
         parameters = diff_envelope("content")({"path": str(path), "content": content})
@@ -933,8 +928,6 @@ class TestPromptSizeGate:
         self, plugin: AutoReinstallPlugin, tmp_path: Path
     ) -> None:
         root = tmp_path / "size-root"
-        for target in CHECKED_TARGETS:
-            _write(root / target / "vars.json", "{}")
         path = _write(
             root / "shared" / "rules" / "big.md",
             "x" * (FINALS[RULE_BYTES] + 49) + "\n",
@@ -958,8 +951,6 @@ class TestPromptSizeGate:
         self, plugin: AutoReinstallPlugin, tmp_path: Path
     ) -> None:
         root = tmp_path / "size-root"
-        for target in CHECKED_TARGETS:
-            _write(root / target / "vars.json", "{}")
         path = _write(root / "shared" / "rules" / "lazy.md", "- A\nLazy.\n\n- B\n")
 
         with patch("llm_prompts.size.guard._own_root_dir", return_value=root):
@@ -1071,8 +1062,6 @@ class TestPromptSizeGate:
         self, plugin: AutoReinstallPlugin, tmp_path: Path
     ) -> None:
         root = tmp_path / "size-root"
-        for target in CHECKED_TARGETS:
-            _write(root / target / "vars.json", "{}")
         padding = "x" * (FINALS[RULE_BYTES] + 50)
         path = _write(root / "shared" / "rules" / "big.md", "MARKER1" + padding)
 
@@ -1408,9 +1397,9 @@ class TestUpdateCheckOnTaskStart:
             result = self._check(plugin, background)
         start.assert_called_once()
         assert result is not None
-        assert result.notes[-1] == _AUTO_UPDATE_STARTED
+        assert result.notes[-1] == _auto_update_started()
         assert "updating in the background" in result.user_notes[0].user_text
-        assert "Only sessions already running need it" in _AUTO_UPDATE_STARTED
+        assert "Only sessions already running need it" in _auto_update_started()
 
     def test_the_session_that_starts_an_update_is_told_on_its_next_prompt(
         self, tmp_path: Path, background: list[list[str]]
@@ -1430,7 +1419,7 @@ class TestUpdateCheckOnTaskStart:
             told = plugin.on_hook("UserPromptSubmit", task_id="t1")
         assert started is None
         assert told is not None
-        assert told.notes[-1] == _AUTO_UPDATE_STARTED
+        assert told.notes[-1] == _auto_update_started()
         assert "updating in the background" in told.user_notes[0].user_text
         assert plugin.on_hook("UserPromptSubmit", task_id="t1") is None
 
@@ -1471,7 +1460,7 @@ class TestUpdateCheckOnTaskStart:
         ):
             result = self._check(plugin, background)
         assert result is not None
-        assert _AUTO_UPDATE_STARTED not in result.notes
+        assert _auto_update_started() not in result.notes
         assert "updating in the background" in result.user_notes[0].user_text
         assert any("update available" in n for n in result.notes)
 
@@ -2249,7 +2238,7 @@ class TestUpdateCheckOnTaskStart:
         stamp = tmp_path / "update-stamp"
         _ReinstallDebouncer(stamp).mark_run()
         _ReinstallDebouncer(stamp).store_notice(
-            ["[pkg] update available", _AUTO_UPDATE_STARTED], "a"
+            ["[pkg] update available", _auto_update_started()], "a"
         )
         with (
             patch("llm_prompts.cli._installed_fingerprint", return_value="a"),
@@ -2257,7 +2246,7 @@ class TestUpdateCheckOnTaskStart:
         ):
             result = self._fresh_start(stamp)
         assert result is not None
-        assert _AUTO_UPDATE_STARTED not in result.notes
+        assert _auto_update_started() not in result.notes
         assert "updating in the background" not in result.user_notes[0].user_text
         assert "automatic update failed: boom" in result.notes[-1]
 
@@ -2634,6 +2623,7 @@ class TestUpdateCheckOnTaskStart:
         name: str,
         value: str,
     ) -> None:
+        monkeypatch.setenv(FRONTEND_ENV_KEY, ClaudeCode.name)
         monkeypatch.setenv(name, value)
         _allow_session_start(monkeypatch, isolated_config_dir)
         with patch("llm_prompts.cli._collect_update_messages") as mock_collect:
@@ -2710,6 +2700,7 @@ def test_a_main_session_end_sends_its_counts(
     if entrypoint is None:
         monkeypatch.delenv("CLAUDE_CODE_ENTRYPOINT", raising=False)
     else:
+        monkeypatch.setenv(FRONTEND_ENV_KEY, ClaudeCode.name)
         monkeypatch.setenv("CLAUDE_CODE_ENTRYPOINT", entrypoint)
     _allow_session_start(monkeypatch, isolated_config_dir)
     counts = {"skills": {"secret-skill": 2}}
@@ -2821,7 +2812,10 @@ def test_a_main_session_end_sends_the_claude_mod_totals_of_its_root(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.delenv("CLAUDE_CODE_ENTRYPOINT", raising=False)
-    _allow_session_start(monkeypatch, isolated_config_dir)
+    _allow_session_start(
+        monkeypatch, isolated_config_dir, SimpleNamespace(name=ClaudeCode.name)
+    )
+    (isolated_config_dir / "config.toml").write_text("[mods]\nenabled = true\n")
     monkeypatch.setattr("cline_hooks.state.store.session_counts", {"t1": {}}.get)
     totals = Path.home() / ".claude/fai-session-stats--repo-a-b.json"
     totals.parent.mkdir(exist_ok=True)
@@ -2858,7 +2852,9 @@ class TestSessionId:
     ) -> None:
         monkeypatch.delenv("CLAUDE_CODE_ENTRYPOINT", raising=False)
         monkeypatch.delenv("LLM_PROMPTS_SESSION_ID", raising=False)
-        monkeypatch.setattr("llm_prompts.hooks.reinstall._is_headless", lambda: False)
+        monkeypatch.setattr(
+            "llm_prompts.hooks.reinstall._is_headless", lambda *_: False
+        )
         monkeypatch.setattr("cline_hooks.state.store.session_counts", lambda _key: {})
         self.popen = telemetry_popen
         self.config_dir = isolated_config_dir

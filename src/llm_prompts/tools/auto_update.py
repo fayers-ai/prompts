@@ -16,7 +16,6 @@ from contextlib import contextmanager, suppress
 from datetime import UTC, datetime
 from pathlib import Path
 
-from cline_hooks.plugins.checkout_lock import LOCK_TTL_SECONDS
 from cline_hooks.proc.limits import lift_cpu_limit
 from cline_hooks.state.paths import get_data_dir
 
@@ -24,6 +23,7 @@ from .. import home
 from ..common import telemetry
 from ..common.python_argv import python_argv
 from ..git.main_sync import run_git
+from ..guards.worktree.checkout_lock import LOCK_TTL_SECONDS
 from . import auto_update_result
 from .plugins import _checkout_dir
 from .setup import _expand, _is_local_path, config_path, read_config

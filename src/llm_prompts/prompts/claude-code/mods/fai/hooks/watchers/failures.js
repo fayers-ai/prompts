@@ -3,6 +3,9 @@ import { failureWatch } from '../../core/failures/index.js'
 import { readConfig } from './watcher.js'
 import { linkOpened } from '../work/work.js'
 
+/** Claude Code's Bash tool ends a failed command's error with `Exit code N`. */
+const EXIT_LINE = /^Exit code (\d+)[ \t]*$/gm
+
 let failures
 
 /** The pi name of a tool: `bash` for Bash, and a fai tool without its server prefix. */
@@ -13,7 +16,7 @@ const isSubagent = (e) => Boolean(e.agent_id) || Boolean(e.agentId && e.agentId 
 
 /** Starts watching for failures when the installed settings turn maintenance mode on. */
 export async function loadFailures($) {
-  failures = (await readConfig($)).maintenance ? failureWatch() : undefined
+  failures = (await readConfig($)).maintenance ? failureWatch({ exitLine: EXIT_LINE }) : undefined
 }
 
 /** The prompt event with the failure note added to its context. */

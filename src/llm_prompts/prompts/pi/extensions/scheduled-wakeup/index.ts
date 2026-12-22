@@ -1,4 +1,5 @@
 // Lets a main session schedule its own wakeup: after a delay the saved prompt arrives as a follow-up message and starts a turn. Wakeups are saved in the session, so a resumed session restores them and an overdue one fires once on restore.
+// Tools: schedule_wakeup
 // Commands: /wakeups [cancel <id>] (lists the pending wakeups, or cancels one)
 // Env: PI_CONTEXT_CHILD (a delegate, which gets no wakeup tool)
 import { sendOrHold } from "../pi-context/pause/index.ts";

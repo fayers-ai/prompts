@@ -8,6 +8,11 @@ import subprocess
 import sys
 from typing import TYPE_CHECKING, Any
 
+from fai_core import HookInstall
+from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
+from fai_core.definitions.ai.frontends.kiro import Kiro
+
+from llm_prompts import frontends
 from llm_prompts.install import memory_binary
 from llm_prompts.tools.setup import (
     CHANGELOG_PREFIX,
@@ -205,50 +210,39 @@ def _reconfigure_agents(
         manifest: The installed-agent manifest.
         memory_changed: Whether the mcp-memory source moved, gating the memory wiring.
     """
-    from llm_prompts.codex_hooks import try_install_codex
     from llm_prompts.install import (
         patch_kiro_agent_config,
         try_allow_update_claude_code,
-        try_install_hooks,
-        try_install_hooks_antigravity,
-        try_install_hooks_claude_code,
-        try_install_hooks_opencode,
-        try_install_memory,
-        try_install_memory_antigravity,
-        try_install_memory_claude_code,
-        try_install_memory_opencode,
-        try_install_memory_pi,
+        try_install_hooks_for,
+        try_install_memory_for,
     )
 
-    if "claude-code" in manifest:
-        try_install_hooks_claude_code()
-        if memory_changed:
-            try_install_memory_claude_code()
+    known = frontends.load()
+    for name in manifest:
+        if not (frontend := known.get(name)):
+            continue
+        if frontend.hook_install is HookInstall.AFTER_INSTALL:
+            try_install_hooks_for(frontend)
+        if memory_changed and frontend.hook_install is not HookInstall.AGENT_CONFIG:
+            try_install_memory_for(frontend)
+
+    if ClaudeCode.name in manifest:
         try_allow_update_claude_code()
 
-    if "codex" in manifest:
-        try_install_codex(memory=memory_changed)
-
-    if "antigravity" in manifest:
-        try_install_hooks_antigravity()
-        if memory_changed:
-            try_install_memory_antigravity()
-
-    if "opencode" in manifest:
-        try_install_hooks_opencode()
-        if memory_changed:
-            try_install_memory_opencode()
-
-    if "pi" in manifest and memory_changed:
-        try_install_memory_pi()
-
-    for entry in manifest.values():
+    for name, entry in manifest.items():
         agent_config = entry.get("agent_config")
         if agent_config:
-            patch_kiro_agent_config(agent_config)
-            try_install_hooks(agent_config)
-            if memory_changed:
-                try_install_memory(agent_config)
+            frontend = known.get(name)
+            target = (
+                frontend
+                if frontend and frontend.hook_install is HookInstall.AGENT_CONFIG
+                else Kiro
+            )
+            patch_kiro_agent_config(agent_config, frontend=target)
+            if frontend:
+                try_install_hooks_for(target, agent_config)
+                if memory_changed:
+                    try_install_memory_for(target, agent_config)
 
 
 def _standalone_tool_envs() -> set[str]:

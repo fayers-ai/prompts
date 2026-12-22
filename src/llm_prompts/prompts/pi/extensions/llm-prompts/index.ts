@@ -1,4 +1,6 @@
 // Loads the llm-prompts pi features as one extension, each in the order FEATURES lists. Each feature file's header names its commands, config and env vars.
+// Tools: change_dir, consult, reload_now, restart, sleep, transcript
+// Commands: /cd, /earlier, /reload-now, /restart, /status
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import bashCwd from "./shell/bash-cwd.ts";
 import cacheMissNotice from "./cache-miss-notice.ts";

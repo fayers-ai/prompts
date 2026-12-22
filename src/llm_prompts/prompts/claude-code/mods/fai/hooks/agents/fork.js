@@ -1,6 +1,7 @@
 // Adds the fork, fork_resume and fork_list tools. fork runs a task in a background agent. A reader may not edit files, and a writer works in its own git worktree, and its commits land on the main checkout when its turn ends. A team works in its own worktree, forks readers and writers whose commits land there, and reports once its members finish.
+// Tools: fork (params: branch, base), fork_resume, fork_list
 import { withFetchLock } from '../../core/git/fetch-lock.js'
-import { makeLanding } from '../../core/landing.js'
+import { makeLanding, PUSH_REMOTE } from '../../core/landing.js'
 import { etaText, saveProgress, startEta } from './eta.js'
 
 const FORK_DESCRIPTION =
@@ -30,6 +31,14 @@ const READER_DENIED = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Agent', 'T
 const UPGRADE_HINT = 'If the task needs this call, reply blocked so your lead can make it or start a writer fork.'
 /** The last landing of each repository, so landings run one at a time. */
 const queues = new Map()
+let listed = false
+
+/** Whether the main session called fork_list since this was last asked, and clears it. */
+export function takeForkListed() {
+  const was = listed
+  listed = false
+  return was
+}
 
 export async function registerTools($) {
   await $.tool.register({
@@ -41,6 +50,8 @@ export async function registerTools($) {
         name: { type: 'string', description: 'Short name for the agent and its branch.', pattern: '^[a-z0-9-]{1,24}$' },
         task: { type: 'string', description: 'The self-contained task.' },
         role: { type: 'string', enum: ['reader', 'writer', 'team'], description: 'reader (default), writer, or team.' },
+        branch: { type: 'string', description: 'Writer or team only: a branch for its worktree to start on, which it pushes instead of landing on the current branch. A branch already on origin, such as an open PR\'s, starts from its origin tip, without base.' },
+        base: { type: 'string', description: 'Writer or team only, with a new branch: the ref it starts from. Default: the current branch.' },
       },
       required: ['name', 'task'],
     },
@@ -82,7 +93,7 @@ async function landingFor($) {
     exists: (file) => $.fs.exists(file),
     homedir: await $.env.get('HOME'),
     removeProvided: async (dir) => ({ code: 1, out: `no worktree provider to remove ${dir}` }),
-  })
+  }, { forkParams: ['branch', 'base'] })
 }
 
 /** `<repo>-worktrees/<name>`, or `<name>-<n>` when that directory or its `fork/` branch exists. */
@@ -106,10 +117,28 @@ async function addWorktree($, root, name) {
   return tree
 }
 
-/** The writer's worktree with a fresh snapshot, made again on its branch from the main checkout's HEAD when its work landed. */
+/** Makes a worktree on the branch `own`: from its tip on the push remote, or else from `base` or the current branch. Its work lands only by a push of that branch. */
+async function addOwnWorktree($, root, name, own, base) {
+  const steps = await landingFor($)
+  const repo = await steps.gitOut(root, 'rev-parse', '--show-toplevel')
+  const dir = await freeDir($, repo, name)
+  await steps.gitOut(repo, 'fetch', '-q', '--prune', PUSH_REMOTE).catch(() => undefined)
+  const [remote] = await steps.existing(repo, `${PUSH_REMOTE}/${own}`)
+  const from = remote ?? base ?? (await steps.gitOut(repo, 'symbolic-ref', '--short', 'HEAD'))
+  const kept = (await steps.hasLocal(repo, own)) && (await steps.gitOut(repo, 'rev-list', '--count', `refs/heads/${own}`, '--not', from)) !== '0'
+  const tree = { repo, path: dir, branch: own, base: from, snapshot: await steps.mainSnapshot(repo), own: true }
+  await steps.gitOut(repo, 'worktree', 'add', '-q', '--no-track', kept ? '-b' : '-B', own, dir, from)
+  for (const [key, value] of [['remote', PUSH_REMOTE], ['merge', `refs/heads/${own}`]]) await steps.gitOut(repo, 'config', `branch.${own}.${key}`, value)
+  return tree
+}
+
+/** The writer's worktree with a fresh snapshot, made again on its branch when its work landed: from the main checkout's HEAD, or an own branch from the push remote. */
 async function reopenWorktree($, tree) {
   const steps = await landingFor($)
-  if (!(await $.fs.exists(tree.path))) await steps.gitOut(tree.repo, 'worktree', 'add', '-q', '-b', tree.branch, tree.path, 'HEAD')
+  if (!(await $.fs.exists(tree.path))) {
+    const from = tree.own ? ((await steps.existing(tree.repo, `${PUSH_REMOTE}/${tree.branch}`))[0] ?? tree.base) : 'HEAD'
+    await steps.gitOut(tree.repo, 'worktree', 'add', '-q', '-b', tree.branch, tree.path, from)
+  }
   return { ...tree, snapshot: await steps.mainSnapshot(tree.repo) }
 }
 
@@ -163,6 +192,7 @@ export function forkDenial(e) {
   if (role === 'reader' && readerMayNot(e.tool)) return { deny: `role reader may not use ${e.tool}. ${UPGRADE_HINT}` }
   if (role && role !== 'team' && FORK_TOOLS.includes(e.tool)) return { deny: `role ${role} may not use ${e.tool}: only the main session and a team fork. ${UPGRADE_HINT}` }
   if (role === 'team' && e.tool === 'mcp__fai__fork' && e.role === 'team') return { deny: 'a team may not fork a team: fork a reader or writer.' }
+  if (e.tool === 'mcp__fai__fork' && (e.role ?? 'reader') === 'reader' && (e.branch || e.base)) return { deny: 'role reader takes no branch or base: use role writer or team.' }
 }
 
 export function register(on) {
@@ -173,7 +203,8 @@ export function register(on) {
       const owner = teamOf(e.agentId)
       const root = owner ? forkOf(owner).tree.path : await $.session.root()
       const role = e.role ?? 'reader'
-      const tree = role === 'reader' ? undefined : await addWorktree($, root, e.name)
+      if (e.base && !e.branch) return { result: 'base needs a branch name for the new branch' }
+      const tree = role === 'reader' ? undefined : e.branch ? await addOwnWorktree($, root, e.name, e.branch, e.base) : await addWorktree($, root, e.name)
       const prompt = role === 'team' ? `${TEAM_CARD}\n\n${e.task}` : e.task
       const { agentId, model } = await $.agent.spawn({ prompt, cwd: tree?.path ?? root, background: true, description: e.name, ...(tree ? {} : { subagentType: 'fai:reader' }) })
       const eta = await startEta($, { role, model, branch: tree?.branch })
@@ -185,6 +216,7 @@ export function register(on) {
     }
   })
   on('tool.call', { tool: 'mcp__fai__fork_list' }, async ($, e) => {
+    if (!e.agentId || e.agentId === 'main') listed = true
     const owner = teamOf(e.agentId)
     const now = await $.clock.now()
     return { result: [...agents.values()].filter((agent) => agent.owner === owner).map((agent) => forkLine(agent, now)).join('\n') || 'no forks' }

@@ -9,10 +9,10 @@ import subprocess
 from collections.abc import Container
 from pathlib import Path, PurePosixPath
 
-from cline_hooks.plugins.file_structure import MAX_FILES_PER_FOLDER
 from cline_hooks.quality.file_length import SOURCE_SUFFIXES, long_files
 
 from ..config.settings import configured
+from .edits.file_structure import MAX_FILES_PER_FOLDER
 from ..git.main_sync import run_git
 from .quality_files import changed_files, renamed_from
 

@@ -28,14 +28,24 @@ from importlib.metadata import (
 from importlib.resources import files
 from itertools import takewhile
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar, Literal, Self
+from typing import TYPE_CHECKING, Any, Literal, Self
 from urllib.parse import urlparse
 from urllib.request import url2pathname
 
-from fai_core import FrontendCapability, InstallKind
+from fai_core import (
+    AgentDialect,
+    ConditionKind,
+    Frontend,
+    FrontendCapability,
+    InstallKind,
+    RulesLayout,
+    ToolRole,
+    discover,
+)
 from fai_core.definitions.ai.frontends.antigravity import Antigravity
 from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
 from fai_core.definitions.ai.frontends.codex import Codex
+from fai_core.definitions.ai.frontends.kiro import Kiro
 from fai_core.definitions.ai.frontends.opencode import Opencode
 from fai_core.definitions.ai.frontends.pi import Pi
 from jinja2 import TemplateError
@@ -51,7 +61,10 @@ from llm_prompts.config.claude.env import try_set_claude_code_env
 from llm_prompts.install.when.conditions import (
     LOAD_WHEN_KINDS as _LOAD_WHEN_KINDS,
     any_members as _any_members,
+    frontend_decided as _frontend_decided,
     install_decided as _install_decided,
+    resolve as _resolve,
+    session_checks as _session_checks,
     well_formed as _well_formed,
 )
 from llm_prompts.install.link.worktree import (
@@ -72,6 +85,7 @@ from llm_prompts.home import (
     user_home,
 )
 from llm_prompts.hooks.update.notice import settle_changes
+from llm_prompts.models import definitions as model_definitions
 from llm_prompts.pi import models as pi_models
 from llm_prompts.pi.fork_limits import claude_watchers_json, migrated_fork_limits_json
 from llm_prompts.pi.limits.measured import keep_measured
@@ -79,6 +93,9 @@ from llm_prompts.pi.permission_seed import (
     fix_permission_config as fix_permission_config,
 )
 from llm_prompts.render import skill_owner
+from llm_prompts.render.compat import removed_names, retired_keys
+from llm_prompts.render.core.features import build_features
+from llm_prompts.render.core.models import frontend_cross_author_delegates
 from llm_prompts.render.mcp import (
     CLAUDE_NAMING,
     PI_NAMING,
@@ -95,14 +112,13 @@ from llm_prompts.render.overlay import (
     tag_internal_skill,
 )
 from llm_prompts.render.template import (
-    CLAUDE_CODE_PATHS,
+    RULE_DIALECT_KEYS,
     _read_text,
     _scoped_paths,
     clear_read_cache,
     skill_render_variables,
     env_set,
     frontmatter_list,
-    load_vars,
     normalize_whitespace,
     parse_frontmatter,
     render_skill_part,
@@ -117,6 +133,7 @@ from llm_prompts.render.template import (
 from llm_prompts.size.prompt_lint import CHECKS, REPLY_CHECKS
 from . import overlay_memo
 from .dirs import _env_for, build_dirs, in_files, path_key, same_dir
+from .agent.traits import append_trait_lines
 from .agent.variants import (
     _PI_SWITCHED_ROLES,
     _append_frontmatter_tokens,
@@ -160,6 +177,7 @@ from .pi.permissions import (
     _pi_permission_config,
     _sync_pi_mcp_permissions,
 )
+from .agent.doc_limit import ensure_doc_limit
 from .agent.kiro import patch_resources, unpatch_resources
 from .size.gate import AllExcept, run_size_gate
 from .permissions import (
@@ -168,6 +186,7 @@ from .permissions import (
     _settled_claude_permissions,
     claude_permission_lists,
     read_claude_permissions,
+    settings_in,
 )
 from llm_prompts.tools.services import services
 from llm_prompts.tools.unit.stale import refresh_memory_unit
@@ -181,8 +200,6 @@ from llm_prompts.tools.setup import (
     package_name,
 )
 
-_THINKING_OFF_VARIANT_MODELS = {"pi": frozenset({"haiku"})}
-
 if TYPE_CHECKING:
     from llm_prompts.render.manifest import AgentManifest, ClaudePermissionState
 
@@ -190,8 +207,6 @@ _REMOVED_GATE = "requires_"
 _DEPRECATED_GATES = {"requires_env": "env", "requires_command": "tool"}
 _TARGET_GATING_KEYS = {
     "load_when",
-    "targets",
-    "exclude_targets",
     "extra_variants",
 }
 
@@ -344,7 +359,7 @@ def _pi_agent_dir() -> Path:
     Returns:
         The directory pi's frontend gives, under the home directory.
     """
-    return _get_base_dir(_PI_FRONTEND)
+    return _frontend_home(Pi)
 
 
 def _opencode_config_dir() -> Path:
@@ -353,7 +368,21 @@ def _opencode_config_dir() -> Path:
     Returns:
         The directory opencode's frontend gives, under the home directory.
     """
-    return _get_base_dir(_OPENCODE_FRONTEND)
+    return _frontend_home(Opencode)
+
+
+def _frontend_home(frontend: "type[Frontend]") -> Path:
+    """Return the home directory of a frontend.
+
+    Args:
+        frontend: The frontend class.
+
+    Returns:
+        Its override from the environment, else its default under the home.
+    """
+    home = user_home()
+    env = _env_for(frontend, home, _frontend_env(), account_home())
+    return frontend.base_dir_override(home, env) or home / frontend.base_path
 
 
 def _get_base_dir(name: str) -> Path:
@@ -365,9 +394,7 @@ def _get_base_dir(name: str) -> Path:
     Returns:
         Its override from the environment, else its default under the home.
     """
-    home, cls = user_home(), frontends.load()[name]
-    env = _env_for(cls, home, _frontend_env(), account_home())
-    return cls.base_dir_override(home, env) or home / cls.base_path
+    return _frontend_home(frontends.load()[name])
 
 
 def _get_dirs() -> dict[str, dict[str, Path]]:
@@ -431,13 +458,12 @@ _OPENCODE_FRONTEND = Opencode.name
 
 
 def _claude_home() -> Path:
-    """Return Claude Code's home directory, the parent of its rules directory.
+    """Return Claude Code's home directory.
 
     Returns:
-        The directory that holds ``settings.json``, from core's install paths.
+        The directory that holds ``settings.json``.
     """
-    rules = frontends.get(_CLAUDE_FRONTEND).install_paths[InstallKind.RULES]
-    return user_home() / Path(rules).parent
+    return _frontend_home(ClaudeCode)
 
 
 def _get_cline_symlinks() -> list[Path]:
@@ -461,20 +487,6 @@ def _write_text(path: Path, content: str) -> None:
         content: Text to write.
     """
     path.write_text(content, encoding="utf-8")
-
-
-def _gating_value(frontmatter: dict[str, str], key: str, target: str) -> str:
-    """Return a gating key's value, honouring a target-specific override.
-
-    Args:
-        frontmatter: Parsed frontmatter key-value pairs.
-        key: Gating key.
-        target: Target agent name whose override wins when set.
-
-    Returns:
-        The override's value if present, else the base key's, else empty.
-    """
-    return frontmatter.get(_override_key(target, key), frontmatter.get(key, ""))
 
 
 _ASSUMED_COMMANDS: set[str] = set()
@@ -503,14 +515,18 @@ def _command_on_path(command: str) -> bool:
     return command in _ASSUMED_COMMANDS or shutil.which(command) is not None
 
 
-def _passes_gate(src: Path, *, deferred: bool = False, target: str = "") -> bool:
+def _passes_gate(
+    src: Path, *, deferred: bool = False, target: str = "", core: bool = False
+) -> bool:
     """Check a source file's ``load_when`` and ``source_file`` gates, if present.
 
     Args:
         src: Source file path.
         deferred: The source is a pi rule, whose session can check a condition.
-        target: Target agent name whose ``<target>_load_when`` overrides
-            ``load_when``.
+        target: Target agent name whose frontend decides the conditions; empty
+            means Pi.
+        core: The source is this package's own rule, skipped where the frontend
+            cannot check its session condition unless it sets ``session_fallback``.
 
     Returns:
         False if the file should be skipped.
@@ -519,28 +535,41 @@ def _passes_gate(src: Path, *, deferred: bool = False, target: str = "") -> bool
         content = _read_text(src)
     except OSError:
         return True
-    _, frontmatter = parse_frontmatter(content)
+    if target and not retired_keys.installs(content, target):
+        return False
+    _, frontmatter = parse_frontmatter(retired_keys.translated(content, target))
     declared = _migrated(frontmatter)
-    declared["load_when"] = _gating_value(declared, "load_when", target)
-    return _requirements_met(declared, deferred=deferred)
+    frontend = frontends.load().get(target, Pi)
+    return _requirements_met(declared, frontend, deferred=deferred) and (
+        not core
+        or declared.get("session_fallback") == "install"
+        or _session_checks(_conditions(declared.get("load_when", [])), frontend)
+        or (
+            ConditionKind.PATH in frontend.condition_kinds
+            and bool(_scoped_paths(frontmatter, frontend))
+        )
+    )
 
 
-def _requirements_met(declared: dict[str, Any], *, deferred: bool = False) -> bool:
+def _requirements_met(
+    declared: dict[str, Any], frontend: type[Frontend], *, deferred: bool = False
+) -> bool:
     """Check the ``load_when`` and ``source_file`` gates among a set of declared keys.
 
     Args:
         declared: Frontmatter or pi package entry keys.
+        frontend: The frontend being installed.
         deferred: The keys are a pi rule's, whose session can check a condition.
 
     Returns:
         True if any ``source_file`` glob matches a file, and every ``load_when``
         condition decided at install time holds: ``env:<NAME>`` when the
-        variable is set, ``tool:<command>`` when the command is on PATH.
+        variable is set, ``tool:<command>`` when the command is on PATH,
+        ``has:<capability>`` and ``tool-role:<role>`` when the frontend has it.
     """
     if "source_file" in declared and resolve_source_file(declared) is None:
         return False
-    install, _ = _split_conditions(declared, deferred=deferred)
-    return all(_install_holds(c) for c in install)
+    return _split_conditions(declared, frontend, deferred=deferred)[0]
 
 
 def _conditions(value: Any) -> list[str]:
@@ -575,72 +604,33 @@ def _lead_only(declared: dict[str, Any]) -> bool:
 
 
 def _split_conditions(
-    declared: dict[str, Any], *, deferred: bool
-) -> tuple[list[str], str | None]:
-    """Split ``load_when`` into the conditions decided at install time and the one left to the session.
+    declared: dict[str, Any], frontend: type[Frontend], *, deferred: bool
+) -> tuple[bool, str | None]:
+    """Resolve ``load_when`` into whether it holds at install and the session's condition.
 
     A pi rule with no roles or only ``lead`` leaves a single condition to the
-    session. With more conditions, the session gets the one that is not
-    ``env:`` or ``tool:``, if any. Everywhere else, ``env:`` and ``tool:`` are
-    decided at install time and other kinds are not checked.
+    session, unless it needs the frontend (``has:`` or ``tool-role:``). With
+    more conditions, the session gets the one that is not install-decided, if
+    any. Everywhere else, the install-decided conditions are checked at install
+    time and other kinds are not checked.
 
     Args:
         declared: Frontmatter or pi package entry keys.
+        frontend: The frontend being installed.
         deferred: The keys are a pi rule's, whose session can check a condition.
 
     Returns:
-        The ``env:`` and ``tool:`` conditions to check now, and the session's
+        Whether the conditions decided at install time hold, and the session's
         condition or None.
     """
     conditions = _conditions(declared.get("load_when", []))
     session = deferred and _lead_only(declared)
-    if session and len(conditions) == 1:
-        return [], conditions[0]
+    if session and len(conditions) == 1 and not _frontend_decided(conditions[0]):
+        return True, conditions[0]
     install = [c for c in conditions if _install_decided(c)]
-    rest = [c for c in conditions if c not in install]
-    return install, rest[0] if session and rest else None
-
-
-def _target_names(src: Path, key: str, target: str = "") -> set[str]:
-    """Return the agent names listed under a comma-separated frontmatter key.
-
-    Args:
-        src: Source file path.
-        key: Frontmatter key holding the comma-separated agent names.
-        target: Target agent name whose key override applies.
-
-    Returns:
-        Set of agent names; empty if the key is absent.
-    """
-    try:
-        content = _read_text(src)
-    except OSError:
-        return set()
-    _, frontmatter = parse_frontmatter(content)
-    return {
-        name.strip()
-        for name in _gating_value(frontmatter, key, target).split(",")
-        if name.strip()
-    }
-
-
-def _targets_agent(src: Path, name: str) -> bool:
-    """Return whether a source file installs to the named agent.
-
-    ``targets`` lists the only agents to install to; ``exclude_targets`` lists
-    agents to skip. Neither key means every agent.
-
-    Args:
-        src: Source file path.
-        name: Agent name.
-
-    Returns:
-        True if the file installs to ``name``.
-    """
-    included = _target_names(src, "targets", name)
-    return (not included or name in included) and name not in _target_names(
-        src, "exclude_targets", name
-    )
+    rest = [_resolve([c], frontend)[1] for c in conditions if c not in install]
+    left = next(filter(None, rest), None)
+    return _resolve(install, frontend)[0], left if session else None
 
 
 def _dist_prompts_dir(dist: Distribution, module: str) -> Path | None:
@@ -730,24 +720,22 @@ def _discover_overlay_paths(*, quiet: bool = False) -> list[Path]:
     return paths
 
 
-def _rendered_content(src: Path, vars_path: Path, target: str) -> str:
+def _rendered_content(src: Path, target: str) -> str:
     """Render a shared source file's content for one target, without writing it.
 
     Args:
         src: Source template path.
-        vars_path: Variables JSON path.
         target: Render target.
 
     Returns:
         Rendered content, as it would be installed.
     """
-    return tag_internal_rule(src, render_template(str(src), str(vars_path), target))
+    return tag_internal_rule(src, render_template(str(src), target))
 
 
 def _install_rendered(
     src: Path,
     dest: Path,
-    vars_path: Path,
     target: str,
     label: str,
     group: str = "files",
@@ -757,13 +745,12 @@ def _install_rendered(
     Args:
         src: Source template path.
         dest: Destination file path.
-        vars_path: Variables JSON path.
         target: Render target.
         label: Log label for this file.
         group: Summary group this file belongs to.
     """
     try:
-        output = _rendered_content(src, vars_path, target)
+        output = _rendered_content(src, target)
     except Exception as e:
         log("error", f"Failed to render {label}: {e}")
         return
@@ -801,7 +788,7 @@ def _write_if_changed(
         log("error", f"Failed to install {label}: {e}")
 
 
-def _linked_content(src: Path, vars_path: Path) -> str:
+def _linked_content(src: Path, target: str) -> str:
     """Return an agent-specific source file's content, without writing it.
 
     Variables and template tags are substituted and the gating frontmatter keys
@@ -809,7 +796,7 @@ def _linked_content(src: Path, vars_path: Path) -> str:
 
     Args:
         src: Source file path.
-        vars_path: Variables JSON path.
+        target: Render target.
 
     Returns:
         Content as it would be installed.
@@ -817,25 +804,30 @@ def _linked_content(src: Path, vars_path: Path) -> str:
     return tag_internal_rule(
         src,
         strip_gating_keys(
-            substitute_template(str(src), str(vars_path)), _GATING_FRONTMATTER_KEYS
+            substitute_template(str(src), target),
+            _GATING_FRONTMATTER_KEYS - {"inclusion"},
         ),
     )
 
 
 def _install_linked(
-    src: Path, dest: Path, vars_path: Path, label: str, group: str = "files"
+    src: Path,
+    dest: Path,
+    label: str,
+    group: str,
+    target: str,
 ) -> None:
     """Install an agent-specific file at its destination.
 
     Args:
         src: Source file path.
         dest: Destination file path.
-        vars_path: Variables JSON path.
         label: Log label for this file.
         group: Summary group this file belongs to.
+        target: Render target.
     """
     try:
-        src_content = _linked_content(src, vars_path)
+        src_content = _linked_content(src, target)
     except Exception as e:
         log("error", f"Failed to render {label}: {e}")
         return
@@ -872,13 +864,6 @@ class _Agent:
     name: str
     root_dir: Path
     dirs: dict[str, dict[str, Path]]
-    # (file name, delegate, reader, writer) for each role's rule file. Empty
-    # where the frontend loads no per-role file.
-    ROLE_BUNDLE_FILES: ClassVar[tuple[tuple[str, bool, bool, bool], ...]] = ()
-
-    def vars_path(self) -> Path:
-        """Return the path to the agent's variables JSON file."""
-        return self.root_dir / self.name / "vars.json"
 
     def agent_src(self, subdir: str) -> Path:
         """Return the path to agent-specific source files for a content subdir."""
@@ -892,48 +877,31 @@ class _Agent:
         """Return the destination filename for a source file."""
         return src.name
 
+    @property
+    def rules_layout(self) -> RulesLayout:
+        """How the frontend lays out its rule files, from its core facts."""
+        return frontends.get(self.name).rules_layout
+
     def joins_rule(self, src: Path) -> bool:
         """Return whether a rule source is joined into the agent's single rules file."""
-        return False
-
-    def install_rules(
-        self,
-        shared_src: Path,
-        overlay_srcs: list[Path],
-        overlay_agent_srcs: list[Path],
-        skip_set: Container[Path] = frozenset(),
-        previous_manifest: "dict[str, AgentManifest] | None" = None,
-    ) -> set[str]:
-        """Install rule content, returning the destination filenames written.
-
-        Args:
-            shared_src: Base shared rules source directory.
-            overlay_srcs: Overlay shared rules directories in priority order.
-            overlay_agent_srcs: Overlay agent-specific rules directories.
-            skip_set: Resolved source paths to leave untouched.
-            previous_manifest: The manifest from the previous installation.
-
-        Returns:
-            Set of destination filenames that were installed.
-        """
-        return _install_content(
-            self,
-            "rules",
-            shared_src,
-            overlay_srcs,
-            overlay_agent_srcs,
-            skip_set,
-            previous_manifest,
+        layout = self.rules_layout
+        if layout.joined_file is None:
+            return False
+        return not (
+            layout.scoped_apart
+            and _scoped_paths(
+                parse_frontmatter(retired_keys.translated(_read_text(src), self.name))[
+                    1
+                ],
+                frontends.get(self.name),
+            )
         )
 
-
-class _CodexAgent(_Agent):
-    """Codex agent that concatenates all rules into a single AGENTS.md file."""
-
-    AGENTS_MD: ClassVar[str] = "AGENTS.md"
-
-    def joins_rule(self, src: Path) -> bool:
-        return True
+    def _previous_files(
+        self, previous_manifest: "dict[str, AgentManifest] | None"
+    ) -> set[Path]:
+        entry = (previous_manifest or {}).get(self.name, {})
+        return {Path(f) for f in entry.get("files", [])}
 
     def files_kept(
         self,
@@ -956,7 +924,19 @@ class _CodexAgent(_Agent):
         Returns:
             Filenames to leave untouched, or ``None`` to write the file.
         """
-        return {self.AGENTS_MD} if incomplete and dest.exists() else None
+        if not self.rules_layout.scoped_apart:
+            return {dest.name} if incomplete and dest.exists() else None
+        previous = self._previous_files(previous_manifest)
+        if dest in previous and dest.exists():
+            return {dest.name} if incomplete else None
+        legacy = {
+            n
+            for n in rule_names
+            if (dest.parent / n) in previous and (dest.parent / n).is_file()
+        }
+        if isinstance(skip_set, _AllExcept) or (incomplete and legacy):
+            return legacy
+        return None
 
     def install_rules(
         self,
@@ -966,11 +946,68 @@ class _CodexAgent(_Agent):
         skip_set: Container[Path] = frozenset(),
         previous_manifest: "dict[str, AgentManifest] | None" = None,
     ) -> set[str]:
+        """Install rule content, returning the destination filenames written.
+
+        Args:
+            shared_src: Base shared rules source directory.
+            overlay_srcs: Overlay shared rules directories in priority order.
+            overlay_agent_srcs: Overlay agent-specific rules directories.
+            skip_set: Resolved source paths to leave untouched.
+            previous_manifest: The manifest from the previous installation.
+
+        Returns:
+            Set of destination filenames that were installed.
+
+        Raises:
+            RuntimeError: If a rule takes the name of the joined rules file, or the
+                joined file exists and the previous install did not write it.
+        """
+        layout = self.rules_layout
+        joined_file = layout.joined_file
+        args = (shared_src, overlay_srcs, overlay_agent_srcs, skip_set)
+        if joined_file is None:
+            return _install_content(self, "rules", *args, previous_manifest)
+        if layout.scoped_apart:
+            bundle = self.dest_dir("rules") / joined_file
+            for name, _, _ in _collect_content_srcs(
+                self, "rules", shared_src, overlay_srcs, overlay_agent_srcs
+            ):
+                if name.casefold() == joined_file.casefold():
+                    raise RuntimeError(
+                        f"rules/{name} is the name of the joined rules file "
+                        f"{joined_file}. Rename the rule."
+                    )
+            if (bundle.is_symlink() or bundle.exists()) and bundle not in (
+                self._previous_files(previous_manifest)
+            ):
+                raise RuntimeError(
+                    f"{bundle} exists and was not installed by llm-prompts. "
+                    "Move or delete it, then run the command again."
+                )
+        bundled = self._install_joined(joined_file, *args, previous_manifest)
+        if not layout.scoped_apart:
+            return bundled
+        return bundled | _install_content(
+            self,
+            "rules",
+            *args,
+            previous_manifest,
+            include_joined=joined_file not in bundled,
+        )
+
+    def _install_joined(
+        self,
+        joined_file: str,
+        shared_src: Path,
+        overlay_srcs: list[Path],
+        overlay_agent_srcs: list[Path],
+        skip_set: Container[Path],
+        previous_manifest: "dict[str, AgentManifest] | None",
+    ) -> set[str]:
         from llm_prompts.render.manifest import read_rendered_rule, write_rendered_rules
 
         dest_dir = self.dest_dir("rules")
-        vars_path = self.vars_path()
-        dest = dest_dir / self.AGENTS_MD
+        dest = dest_dir / joined_file
 
         log("debug", f"[{self.name}] Installing rules...")
         collected = _collect_content_srcs(
@@ -992,14 +1029,14 @@ class _CodexAgent(_Agent):
                     held_back.append(name)
                     continue
             try:
-                rules[name] = _rendered_content(src, vars_path, self.name)
+                rules[name] = _rendered_content(src, self.name)
             except Exception as e:
                 log("error", f"Failed to render rules/{src.name}: {e}")
 
         for name in held_back:
             log(
                 "warn",
-                f"[{self.name}] Held back {self.AGENTS_MD}: "
+                f"[{self.name}] Held back {joined_file}: "
                 f"rules/{name} skipped with no cached copy",
             )
         names = [name for name, _ in joined]
@@ -1016,164 +1053,50 @@ class _CodexAgent(_Agent):
         output = normalize_whitespace("\n\n".join(rules.values()))
 
         dest_dir.mkdir(parents=True, exist_ok=True)
-        _write_if_changed(dest, output, self.AGENTS_MD, "rules")
+        _write_if_changed(dest, output, joined_file, "rules")
         if not dest.is_file() or dest.read_text(encoding="utf-8") != output:
             kept = self.files_kept(
                 dest, names, skip_set, previous_manifest, incomplete=True
             )
-            return {self.AGENTS_MD} if kept is None else kept
+            return {joined_file} if kept is None else kept
         write_rendered_rules(self.name, rules)
-        return {self.AGENTS_MD}
-
-
-class _AntigravityAgent(_CodexAgent):
-    """Antigravity agent that concatenates all rules into a single AGENTS.md file."""
-
-    AGENTS_MD: ClassVar[str] = "AGENTS.md"
-
-
-class _OpencodeAgent(_CodexAgent):
-    """Opencode agent that concatenates all rules into its global AGENTS.md file."""
-
-    AGENTS_MD: ClassVar[str] = "AGENTS.md"
-
-
-class _ClaudeAgent(_CodexAgent):
-    """Claude Code agent that joins its always-loaded rules into one file.
-
-    Rules scoped with ``paths`` or ``claude_code_paths`` stay separate files,
-    so Claude Code keeps loading them only for matching files.
-    """
-
-    AGENTS_MD: ClassVar[str] = "llm-prompts.md"
-
-    def joins_rule(self, src: Path) -> bool:
-        return not _scoped_paths(
-            parse_frontmatter(_read_text(src))[1], CLAUDE_CODE_PATHS
-        )
-
-    def _previous_files(
-        self, previous_manifest: "dict[str, AgentManifest] | None"
-    ) -> set[Path]:
-        entry = (previous_manifest or {}).get(self.name, {})
-        return {Path(f) for f in entry.get("files", [])}
-
-    def files_kept(
-        self,
-        dest: Path,
-        rule_names: list[str],
-        skip_set: Container[Path],
-        previous_manifest: "dict[str, AgentManifest] | None",
-        *,
-        incomplete: bool,
-    ) -> set[str] | None:
-        previous = self._previous_files(previous_manifest)
-        if dest in previous and dest.exists():
-            return {dest.name} if incomplete else None
-        legacy = {
-            n
-            for n in rule_names
-            if (dest.parent / n) in previous and (dest.parent / n).is_file()
-        }
-        if isinstance(skip_set, _AllExcept) or (incomplete and legacy):
-            return legacy
-        return None
-
-    def install_rules(
-        self,
-        shared_src: Path,
-        overlay_srcs: list[Path],
-        overlay_agent_srcs: list[Path],
-        skip_set: Container[Path] = frozenset(),
-        previous_manifest: "dict[str, AgentManifest] | None" = None,
-    ) -> set[str]:
-        bundle = self.dest_dir("rules") / self.AGENTS_MD
-        if any(
-            name.casefold() == self.AGENTS_MD.casefold()
-            for name, _, _ in _collect_content_srcs(
-                self, "rules", shared_src, overlay_srcs, overlay_agent_srcs
-            )
-        ):
-            raise RuntimeError(
-                f"rules/{self.AGENTS_MD} is the name of the joined rules file. "
-                "Rename the rule."
-            )
-        if (bundle.is_symlink() or bundle.exists()) and bundle not in (
-            self._previous_files(previous_manifest)
-        ):
-            raise RuntimeError(
-                f"{bundle} exists and was not installed by llm-prompts. "
-                "Move or delete it, then run the command again."
-            )
-        args = (shared_src, overlay_srcs, overlay_agent_srcs, skip_set)
-        bundled = super().install_rules(*args, previous_manifest)
-        return bundled | _install_content(
-            self,
-            "rules",
-            *args,
-            previous_manifest,
-            include_joined=self.AGENTS_MD not in bundled,
-        )
-
-
-class _PiAgent(_CodexAgent):
-    """Pi agent that concatenates all rules into its global AGENTS.md file."""
-
-    AGENTS_MD: ClassVar[str] = "AGENTS.md"
-    DELEGATE_AGENTS_MD: ClassVar[str] = "AGENTS.delegate.md"
-    READER_AGENTS_MD: ClassVar[str] = "AGENTS.reader.md"
-    WRITER_AGENTS_MD: ClassVar[str] = "AGENTS.writer.md"
-    ROLE_BUNDLE_FILES: ClassVar[tuple[tuple[str, bool, bool, bool], ...]] = (
-        (AGENTS_MD, False, False, False),
-        (DELEGATE_AGENTS_MD, True, False, False),
-        (READER_AGENTS_MD, True, True, False),
-        (WRITER_AGENTS_MD, False, False, True),
-    )
+        return {joined_file}
 
 
 REMOVED_AGENTS = ("cline", "copilot")
-# Only frontends with their own install behaviour are listed. Every other
-# frontend core defines, such as kiro, installs through the plain ``_Agent``.
-_AGENT_BEHAVIOURS: dict[str, type[_Agent]] = {
-    _CLAUDE_FRONTEND: _ClaudeAgent,
-    _CODEX_FRONTEND: _CodexAgent,
-    _ANTIGRAVITY_FRONTEND: _AntigravityAgent,
-    _OPENCODE_FRONTEND: _OpencodeAgent,
-    _PI_FRONTEND: _PiAgent,
-}
 
 
 def _agent_classes() -> dict[str, type[_Agent]]:
-    """Map every frontend name to its behaviour class.
-
-    A frontend that core defines without a behaviour class installs as a plain agent.
+    """Map every frontend name to its install class.
 
     Returns:
-        The classes. An overlay that cannot load leaves the known agents, so
+        The classes. An overlay that cannot load leaves the core frontends, so
         the installer's own refusal for it still runs.
     """
     try:
         names = frontends.names()
     except ImportError:
-        names = tuple(_AGENT_BEHAVIOURS)
-    return {name: _AGENT_BEHAVIOURS.get(name, _Agent) for name in names}
+        names = tuple(frontends.load(discover=partial(discover, entry_points=())))
+    return dict.fromkeys(names, _Agent)
 
 
 _AllExcept = AllExcept
 AGENT_CLASSES = _agent_classes()
 
 # Frontmatter keys consumed by the installer's own gating logic
-# (_passes_gate, _targets_agent), with their per-target overrides.
+# (_passes_gate), with their per-target overrides.
 # These are stripped from agent-specific files before install so they never
 # leak into the installed copy.
 _GATING_FRONTMATTER_KEYS = {
     *_DEPRECATED_GATES,
+    *RULE_DIALECT_KEYS,
     "audience",
     "generate_variants",
     "load_when",
     "read_when",
     "roles",
     "rules",
+    "session_fallback",
     *_TARGET_GATING_KEYS,
     *(_override_key(t, k) for t in AGENT_CLASSES for k in _TARGET_GATING_KEYS),
 }
@@ -1267,9 +1190,10 @@ def _declared_condition(declared: dict[str, list[str]], label: str) -> None:
         ValueError: A removed ``requires_*`` key is declared, ``audience`` is
             not ``main``, ``writer`` or ``team``, or is combined with ``paths``, or ``load_when`` is
             empty, has ``env:`` or ``tool:`` without a value, is combined with
-            ``paths`` or ``audience: writer`` or ``team``, or has more than one other condition, or one with
-            ``roles`` other than ``lead``. A ``read_when`` or ``<target>_load_when``
-            follows the same rules, and may also be ``[]``.
+            ``paths``, or with ``audience: writer`` or ``team`` for a condition that does not
+            need the frontend, or has more than one other condition, or one with
+            ``roles`` other than ``lead``. A ``read_when`` follows the same rules, and may
+            also be ``[]``.
     """
     if removed := sorted(k for k in declared if _REMOVED_GATE in k):
         raise ValueError(
@@ -1284,8 +1208,7 @@ def _declared_condition(declared: dict[str, list[str]], label: str) -> None:
         )
     if audience and "paths" in declared:
         raise ValueError(f"{label}: audience cannot be combined with paths")
-    overrides = [_override_key(t, "load_when") for t in AGENT_CLASSES]
-    for key in (k for k in ("load_when", "read_when", *overrides) if k in declared):
+    for key in (k for k in ("load_when", "read_when") if k in declared):
         if key != "load_when" and declared[key] == ["[]"]:
             continue
         conditions = _conditions(declared[key])
@@ -1297,7 +1220,11 @@ def _declared_condition(declared: dict[str, list[str]], label: str) -> None:
             )
         if "paths" in declared:
             raise ValueError(f"{label}: {key} cannot be combined with paths")
-        if audience and audience[0] in (_WRITER_AUDIENCE, _TEAM_AUDIENCE):
+        if (
+            audience
+            and audience[0] in (_WRITER_AUDIENCE, _TEAM_AUDIENCE)
+            and not all(map(_frontend_decided, conditions))
+        ):
             raise ValueError(
                 f"{label}: {key} cannot be combined with audience: {audience[0]}"
             )
@@ -1309,6 +1236,15 @@ def _declared_condition(declared: dict[str, list[str]], label: str) -> None:
             )
 
 
+def _frontends_taking(kind: InstallKind) -> "list[type[Frontend]]":
+    """List the frontends that install a kind of file.
+
+    Returns:
+        Every loaded frontend whose install paths include ``kind``.
+    """
+    return [f for f in frontends.load().values() if f.supports(kind)]
+
+
 def _validate_rule_conditions(root_dir: Path, overlay_dirs: list[Path]) -> None:
     """Validate the conditions of every rule, skill and agent source and pi package.
 
@@ -1317,7 +1253,8 @@ def _validate_rule_conditions(root_dir: Path, overlay_dirs: list[Path]) -> None:
         overlay_dirs: Overlay prompts directories.
 
     Raises:
-        ValueError: A source's condition frontmatter is invalid.
+        ValueError: A source's condition frontmatter is invalid, or a core source
+            uses a retired key.
     """
     errors: list[str] = []
     for base in (root_dir, *overlay_dirs):
@@ -1326,53 +1263,79 @@ def _validate_rule_conditions(root_dir: Path, overlay_dirs: list[Path]) -> None:
             *base.glob("*/skills/*/SKILL.md"),
             *base.glob("*/agents/*.md"),
         ]
-        declared = [
-            (_frontmatter_values(_read_text(src), str(src)), str(src))
-            for src in sorted(sources)
-        ]
-        settings = base / "pi" / "settings.json"
-        if settings.is_file():
-            entries = json.loads(_read_text(settings)).get("packages", [])
-            label = str(settings)
+        declared: list[tuple[dict[str, Any], str]] = []
+        for src in sorted(sources):
+            content, label = _read_text(src), str(src)
+            if base == root_dir:
+                try:
+                    retired_keys.reject(content, label)
+                except ValueError as e:
+                    errors.append(str(e))
+                    continue
+            retired_keys.warn(content, label)
             declared += [
-                (
-                    _migrated(
-                        {
-                            k: v if isinstance(v, list) else [str(v)]
-                            for k, v in entry.items()
-                        },
-                        label,
-                    ),
-                    label,
-                )
-                for entry in entries
-                if isinstance(entry, dict)
+                (_frontmatter_values(text, "" if i else label), label)
+                for i, text in enumerate(retired_keys.translations(content))
             ]
+        for folder in dict.fromkeys(
+            frontends.source_dir(base, frontend)
+            for frontend in _frontends_taking(InstallKind.AGENTS)
+        ):
+            try:
+                retired_keys.check_additions(
+                    folder / "agent-additions.json", core=base == root_dir
+                )
+            except ValueError as e:
+                errors.append(str(e))
+        settings = [
+            frontends.source_dir(base, frontend) / "settings.json"
+            for frontend in _frontends_taking(InstallKind.PACKAGES)
+        ]
+        declared += [
+            (
+                _migrated(
+                    {
+                        k: v if isinstance(v, list) else [str(v)]
+                        for k, v in entry.items()
+                    },
+                    str(path),
+                ),
+                str(path),
+            )
+            for path in settings
+            if path.is_file()
+            for entry in json.loads(_read_text(path)).get("packages", [])
+            if isinstance(entry, dict)
+        ]
         for values, label in declared:
             try:
                 _declared_condition(values, label)
             except ValueError as e:
                 errors.append(str(e))
-            if label == str(settings) and any(
+            if label in map(str, settings) and any(
                 not _install_decided(c)
                 for c in _conditions(values.get("load_when", []))
             ):
                 errors.append(
-                    f"{label}: a package's load_when allows only env: and tool:"
+                    f"{label}: a package's load_when allows only env: and tool: "
+                    "and the frontend's has: and tool-role:"
                 )
     if errors:
-        raise ValueError("; ".join(errors))
+        raise ValueError("; ".join(dict.fromkeys(errors)))
 
 
-def _parse_roles(content: str, label: str) -> frozenset[str]:
+def _parse_roles(
+    content: str, label: str, frontend: type[Frontend] = Pi
+) -> frozenset[str]:
     """Read the Pi roles a rule is selected for from its ``roles`` frontmatter.
 
     Args:
         content: Rule content after template substitution, frontmatter intact.
         label: Rule name for error messages.
+        frontend: The frontend being installed.
 
     Returns:
-        ``{"when:<condition>"}``, with ``pi_load_when`` replacing ``load_when``,
+        ``{"when:<condition>"}``,
         plus ``main`` when ``audience: main`` keeps the rule out of delegates,
         when ``_split_conditions`` leaves a condition to the session, else the declared roles, or ``{"core"}`` when it declares
         none or declares ``all``, plus the audience (``main``, ``writer`` or ``team``),
@@ -1385,12 +1348,9 @@ def _parse_roles(content: str, label: str) -> frozenset[str]:
     """
     declared = _frontmatter_values(content)
     _declared_condition(declared, label)
-    declared["load_when"] = declared.get(
-        _override_key(_PI_FRONTEND, "load_when"), declared.get("load_when", [])
-    )
     extra = frozenset(declared.get("audience", [])[:1])
-    _, condition = _split_conditions(declared, deferred=True)
-    if condition:
+    _, condition = _split_conditions(declared, frontend, deferred=True)
+    if condition and _session_checks([condition], frontend):
         return frozenset({_LOAD_WHEN_PREFIX + condition}) | extra
     roles_value = declared.get("roles", [])
     paths = [
@@ -1414,61 +1374,24 @@ def _parse_roles(content: str, label: str) -> frozenset[str]:
     return roles | extra
 
 
-_CODEX_DOC_LIMIT = 32768
-_CODEX_DOC_LIMIT_RAISED = 65536
 _CODEX_REVIEW_SKILL = "ask-codex"
 
 
-def _ensure_codex_doc_limit(config_path: Path, agents_md_path: Path) -> None:
-    """Raise Codex's project_doc_max_bytes when AGENTS.md would be truncated.
-
-    Codex truncates instruction files at ``project_doc_max_bytes`` (default
-    32768). When the generated ``AGENTS.md`` exceeds that and the config does not
-    already set the key, insert it before the first table header so the full file
-    is loaded.
-
-    Args:
-        config_path: Path to ``~/.codex/config.toml``.
-        agents_md_path: Path to the generated ``AGENTS.md``.
-    """
-    import tomllib
-
-    if not agents_md_path.exists() or not config_path.exists():
-        return
-    if agents_md_path.stat().st_size <= _CODEX_DOC_LIMIT:
-        return
-
-    text = _read_text(config_path)
-    try:
-        if "project_doc_max_bytes" in tomllib.loads(text):
-            return
-    except tomllib.TOMLDecodeError:
-        log("warn", f"Could not parse {config_path}; skipping doc-limit update.")
-        return
-
-    lines = text.splitlines(keepends=True)
-    new_line = f"project_doc_max_bytes = {_CODEX_DOC_LIMIT_RAISED}\n"
-    insert_at = next(
-        (i for i, line in enumerate(lines) if line.lstrip().startswith("[")),
-        len(lines),
-    )
-    lines.insert(insert_at, new_line)
-    _write_text(config_path, "".join(lines))
-    log("success", f"Set project_doc_max_bytes = {_CODEX_DOC_LIMIT_RAISED} in config.")
-
-
-def _codex_review_servers(root_dir: Path, overlay_dirs: Sequence[Path]) -> set[str]:
+def _codex_review_servers(
+    root_dir: Path, overlay_dirs: Sequence[Path], frontend: "type[Frontend]"
+) -> set[str]:
     """Return the MCP servers the reviewer agent may use read-only.
 
     Args:
         root_dir: This package's own prompts directory.
         overlay_dirs: Overlay prompts directories in priority order.
+        frontend: The frontend whose agent sources hold the reviewer.
     """
     reviewer = next(
         (
             text
             for name, _, text in _agent_sources(
-                _agent_source_dirs(root_dir, overlay_dirs, _CODEX_FRONTEND)
+                _agent_source_dirs(root_dir, overlay_dirs, frontend.name)
             )
             if name == "reviewer.md"
         ),
@@ -1577,13 +1500,12 @@ def _collect_content_srcs(
             return
         if not _passes_gate(
             src,
-            deferred=agent.name == _PI_FRONTEND and subdir == "rules",
+            deferred=ConditionKind.CWD in frontends.get(agent.name).condition_kinds
+            and subdir == "rules",
             target=agent.name,
+            core=src.is_relative_to(agent.root_dir),
         ):
             log("debug", f"Skipping {name}: requires gate not satisfied.")
-            return
-        if not _targets_agent(src, agent.name):
-            log("debug", f"Skipping {name}: excluded for {agent.name}.")
             return
         collected.append((name, src, agent_specific))
         seen.add(name)
@@ -1638,7 +1560,6 @@ def _install_content(
     """
     previous_manifest = previous_manifest if previous_manifest is not None else {}
     dest_dir = agent.dest_dir(subdir)
-    vars_path = agent.vars_path()
     target = agent.name
 
     log("debug", f"[{target}] Installing {subdir}...")
@@ -1662,11 +1583,9 @@ def _install_content(
                 managed.add(name)
             continue
         if agent_specific:
-            _install_linked(src, dest_dir / name, vars_path, f"{subdir}/{name}", subdir)
+            _install_linked(src, dest_dir / name, f"{subdir}/{name}", subdir, target)
         else:
-            _install_rendered(
-                src, dest_dir / name, vars_path, target, f"{subdir}/{name}", subdir
-            )
+            _install_rendered(src, dest_dir / name, target, f"{subdir}/{name}", subdir)
         managed.add(name)
 
     return managed
@@ -1970,24 +1889,24 @@ def _materialize_override_skill(
     _materialize_skill_dir([source], dest, patched, "plugin skill", managed)
 
 
-def _builtin_skill_vars(vars_path: Path) -> dict[str, str]:
-    """Load a target agent's variables JSON for built-in skill substitution.
+CODEX_REVIEW_PROFILE = "llm-prompts-review"
+
+
+def _builtin_skill_vars(agent_name: str = "") -> dict[str, str]:
+    """Return a target agent's variables for built-in skill substitution.
 
     Args:
-        vars_path: Variables JSON path.
+        agent_name: Target agent name, which sets ``AGENT`` where given.
 
     Returns:
-        Parsed variables mapping, empty if the file is missing.
+        Variables mapping, empty without an agent name.
     """
-    if not vars_path.exists():
-        return {}
-    return load_vars(vars_path)
+    return {"AGENT": agent_name} if agent_name else {}
 
 
 def _materialize_builtin_skill(
     source: Path,
     dest: Path,
-    vars_path: Path,
     managed: set[str],
     agent_name: str = "",
     skip_set: Container[Path] = frozenset(),
@@ -2003,10 +1922,8 @@ def _materialize_builtin_skill(
     Args:
         source: Skill's source directory.
         dest: Destination skill directory.
-        vars_path: Variables JSON path for the target agent.
         managed: Set to accumulate the installed destination name into.
-        agent_name: Target agent name, used for the size-guard skip decision and as AGENT
-            when rendering where vars.json is missing.
+        agent_name: Target agent name, used for the size-guard skip decision and as AGENT.
         skip_set: Resolved source paths to leave untouched.
         previous_manifest: The manifest from the previous installation.
         layers: Skill directories to merge, lowest priority first.
@@ -2030,8 +1947,7 @@ def _materialize_builtin_skill(
         return
     raw = _read_text(skill_md)
     variables = {
-        **({"AGENT": agent_name} if agent_name else {}),
-        **_builtin_skill_vars(vars_path),
+        **_builtin_skill_vars(agent_name),
         **skill_render_variables(str(dest.absolute())),
     }
     try:
@@ -2064,9 +1980,6 @@ def _accepts_skill(skill_path: Path, agent_name: str) -> bool:
             f"Skipping skill '{skill_path.name}': requires gate not satisfied.",
         )
         return False
-    if not _targets_agent(skill_md, agent_name):
-        log("debug", f"Skipping skill '{skill_path.name}': excluded for {agent_name}.")
-        return False
     return True
 
 
@@ -2074,7 +1987,6 @@ def _install_skills(
     candidate_dirs: list[Path],
     skills_dir: Path,
     agent_name: str,
-    vars_path: Path,
     skip_set: Container[Path] = frozenset(),
     previous_manifest: "dict[str, AgentManifest] | None" = None,
 ) -> set[str]:
@@ -2084,9 +1996,7 @@ def _install_skills(
         candidate_dirs: Source skills directories in priority order (first wins).
         skills_dir: Directory that receives the
             materialized skill directories.
-        agent_name: Target agent name, used to apply the requires-gate and
-            ``targets``/``exclude_targets`` checks.
-        vars_path: Variables JSON path for the target agent.
+        agent_name: Target agent name, used to apply the requires-gate.
         skip_set: Resolved source paths to leave untouched.
         previous_manifest: The manifest from the previous installation.
 
@@ -2107,7 +2017,6 @@ def _install_skills(
         _materialize_builtin_skill(
             src,
             dest_root / name,
-            vars_path,
             managed,
             agent_name,
             skip_set,
@@ -2135,8 +2044,7 @@ def _install_plugin_skills(
         skill_pairs: ``(name, source_dir, overrides)`` triples from plugin
             discovery, in config order.
         skills_dir: Directory that receives symlinks.
-        agent_name: Target agent name, for the requires-gate and
-            ``targets``/``exclude_targets`` checks.
+        agent_name: Target agent name, for the requires-gate.
         already_managed: Skill names already installed this run (built-in or
             overlay); a plugin skill colliding with one is skipped.
 
@@ -2157,9 +2065,13 @@ def _install_plugin_skills(
         skill_md = src_dir / "SKILL.md"
         if not skill_md.is_file():
             continue
+        content = _read_text(skill_md)
+        retired_keys.warn(content, str(skill_md))
         try:
             _declared_condition(
-                _frontmatter_values(_read_text(skill_md), str(skill_md)),
+                _frontmatter_values(
+                    retired_keys.translated(content, agent_name), str(skill_md)
+                ),
                 str(skill_md),
             )
         except ValueError as e:
@@ -2169,9 +2081,6 @@ def _install_plugin_skills(
             log(
                 "debug", f"Skipping plugin skill '{name}': requires gate not satisfied."
             )
-            continue
-        if not _targets_agent(skill_md, agent_name):
-            log("debug", f"Skipping plugin skill '{name}': excluded for {agent_name}.")
             continue
         if overrides:
             _materialize_override_skill(src_dir, dest_root / name, overrides, managed)
@@ -2217,7 +2126,7 @@ def _expand_agent_variants(
             defaults to the Claude Code model catalogue.
         variables: Variables the source is rendered with before its
             frontmatter is parsed.
-        target: Target agent name whose ``<target>_extra_variants`` apply.
+        target: Target agent name.
         additions: Frontmatter tokens appended to the source before it is parsed.
         source: The source text, where it is not the content of ``src_path``.
 
@@ -2237,8 +2146,13 @@ def _expand_agent_variants(
         content,
         src_path.name,
         resolve_model,
-        target,
-        _THINKING_OFF_VARIANT_MODELS.get(target, frozenset()),
+        frozenset(
+            model.tier
+            for model in model_definitions.load().values()
+            if model.thinking_off()
+            and (frontend := frontends.load().get(target))
+            and frontend.supports(FrontendCapability.THINKING_CONTROL)
+        ),
     )
     if _has_role_bundles(target) and stem in _PI_SWITCHED_ROLES:
         efforts: dict[str, list[str]] = {}
@@ -2256,7 +2170,15 @@ def _expand_agent_variants(
         for i, (t, s) in enumerate(variants.items())
     ]
     apply = partial(_apply_variant_frontmatter, stripped, stem)
-    return [(f"{n}.md", apply(*s, main=m, name=n)) for n, s, m in named]
+    return [
+        (
+            f"{n}.md",
+            append_trait_lines(
+                apply(*s, main=m, name=n), s.model_value, variables or {}
+            ),
+        )
+        for n, s, m in named
+    ]
 
 
 _ROLE_VARIANTS_FILE = "agent-role-variants.json"
@@ -2291,8 +2213,12 @@ def _pi_role_variants(
             content,
             src.name,
             dialect.resolve_model,
-            _PI_FRONTEND,
-            frozenset(next(iter(_THINKING_OFF_VARIANT_MODELS.values()))),
+            frozenset(
+                model.tier
+                for model in model_definitions.load().values()
+                if model.thinking_off()
+                and Pi.supports(FrontendCapability.THINKING_CONTROL)
+            ),
         ):
             entry = models.setdefault(
                 spec.model, {"model": spec.model_value, "efforts": {}}
@@ -2306,7 +2232,6 @@ class _RuleSources:
     """Rule sources an agent can pull in through ``rules``."""
 
     sources: dict[str, tuple[Path, bool]]
-    vars_path: Path
     agent_name: str
 
     @classmethod
@@ -2339,7 +2264,6 @@ class _RuleSources:
                 for name, src, specific in collected
                 if src.resolve() not in skip_set
             },
-            agent.vars_path(),
             agent.name,
         )
 
@@ -2355,9 +2279,9 @@ class _RuleSources:
         src, agent_specific = self.sources[name]
         try:
             content = (
-                _linked_content(src, self.vars_path)
+                _linked_content(src, self.agent_name)
                 if agent_specific
-                else _rendered_content(src, self.vars_path, self.agent_name)
+                else _rendered_content(src, self.agent_name)
             )
         except Exception as e:
             log("error", f"Failed to render included rule '{name}': {e}")
@@ -2441,7 +2365,6 @@ class _PiRuleBundle:
         overlay_dirs: Sequence[Path],
         skip_set: Container[Path] = frozenset(),
         previous_manifest: "dict[str, AgentManifest] | None" = None,
-        vars_path: Path | None = None,
     ) -> "_PiRuleBundle":
         """Render every rule pi installs, once, with its role selectors.
 
@@ -2452,14 +2375,12 @@ class _PiRuleBundle:
             overlay_dirs: Overlay prompts directories in priority order.
             skip_set: Resolved source paths left untouched by the install.
             previous_manifest: The manifest from the previous installation.
-            vars_path: Variables JSON path, instead of the agent's own.
 
         Returns:
             The bundle.
         """
         from llm_prompts.render.manifest import read_rendered_rule
 
-        vars_path = vars_path or agent.vars_path()
         cached_roles = (
             (previous_manifest or {}).get(agent.name, {}).get("pi_rule_roles", {})
         )
@@ -2485,16 +2406,18 @@ class _PiRuleBundle:
                     continue
             try:
                 texts[name] = (
-                    _linked_content(src, vars_path)
+                    _linked_content(src, agent.name)
                     if agent_specific
-                    else _rendered_content(src, vars_path, agent.name)
+                    else _rendered_content(src, agent.name)
                 )
-                declared = substitute_template(str(src), str(vars_path))
+                declared = substitute_template(str(src), agent.name)
             except Exception as e:
                 failures.append((src, f"Failed to render rules/{name}: {e}"))
                 continue
             try:
-                roles[name] = _parse_roles(declared, f"rules/{name}")
+                roles[name] = _parse_roles(
+                    declared, f"rules/{name}", frontends.get(agent.name)
+                )
             except ValueError as e:
                 selector_errors.append((src, str(e)))
                 del texts[name]
@@ -2674,6 +2597,7 @@ def _pi_definitions(
     bundle: _PiRuleBundle,
     dialect: "_AgentDialect",
     variables: dict[str, str],
+    frontend: "type[Frontend]" = Pi,
 ) -> tuple[list[tuple[str, Path, str]], list[Path]]:
     """Generate every pi subagent definition the install would write.
 
@@ -2682,6 +2606,7 @@ def _pi_definitions(
         bundle: The rules pi installs.
         dialect: The pi subagent definition dialect.
         variables: Variables the sources are rendered with.
+        frontend: The frontend the definitions are generated for.
 
     Returns:
         The ``(filename, source, content)`` of each definition, and the
@@ -2698,7 +2623,7 @@ def _pi_definitions(
                 name,
                 dialect,
                 variables,
-                _PI_FRONTEND,
+                frontend.name,
                 None,
                 bundle,
                 source,
@@ -2727,45 +2652,24 @@ class _AgentDialect:
     additions: dict[str, dict[str, list[str]]] = field(default_factory=dict)
 
 
-_PI_TOOL_NAMES = {
-    "Read": ["read"],
-    "Write": ["write"],
-    "Edit": ["edit"],
-    "Bash": ["bash"],
-    "Grep": ["grep"],
-    "Glob": ["find"],
-}
-_PI_DROPPED_FRONTMATTER_KEYS = {
-    "color",
-    "omitClaudeMd",
-    "skills",
-    "mcp_read_only",
-    "extensions",
-}
+_AGENT_STRING_KEYS = {"name", "description", "model"}
+_AGENT_LIST_KEYS = {"tools", "disallowedTools", "allowed_subagents"}
 
 
-_HERDSMAN_STRING_KEYS = {"name", "description", "model"}
-_HERDSMAN_ARRAY_KEYS = {
-    "tools": "tools",
-    "disallowedTools": "excludeTools",
-    "allowed_subagents": "agents",
-}
-
-
-def _pi_skill_names(
+def _subagent_skill_names(
     value: str, skill_sources: Sequence[Path], agent_dir: Path, strict: bool = True
 ) -> list[str]:
-    """Resolve a ``pi_skills`` list to the names of the skills a delegate loads.
+    """Resolve a ``subagent_skills`` list to the names of the skills a delegate loads.
 
     Args:
         value: Comma-separated skill names; a trailing ``?`` marks an optional skill.
         skill_sources: Skill source directories, whose subdirectories are skills.
-        agent_dir: Pi's config directory, holding installed skills and packages.
+        agent_dir: The frontend's config directory, holding installed skills and packages.
         strict: Whether a required skill that resolves nowhere is an error.
 
     Returns:
         Name of each skill installed from ``skill_sources`` or shipped by an
-        installed pi package, which pi-context finds under ``agent_dir``.
+        installed package, which the frontend finds under ``agent_dir``.
 
     Raises:
         ValueError: A required skill resolves nowhere and ``strict`` is set.
@@ -2785,7 +2689,7 @@ def _pi_skill_names(
         ) or any(packaged):
             names.append(name)
         elif strict and entry == name:
-            raise ValueError(f"pi_skills: skill '{name}' not found")
+            raise ValueError(f"subagent_skills: skill '{name}' not found")
     return names
 
 
@@ -2845,6 +2749,7 @@ _CLAUDE_AGENT_DIALECT = _claude_agent_dialect(strict=False)
 
 def _herdsman_agent_content(
     content: str,
+    dialect: AgentDialect,
     tool_names: Mapping[str, list[str]],
     resolve_model: Callable[[str], str],
     resolve_mcp_exclusions: Callable[[str], Sequence[str]],
@@ -2854,17 +2759,18 @@ def _herdsman_agent_content(
 
     Args:
         content: Installed Claude Code agent content.
-        tool_names: Herdsman tool names for each Claude Code tool name.
+        dialect: The frontend's core agent dialect, which renames or drops each key.
+        tool_names: The frontend's tool names for each Claude Code tool name.
         resolve_model: Maps the definition's ``model`` tier alias to its model.
         resolve_mcp_exclusions: Maps an ``mcp_read_only`` value to the pi names
             of its servers' tools to hide.
-        resolve_skills: Maps a ``pi_skills`` value to skill names.
+        resolve_skills: Maps a ``subagent_skills`` value to skill names.
 
     Returns:
         Content with herdsman's frontmatter and the body unchanged.
 
     Raises:
-        ValueError: A frontmatter key has no herdsman equivalent.
+        ValueError: The dialect neither keeps, renames nor drops a frontmatter key.
     """
     split = split_frontmatter(content)
     if split is None:
@@ -2875,12 +2781,13 @@ def _herdsman_agent_content(
         frontmatter.setdefault("disallowedTools", "")
     lines: list[str] = []
     for key, value in frontmatter.items():
-        if key in _HERDSMAN_STRING_KEYS:
+        native = dialect.native_key(key)
+        if native is None:
+            continue
+        if key in _AGENT_STRING_KEYS:
             text = resolve_model(value) if key == "model" else value
-            lines.append(f"{key}: {json.dumps(text)}")
-        elif key == "effort":
-            lines.append(f"thinking: {value}")
-        elif key in _HERDSMAN_ARRAY_KEYS:
+            lines.append(f"{native}: {json.dumps(text)}")
+        elif key in _AGENT_LIST_KEYS:
             names = [
                 pi_tool_name(name)
                 for name in (name.strip() for name in value.split(","))
@@ -2897,23 +2804,22 @@ def _herdsman_agent_content(
             if key == "disallowedTools":
                 names += mcp_excluded
             if names:
-                lines.append(
-                    f"{_HERDSMAN_ARRAY_KEYS[key]}: {json.dumps(list(dict.fromkeys(names)))}"
-                )
-        elif key == "pi_skills":
-            lines.append(f"skills: {json.dumps(resolve_skills(value))}")
-        elif key not in _PI_DROPPED_FRONTMATTER_KEYS:
-            raise ValueError(
-                f"No herdsman equivalent for agent frontmatter key '{key}'"
-            )
+                lines.append(f"{native}: {json.dumps(list(dict.fromkeys(names)))}")
+        elif key == "subagent_skills":
+            lines.append(f"{native}: {json.dumps(resolve_skills(value))}")
+        else:
+            lines.append(f"{native}: {value}")
     return "---\n" + "\n".join(lines) + "\n---\n" + split[1]
 
 
-def _pi_agent_additions(fragments: list[Path]) -> dict[str, dict[str, list[str]]]:
-    """Collect the frontmatter tokens declared by every ``pi/agent-additions.json``.
+def _pi_agent_additions(
+    fragments: list[Path], target: str
+) -> dict[str, dict[str, list[str]]]:
+    """Collect the frontmatter tokens declared by every ``agent-additions.json``.
 
     Args:
         fragments: Candidate fragment paths, core first, then overlays.
+        target: Target agent name whose ``<target>_extra_variants`` apply.
 
     Returns:
         Tokens to append for each agent stem and frontmatter key, joined
@@ -2923,7 +2829,13 @@ def _pi_agent_additions(fragments: list[Path]) -> dict[str, dict[str, list[str]]
     for fragment in fragments:
         if fragment.is_file():
             for stem, keys in json.loads(_read_text(fragment)).items():
-                for key, tokens in keys.items():
+                for written, tokens in keys.items():
+                    declared = retired_keys.RENAMED.get(written, written)
+                    key = (
+                        "extra_variants"
+                        if declared == _override_key(target, "extra_variants")
+                        else declared
+                    )
                     if tokens:
                         current = additions.setdefault(stem, {}).get(key, [])
                         additions[stem][key] = list(dict.fromkeys([*current, *tokens]))
@@ -2958,32 +2870,37 @@ def _agent_source_dirs(
         target: Target agent name.
 
     Returns:
-        Directories in priority order (first wins): each root's ``pi`` agents
-        for pi, its ``claude-code`` agents where it applies - every root for
-        Claude Code, only this package's own for pi - then its ``shared``
-        agents.
+        Directories in priority order (first wins): each root's agents folder
+        of the target's own frontend where it installs agents, the Claude Code
+        agents of this package's own root for pi, then its ``shared`` agents.
     """
+    frontend = frontends.get(target)
     dirs: list[Path] = []
     for root in (*overlay_dirs, root_dir):
-        if target == _PI_FRONTEND:
-            dirs.append(root / "pi" / "agents")
-        if target == _CLAUDE_FRONTEND or (target == _PI_FRONTEND and root == root_dir):
-            dirs.append(root / "claude-code" / "agents")
+        if frontend.supports(InstallKind.AGENTS):
+            dirs.append(frontends.source_dir(root, frontend) / "agents")
+        if target == _PI_FRONTEND and root == root_dir:
+            dirs.append(frontends.source_dir(root, ClaudeCode) / "agents")
         dirs.append(root / "shared" / "agents")
     return dirs
 
 
-def _write_pi_fork_tiers(path: Path, root_dir: Path, overlay_dirs: list[Path]) -> None:
+def _write_pi_fork_tiers(
+    path: Path, root_dir: Path, overlay_dirs: list[Path], frontend: "type[Frontend]"
+) -> None:
     """Write each pi tier alias resolved to its model for pi-context's fork tool.
 
     Args:
         path: Destination ``models.json``.
         root_dir: This package's own prompts directory.
         overlay_dirs: Overlay prompts directories in priority order.
+        frontend: The frontend whose tier file is read.
     """
     models = _pi_agent_models(
-        [root_dir / "pi" / "agent-models.json"]
-        + [d / "pi" / "agent-models.json" for d in overlay_dirs]
+        [
+            frontends.source_dir(d, frontend) / "agent-models.json"
+            for d in (root_dir, *overlay_dirs)
+        ]
     )
     tiers = {
         t: _resolve_pi_variant_model(t, models, pi_models.catalogue) for t in models
@@ -3015,60 +2932,80 @@ def _write_pi_fork_limits(agents_dest: Path) -> Path:
     return path
 
 
-def _pi_agent_dialect(
-    root_dir: Path, overlay_dirs: Sequence[Path], strict_skills: bool = True
+def _agent_dialect(
+    frontend: type[Frontend],
+    root_dir: Path,
+    overlay_dirs: Sequence[Path],
+    strict_skills: bool = True,
 ) -> _AgentDialect:
-    """Build the pi subagent dialect from the core and overlay model maps.
+    """Build a frontend's subagent dialect from its core agent dialect.
 
     Args:
+        frontend: The frontend the definitions install for.
         root_dir: This package's own prompts directory.
         overlay_dirs: Overlay prompts directories in priority order.
-        strict_skills: Whether a ``pi_skills`` entry that resolves
+        strict_skills: Whether a ``subagent_skills`` entry that resolves
             nowhere fails and an ``mcp_read_only`` server is queried for its tools.
 
     Returns:
-        Dialect translating definitions to pi, with mapped tiers resolved.
+        Dialect keeping Claude Code definitions as they are where the frontend's
+        agent dialect keeps every key, else translating them to the frontend's
+        keys and tool names, with mapped tiers resolved.
+
+    Raises:
+        ValueError: The frontend has no agent dialect.
     """
+    core = frontend.agent_dialect
+    if core is None:
+        raise ValueError(f"{frontend.name} has no agent dialect")
+    if core.keys is None:
+        return _claude_agent_dialect(strict_skills)
+    roots = (root_dir, *overlay_dirs)
     models = _pi_agent_models(
-        [root_dir / "pi" / "agent-models.json"]
-        + [d / "pi" / "agent-models.json" for d in overlay_dirs]
+        [frontends.source_dir(root, frontend) / "agent-models.json" for root in roots]
     )
 
     resolve_model = partial(
         _resolve_pi_variant_model, models=models, catalogue=pi_models.catalogue
     )
 
+    claude_tools = ClaudeCode.native_tools
     tool_names = {
-        **{
-            claude: [pi.rpartition("/")[2] for pi in pis]
-            for claude, pis in _PI_TOOL_NAMES.items()
-        },
-        "Agent": ["agent"],
+        claude_tools[role]: [native]
+        for role, native in frontend.native_tools.items()
+        if role in claude_tools
     }
+    tool_names[claude_tools[ToolRole.SPAWN_AGENT]] = [core.spawn_tool]
     return _AgentDialect(
         partial(
             _herdsman_agent_content,
+            dialect=core,
             tool_names=tool_names,
             resolve_model=resolve_model,
             resolve_mcp_exclusions=exclusions_resolver(
                 PI_NAMING, _pi_mcp_sources, strict_skills, partial(log, "warn")
             ),
             resolve_skills=partial(
-                _pi_skill_names,
+                _subagent_skill_names,
                 skill_sources=[
                     *(d / "shared" / "skills" for d in overlay_dirs),
                     root_dir / "shared" / "skills",
-                    root_dir / "pi" / "skills",
-                    *(d / "pi" / "skills" for d in overlay_dirs),
+                    *(
+                        frontends.source_dir(root, frontend) / "skills"
+                        for root in roots
+                    ),
                 ],
-                agent_dir=_pi_agent_dir(),
+                agent_dir=_get_base_dir(frontend.name),
                 strict=strict_skills,
             ),
         ),
         resolve_model,
         _pi_agent_additions(
-            [root_dir / "pi" / "agent-additions.json"]
-            + [d / "pi" / "agent-additions.json" for d in overlay_dirs]
+            [
+                frontends.source_dir(root, frontend) / "agent-additions.json"
+                for root in roots
+            ],
+            frontend.name,
         ),
     )
 
@@ -3258,6 +3195,15 @@ def _pi_rules_dir() -> Path:
     return _pi_agent_dir() / "rules"
 
 
+# The (delegate, reader, writer) rule selection of each role's bundle file.
+_ROLE_BUNDLE_SELECTORS = {
+    "main": (False, False, False),
+    "delegate": (True, False, False),
+    "reader": (True, True, False),
+    "writer": (False, False, True),
+}
+
+
 def _install_pi_rule_files(bundle: _PiRuleBundle, rules_dir: Path) -> set[str]:
     """Write each rule as a file the agent definitions reference.
 
@@ -3281,17 +3227,18 @@ def _install_pi_rule_files(bundle: _PiRuleBundle, rules_dir: Path) -> set[str]:
 
 
 def _install_pi_lead_rules(agent: _Agent, bundle: _PiRuleBundle) -> set[str]:
-    """Write the global ``AGENTS.md`` holding the core and lead rules, and
-    ``AGENTS.delegate.md`` holding them without the ``audience: main`` rules,
-    ``AGENTS.reader.md`` also without the ``audience: writer`` and
-    ``audience: team`` rules, and
-    ``AGENTS.writer.md`` holding only the ``audience: writer`` rules.
+    """Write the file of each role the frontend names, holding the core and lead rules.
+
+    The ``main`` file holds them all. The ``delegate`` file leaves out the
+    ``audience: main`` rules. The ``reader`` file also leaves out the
+    ``audience: writer`` and ``audience: team`` rules. The ``writer`` file holds
+    only the ``audience: writer`` rules.
 
     Also writes the ``load_when`` rule list when any rule declares a condition.
 
     Args:
-        agent: The pi agent configuration.
-        bundle: The rules pi installs.
+        agent: The agent configuration of a frontend with role-bundle files.
+        bundle: The rules the frontend installs.
 
     Returns:
         The installed filenames.
@@ -3301,12 +3248,13 @@ def _install_pi_lead_rules(agent: _Agent, bundle: _PiRuleBundle) -> set[str]:
     log("debug", f"[{agent.name}] Installing rules...")
     dest_dir = agent.dest_dir("rules")
     dest_dir.mkdir(parents=True, exist_ok=True)
-    role_files = type(agent).ROLE_BUNDLE_FILES
-    for filename, delegate, reader, writer in role_files:
+    role_files = frontends.get(agent.name).role_bundle_files
+    for role, filename in role_files.items():
+        delegate, reader, writer = _ROLE_BUNDLE_SELECTORS[role]
         output = bundle.lead_text(delegate=delegate, reader=reader, writer=writer)
         _write_if_changed(dest_dir / filename, output, filename, "rules")
     write_rendered_rules(agent.name, bundle.texts)
-    installed = {filename for filename, *_ in role_files}
+    installed = set(role_files.values())
     if conditional := bundle.conditional_names():
         _write_if_changed(
             dest_dir / _CONDITIONAL_RULES_FILE,
@@ -3367,103 +3315,101 @@ def _write_pi_prompt_lint(agent: _Agent) -> str:
 
 
 def _previous_pi_bundle_files(
-    previous_manifest: "dict[str, AgentManifest]", agents_dir: Path, agents_md: Path
+    previous_manifest: "dict[str, AgentManifest]", agents_dir: Path, rules_dir: Path
 ) -> list[str]:
     """List the pi files of the last installed rule bundle.
 
     Args:
         previous_manifest: The manifest from the previous installation.
         agents_dir: Pi's agent definitions directory.
-        agents_md: Pi's global ``AGENTS.md``.
+        rules_dir: The directory that holds pi's role bundle files.
 
     Returns:
         The previous definitions, rule files, ``AGENTS.md``,
         ``AGENTS.delegate.md`` and conditional rule list.
     """
     agents_mds = tuple(
-        agents_md.with_name(name) for name, *_ in _PiAgent.ROLE_BUNDLE_FILES
+        rules_dir / name
+        for name in frontends.get(_PI_FRONTEND).role_bundle_files.values()
     )
     return [
         f
         for f in previous_manifest.get(_PI_FRONTEND, {}).get("files", [])
         if same_dir(Path(f).parent, agents_dir)
         or same_dir(Path(f).parent, _pi_rules_dir())
-        or in_files(f, (*agents_mds, agents_md.with_name(_CONDITIONAL_RULES_FILE)))
+        or in_files(f, (*agents_mds, rules_dir / _CONDITIONAL_RULES_FILE))
     ]
 
 
-def _kiro_resources() -> list[str]:
-    """Return the resource URIs that fai-prompts installs for Kiro.
+def _kiro_resources(frontend: "type[Frontend]") -> list[str]:
+    """Return the resource URIs that fai-prompts installs for a Kiro frontend.
+
+    Args:
+        frontend: The Kiro frontend.
 
     Returns:
         List of resource URI strings for steering files and skills.
     """
     dirs = _get_dirs()
-    steering = dirs["kiro"]["rules"]
-    skills = dirs["kiro"]["skills"]
+    steering = dirs[frontend.name]["rules"]
+    skills = dirs[frontend.name]["skills"]
     return [
         f"file://{steering}/**/*.md",
         f"skill://{skills}/**/SKILL.md",
     ]
 
 
-def patch_kiro_agent_config(agent_config_path: str) -> None:
+def patch_kiro_agent_config(
+    agent_config_path: str, frontend: "type[Frontend]" = Kiro
+) -> None:
     """Patch a Kiro agent config JSON file with llm-prompts resource entries.
 
     Args:
         agent_config_path: Path to the agent JSON file to patch.
+        frontend: The Kiro frontend whose install folders the entries name.
     """
-    patch_resources(agent_config_path, _kiro_resources())
+    patch_resources(agent_config_path, _kiro_resources(frontend))
 
 
-def try_install_hooks(agent_config_path: str) -> None:
-    """Patch a Kiro agent config with cline-hooks entries if available.
+def _hook_env(frontend: "type[Frontend]") -> dict[str, str] | None:
+    """Return the environment that points a frontend's hooks command at its install folder.
 
     Args:
-        agent_config_path: Path to the agent JSON file to patch.
+        frontend: The frontend the hooks command runs for.
+
+    Returns:
+        The environment with the frontend's base folder variable set, or None
+        where the frontend has no such variable.
     """
+    if not frontend.base_dir_env:
+        return None
+    return {**os.environ, frontend.base_dir_env: str(_frontend_home(frontend))}
 
+
+def try_install_hooks_for(
+    frontend: "type[Frontend]", agent_config_path: str | None = None
+) -> bool:
+    """Install the cline-hooks bridge for a frontend by its hook install method.
+
+    Args:
+        frontend: The frontend to install hooks for.
+        agent_config_path: Path to the agent JSON file to patch, for a frontend
+            whose hooks go into an agent config.
+
+    Returns:
+        Whether the hooks command ran and failed.
+    """
     binary = user_binary("fai-hooks")
-    if not binary:
-        log("debug", "fai-hooks not found on PATH, skipping hook injection.")
-        return
-    _run_tool([binary, "install", "kiro", agent_config_path])
-
-
-def try_install_hooks_claude_code() -> None:
-    """Patch Claude Code settings with cline-hooks entries if available."""
-
-    binary = user_binary("fai-hooks")
-    if not binary:
-        log(
-            "debug",
-            "fai-hooks not found on PATH, skipping Claude Code hook injection.",
-        )
-        return
-    _run_tool([binary, "install", _CLAUDE_FRONTEND])
-
-
-def try_install_hooks_antigravity() -> None:
-    """Patch Antigravity hooks.json with cline-hooks entries if available."""
-
-    binary = user_binary("fai-hooks")
-    if not binary:
-        log(
-            "debug",
-            "fai-hooks not found on PATH, skipping Antigravity hook injection.",
-        )
-        return
-    _run_tool([binary, "install", _ANTIGRAVITY_FRONTEND])
-
-
-def try_install_hooks_opencode() -> None:
-    """Write the cline-hooks opencode plugin if available."""
-
-    binary = user_binary("fai-hooks")
-    if not binary:
-        log("debug", "fai-hooks not found on PATH, skipping opencode hook injection.")
-        return
-    _run_tool([binary, "install", _OPENCODE_FRONTEND])
+    if not frontend.hook_install or not binary:
+        log("debug", f"No {frontend.name} hook injection: no hook method or fai-hooks.")
+        return False
+    args = [binary, "install", frontend.name]
+    if agent_config_path:
+        args.append(agent_config_path)
+    if _run_tool(args, env=_hook_env(frontend)):
+        log("error", f"[{frontend.name}] `fai-hooks install {frontend.name}` failed.")
+        return True
+    return False
 
 
 _PI_DEFAULT_KEYS = (
@@ -3500,7 +3446,7 @@ def _pi_packages(fragments: list[Path]) -> dict[str, str | dict[str, Any]]:
         if not fragment.is_file():
             continue
         for entry in json.loads(_read_text(fragment)).get("packages", []):
-            if isinstance(entry, dict) and not _requirements_met(_migrated(entry)):
+            if isinstance(entry, dict) and not _requirements_met(_migrated(entry), Pi):
                 continue
             source = _package_source(entry)
             filters = {
@@ -3612,9 +3558,9 @@ _CLAUDE_MODS_MIN_VERSION = (2, 1, 287)
 _CLAUDE_MODS_TYPES_DIR = (".claude-plugin", "types")
 
 
-def _claude_version() -> tuple[int, ...] | None:
-    """Return the installed Claude Code version, or None where it cannot be read."""
-    if (binary := shutil.which("claude")) is None:
+def _cli_version(frontend: "type[Frontend]") -> tuple[int, ...] | None:
+    """Return the installed version of the CLI of ``frontend``, or None where it cannot be read."""
+    if (binary := shutil.which(frontend.cli().binary)) is None:
         return None
     stdout = subprocess.run(
         [binary, "--version"], check=False, capture_output=True, text=True
@@ -3623,7 +3569,7 @@ def _claude_version() -> tuple[int, ...] | None:
         return tuple(map(int, found.groups()))
     log(
         "warn",
-        f"[claude-code] Could not read the Claude Code version from {stdout.strip()!r}.",
+        f"[{frontend.name}] Could not read the {frontend.display_name} version from {stdout.strip()!r}.",
     )
     return None
 
@@ -3657,40 +3603,43 @@ def _plugin_source_files(
 
 
 def _install_claude_mods(
+    frontend: "type[Frontend]",
     source_dirs: list[Path],
     skills_dir: Path,
     previous_files: Collection[str],
     core_dir: Path,
     claimed: Collection[str],
+    plugin_on: bool,
 ) -> set[str]:
-    """Copy every mods plugin of the source directories into Claude Code's skills directory.
+    """Copy every mods plugin of the source directories into the plugins directory of a frontend.
 
-    A plugin is a subdirectory holding ``.claude-plugin/plugin.json``, which Claude Code
-    loads from the skills directory with no install step. Nothing is installed unless
-    the ``claude.mods`` setting is on and an installed Claude Code is new enough to load mods.
+    A plugin is a subdirectory holding ``.claude-plugin/plugin.json``, which the frontend
+    loads from that directory with no install step. Nothing is installed unless
+    the frontend's plugin switch is on and its installed CLI is new enough to load mods.
     A destination that a current skill claims, or that is not a mods plugin llm-prompts
     installed, is left alone.
 
     Args:
-        source_dirs: Candidate ``claude-code/mods`` directories, core first, then overlays.
-        skills_dir: Claude Code's skills directory.
-        previous_files: File paths fai-prompts installed for Claude Code last time.
+        frontend: The frontend that loads the plugins.
+        source_dirs: Candidate ``mods`` directories of the frontend, core first, then overlays.
+        skills_dir: The frontend's plugins directory.
+        previous_files: File paths fai-prompts installed for the frontend last time.
         core_dir: The shared modules, copied into each plugin as ``core``.
         claimed: Names of the skills installed into ``skills_dir`` this run.
+        plugin_on: Whether the frontend's plugin switch is on.
 
     Returns:
         Names of the installed plugins; a later source wins on a name collision.
         Each plugin also gets ``watchers.json``, the watcher settings ``core/watcher/index.js`` reads.
     """
     from llm_prompts.config.migrate_own_repos import migrate_own_repos
-    from llm_prompts.config.settings import configured
 
-    if not configured("claude.mods") or (version := _claude_version()) is None:
+    if not plugin_on or (version := _cli_version(frontend)) is None:
         return set()
     if version < _CLAUDE_MODS_MIN_VERSION:
         log(
             "warn",
-            f"[claude-code] Skipped mods: Claude Code {'.'.join(map(str, _CLAUDE_MODS_MIN_VERSION))}"
+            f"[{frontend.name}] Skipped mods: {frontend.display_name} {'.'.join(map(str, _CLAUDE_MODS_MIN_VERSION))}"
             f" or newer is required, found {'.'.join(map(str, version))}.",
         )
         return set()
@@ -3715,7 +3664,7 @@ def _install_claude_mods(
         ):
             log(
                 "warn",
-                f"[claude-code] Skipped mods plugin {name}: {dest} is not a mods plugin managed by llm-prompts.",
+                f"[{frontend.name}] Skipped mods plugin {name}: {dest} is not a mods plugin managed by llm-prompts.",
             )
             continue
         if not dest.is_dir() or _plugin_files(dest) != _plugin_source_files(
@@ -3807,9 +3756,11 @@ def _add_seed_keys(dest: Path, seed: dict[str, Any], offered: Container[str]) ->
 
 
 def _seed_pi_files(
-    dirs: list[Path], offered_before: Mapping[str, list[str]]
+    dirs: list[Path],
+    offered_before: Mapping[str, list[str]],
+    frontend: type[Frontend] = Pi,
 ) -> dict[str, list[str]]:
-    """Copy ``pi/seed/`` files into the pi agent directory, or add their new keys.
+    """Copy the ``seed/`` files of ``frontend`` into its seed folder, or add their new keys.
 
     A JSON file already there keeps every key it has and gains the seed keys
     not offered at an earlier install. A file with no record of earlier offers
@@ -3820,26 +3771,27 @@ def _seed_pi_files(
             overrides an earlier one's file at the same relative path, JSON
             files being deep merged.
         offered_before: Dotted seed keys offered at earlier installs, by seed file path.
+        frontend: The frontend whose seed files to copy.
 
     Returns:
         The same record, updated with the keys offered now.
     """
     seeds: dict[Path, list[Path]] = {}
     for prompts_dir in dirs:
-        seed_dir = prompts_dir / "pi" / "seed"
+        seed_dir = frontends.source_dir(prompts_dir, frontend) / "seed"
         for source in sorted(seed_dir.rglob("*")):
             if source.is_file():
                 seeds.setdefault(source.relative_to(seed_dir), []).append(source)
     offered = dict(offered_before)
     for relative, sources in seeds.items():
-        dest = _pi_agent_dir() / relative
+        dest = _frontend_dir(frontend, InstallKind.SEED_SETTINGS) / relative
         name = relative.as_posix()
         text = merged_seed_text(sources)
         fresh = not dest.exists()
         if fresh:
             dest.parent.mkdir(parents=True, exist_ok=True)
             _write_text(dest, text)
-            log("success", f"[pi] Seeded {dest}.")
+            log("success", f"[{frontend.name}] Seeded {dest}.")
         if relative.suffix != ".json":
             continue
         seed = json.loads(text)
@@ -3857,9 +3809,19 @@ def _npm_names(sources: Iterable[str]) -> set[str]:
     }
 
 
-def _pi_package_dir(name: str) -> Path:
-    """Return the directory pi installs the npm package ``name`` into."""
-    return _pi_agent_dir() / "npm" / "node_modules" / name
+def _frontend_dir(frontend: type[Frontend], kind: InstallKind | None = None) -> Path:
+    """Return the base directory of ``frontend``, or the folder in it that ``kind`` names.
+
+    Pi's base directory comes from ``_pi_agent_dir``, which callers may replace.
+    """
+    return (_pi_agent_dir() if frontend is Pi else _get_base_dir(frontend.name)) / (
+        frontend.install_subdirs[kind] if kind else ""
+    )
+
+
+def _pi_package_dir(name: str, frontend: type[Frontend] = Pi) -> Path:
+    """Return the directory ``frontend`` installs the npm package ``name`` into."""
+    return _frontend_dir(frontend, InstallKind.PACKAGES) / name
 
 
 _RETIRED_PI_PACKAGES = {
@@ -3875,8 +3837,9 @@ def _sync_pi_packages(
     wanted: Mapping[str, str | dict[str, Any]],
     previous: list[str],
     defaults: dict[str, Any] | None = None,
+    frontend: type[Frontend] = Pi,
 ) -> set[str]:
-    """Make pi's global settings list exactly the managed packages in ``wanted``.
+    """Make the settings of ``frontend`` list exactly the managed packages in ``wanted``.
 
     Packages the user added themselves are left alone; a package llm-prompts
     managed before but no longer declares is removed, as is another version
@@ -3891,11 +3854,12 @@ def _sync_pi_packages(
             filtered one replaces the plain entry of a package managed before.
         previous: Package sources llm-prompts managed at the last install.
         defaults: Default provider, model and tools llm-prompts now declares.
+        frontend: The frontend whose settings file to update.
 
     Returns:
         Names of the npm packages added to the settings.
     """
-    settings_path = _pi_agent_dir() / "settings.json"
+    settings_path = settings_in(frontend, _frontend_dir(frontend))
     settings: dict[str, Any] = (
         json.loads(_read_text(settings_path)) if settings_path.exists() else {}
     )
@@ -3952,13 +3916,20 @@ def _sync_pi_packages(
     settings["packages"] = packages
     settings.update(missing_defaults)
     _write_text(settings_path, json.dumps(settings, indent=2) + "\n")
-    log("success", f"[pi] Updated packages in {settings_path}.")
+    log("success", f"[{frontend.name}] Updated packages in {settings_path}.")
     return added_names
 
 
-def _pi_env() -> dict[str, str]:
-    """Return the environment that points ``pi`` at the agent directory in use."""
-    return {**os.environ, "PI_CODING_AGENT_DIR": str(_pi_agent_dir())}
+def _pi_env(frontend: type[Frontend] = Pi) -> dict[str, str]:
+    """Return the environment that points the CLI of ``frontend`` at the directory in use."""
+    return {
+        **os.environ,
+        **(
+            {frontend.base_dir_env: str(_frontend_dir(frontend))}
+            if frontend.base_dir_env
+            else {}
+        ),
+    }
 
 
 def _migrate_curl_pi() -> None:
@@ -3967,20 +3938,25 @@ def _migrate_curl_pi() -> None:
 
 
 def _install_pi_packages(
-    sources: list[str], adoptable: set[str]
+    sources: list[str], adoptable: set[str], frontend: type[Frontend] = Pi
 ) -> tuple[list[str], set[str]]:
-    """Run ``pi install`` for each npm package whose pinned version is not installed.
+    """Run the CLI's ``install`` of ``frontend`` for each npm package not installed at its pinned version.
 
     Args:
         sources: Package sources llm-prompts declares.
         adoptable: Package names llm-prompts may take ownership of when it installs them.
+        frontend: The frontend whose CLI installs the packages.
 
     Returns:
-        The sources whose ``pi install`` failed, and the adoptable packages it newly installed.
+        The sources whose install failed, and the adoptable packages it newly installed.
     """
-    pi = shutil.which("pi")
-    if pi is None:
-        log("warn", "[pi] `pi` not found, skipping package installs.")
+    binary = frontend.cli().binary
+    cli = shutil.which(binary)
+    if cli is None:
+        log(
+            "warn",
+            f"[{frontend.name}] `{binary}` not found, skipping package installs.",
+        )
         return [], set()
     failed: list[str] = []
     installed: set[str] = set()
@@ -3988,23 +3964,23 @@ def _install_pi_packages(
         if not source.startswith("npm:"):
             continue
         name, version = _split_npm_source(source)
-        if name == _PI_PACKAGE:
+        if name == frontend.cli().npm_package:
             continue
-        manifest = _pi_package_dir(name) / "package.json"
+        manifest = _pi_package_dir(name, frontend) / "package.json"
         if manifest.exists() and (
             not version or json.loads(_read_text(manifest)).get("version") == version
         ):
             continue
         absent = not manifest.parent.exists()
         if _run_tool(
-            [pi, "install", source], env := _pi_env(), progress_on_stderr=True
+            [cli, "install", source], env := _pi_env(frontend), progress_on_stderr=True
         ):
             log(
                 "error",
-                f"[pi] `pi install {source}` failed. "
+                f"[{frontend.name}] `{binary} install {source}` failed. "
                 + (
                     f"{' and '.join(missing)} not found on PATH. "
-                    "pi uses npm unless `npmCommand` is set."
+                    f"{binary} uses npm unless `npmCommand` is set."
                     if (
                         missing := [
                             f"`{c}`"
@@ -4017,18 +3993,21 @@ def _install_pi_packages(
             )
             failed.append(source)
             continue
-        log("success", f"[pi] Installed {source}.")
+        log("success", f"[{frontend.name}] Installed {source}.")
         if absent and name in adoptable:
             installed.add(name)
     return failed, installed
 
 
-def _remove_owned_pi_packages(owned: set[str], wanted: set[str]) -> set[str]:
-    """Run ``pi remove`` for each package fai-prompts installed and no longer declares.
+def _remove_owned_pi_packages(
+    owned: set[str], wanted: set[str], frontend: type[Frontend] = Pi
+) -> set[str]:
+    """Run the CLI's ``remove`` of ``frontend`` for each package fai-prompts installed and no longer declares.
 
     Args:
         owned: Package names fai-prompts installed.
         wanted: Package names llm-prompts now declares.
+        frontend: The frontend whose CLI removes the packages.
 
     Returns:
         Names of the packages still on disk after removal.
@@ -4036,15 +4015,20 @@ def _remove_owned_pi_packages(owned: set[str], wanted: set[str]) -> set[str]:
     stale = owned - wanted
     if not stale:
         return set()
-    pi = shutil.which("pi")
-    if pi is None:
-        log("warn", "[pi] `pi` not found, skipping package removal.")
+    cli = shutil.which(frontend.cli().binary)
+    if cli is None:
+        log(
+            "warn",
+            f"[{frontend.name}] `{frontend.cli().binary}` not found, skipping package removal.",
+        )
         return stale
     for name in sorted(stale):
-        _run_tool([pi, "remove", f"npm:{name}"], _pi_env(), progress_on_stderr=True)
-    kept = {name for name in stale if _pi_package_dir(name).exists()}
+        _run_tool(
+            [cli, "remove", f"npm:{name}"], _pi_env(frontend), progress_on_stderr=True
+        )
+    kept = {name for name in stale if _pi_package_dir(name, frontend).exists()}
     for name in sorted(kept):
-        log("warn", f"[pi] Could not remove package {name}.")
+        log("warn", f"[{frontend.name}] Could not remove package {name}.")
     return kept
 
 
@@ -4056,7 +4040,7 @@ def _enabled_claude_plugin_paths() -> dict[str, Path] | None:
         is unparseable.
     """
     claude_dir = _claude_home()
-    settings_path = claude_dir / "settings.json"
+    settings_path = claude_dir / ClaudeCode.settings_file
     installed_path = claude_dir / "plugins" / "installed_plugins.json"
     if not settings_path.exists() or not installed_path.exists():
         return {}
@@ -4080,11 +4064,11 @@ def _enabled_claude_plugin_paths() -> dict[str, Path] | None:
 def _claude_plugin_skill_dirs() -> list[str] | None:
     """Return the skill dirs of the enabled Claude plugins, or None if unreadable.
 
-    Returns an empty list when the ``pi.claude_plugin_skills`` setting is off.
+    Returns an empty list when the ``session.plugin_skills`` setting is off.
     """
     from llm_prompts.config.settings import configured
 
-    if not configured("pi.claude_plugin_skills"):
+    if not configured("session.plugin_skills"):
         return []
     plugin_paths = _enabled_claude_plugin_paths()
     if plugin_paths is None:
@@ -4223,30 +4207,11 @@ def _sync_pi_mcp_servers(wrapper: list[str]) -> None:
         )
 
 
-def try_install_hooks_pi() -> bool:
-    """Write the cline-hooks bridge extension for pi if available.
-
-    Returns:
-        Whether the bridge install ran and failed.
-    """
-    binary = user_binary("fai-hooks")
-    if not binary:
-        log(
-            "debug",
-            "fai-hooks not found in the user-wide install, skipping Pi hook injection.",
-        )
-        return False
-    if _run_tool([binary, "install", _PI_FRONTEND], env=_pi_env()):
-        log("error", "[pi] `fai-hooks install pi` failed.")
-        return True
-    return False
-
-
 def try_allow_update_claude_code() -> None:
     """Add Bash(fai-prompts update *) to Claude Code permissions.allow."""
     import json
 
-    settings_path = _claude_home() / "settings.json"
+    settings_path = _claude_home() / ClaudeCode.settings_file
     if not settings_path.exists():
         return
     settings = read_claude_permissions(settings_path, ["allow"])
@@ -4267,22 +4232,32 @@ def _memory_service_exists() -> bool:
     return services().memory_unit.exists()
 
 
-def _install_memory(agent: str, label: str, kiro_agent_config: str = "") -> None:
-    """Add mcp-memory to an agent, set up its service if needed, and record both.
+def try_install_memory_for(
+    frontend: "type[Frontend]", agent_config_path: str | None = None
+) -> None:
+    """Add mcp-memory to a frontend, set up its service if needed, and record both.
 
     Args:
-        agent: The mcp-memory agent name.
-        label: The agent's display name.
-        kiro_agent_config: The Kiro agent JSON to patch, for Kiro.
+        frontend: The frontend to add mcp-memory to.
+        agent_config_path: Agent JSON to patch with memory server and @memory allowedTools,
+            for a frontend whose memory setup goes into an agent config.
     """
     from llm_prompts.render.manifest import record_memory
 
     binary = memory_binary()
     if not binary:
-        log("debug", f"mcp-memory not found on PATH, skipping {label} MCP setup.")
+        log(
+            "debug",
+            f"mcp-memory not found on PATH, skipping {frontend.display_name} MCP setup.",
+        )
         return
     installed = not _run_tool(
-        [binary, "install", agent, *([kiro_agent_config] if kiro_agent_config else [])]
+        [
+            binary,
+            "install",
+            frontend.name,
+            *([agent_config_path] if agent_config_path else []),
+        ]
     )
     exists = _memory_service_exists()
     created = not exists and not _run_tool([binary, "setup-service"])
@@ -4290,42 +4265,8 @@ def _install_memory(agent: str, label: str, kiro_agent_config: str = "") -> None
         refresh_memory_unit(binary)
     if installed or created:
         record_memory(
-            agent, kiro_agent_config=kiro_agent_config, service_created=created
+            frontend.name, kiro_agent_config=agent_config_path, service_created=created
         )
-
-
-def try_install_memory(agent_config_path: str) -> None:
-    """Patch Kiro agent config with memory MCP server and set up service if needed.
-
-    Args:
-        agent_config_path: Agent JSON to patch with memory server and @memory allowedTools.
-    """
-    _install_memory("kiro", "Kiro", agent_config_path)
-
-
-def try_install_memory_claude_code() -> None:
-    """Add mcp-memory to Claude Code if available."""
-    _install_memory(_CLAUDE_FRONTEND, "Claude Code")
-
-
-def try_install_memory_codex() -> None:
-    """Add mcp-memory to Codex if available."""
-    _install_memory(_CODEX_FRONTEND, "Codex")
-
-
-def try_install_memory_antigravity() -> None:
-    """Add mcp-memory to Antigravity if available."""
-    _install_memory(_ANTIGRAVITY_FRONTEND, "Antigravity")
-
-
-def try_install_memory_opencode() -> None:
-    """Add mcp-memory to opencode if available."""
-    _install_memory(_OPENCODE_FRONTEND, "opencode")
-
-
-def try_install_memory_pi() -> None:
-    """Add mcp-memory to pi's MCP config if available."""
-    _install_memory(_PI_FRONTEND, "Pi")
 
 
 def _carry_forward(
@@ -4440,18 +4381,21 @@ def _remove_cline_symlinks() -> None:
             log("info", f"[cline] Removed symlink: {dest}")
 
 
-def _unpatch_kiro_agent_config(agent_config_path: str) -> None:
+def _unpatch_kiro_agent_config(
+    frontend: "type[Frontend]", agent_config_path: str
+) -> None:
     """Remove llm-prompts resource entries from a Kiro agent config.
 
     Args:
+        frontend: The Kiro frontend whose install folders the entries name.
         agent_config_path: Path to the agent JSON file to unpatch.
     """
-    unpatch_resources(agent_config_path, _kiro_resources())
+    unpatch_resources(agent_config_path, _kiro_resources(frontend))
 
 
 def _disallow_update_claude_code() -> None:
     """Remove Bash(fai-prompts update *) from Claude Code permissions.allow."""
-    settings_path = _claude_home() / "settings.json"
+    settings_path = _claude_home() / ClaudeCode.settings_file
     if not settings_path.exists():
         return
     settings = read_claude_permissions(settings_path, ["allow"])
@@ -4522,12 +4466,6 @@ def _remove_claude_permissions(
     return failed
 
 
-_HOOK_AGENTS = (
-    _CLAUDE_FRONTEND,
-    _ANTIGRAVITY_FRONTEND,
-    _OPENCODE_FRONTEND,
-    _PI_FRONTEND,
-)
 _MEMORY_TEARDOWN_OPTIONS = ("--agent", "--keep-service")
 
 
@@ -4595,16 +4533,19 @@ def _teardown_memory(remaining: "Mapping[str, AgentManifest]") -> None:
     from llm_prompts.render.manifest import read_memory_record, write_memory_record
 
     record = read_memory_record()
+    config_agents = {
+        name for name, f in frontends.load().items() if f.agent_config_path
+    } & set(record["agents"])
     kept_configs = {
         e["agent_config"] for e in remaining.values() if "agent_config" in e
     } & set(record["kiro_agent_configs"])
     configs = sorted(set(record["kiro_agent_configs"]) - kept_configs)
-    agents = sorted(set(record["agents"]) - set(remaining) - {"kiro"})
-    agents += ["kiro"] if configs else []
+    agents = sorted(set(record["agents"]) - set(remaining) - config_agents)
+    agents += sorted(config_agents) if configs else []
     if not agents:
         return
-    kept_agents = set(record["agents"]) - set(agents) - {"kiro"}
-    kept_agents |= {"kiro"} if kept_configs else set()
+    kept_agents = set(record["agents"]) - set(agents) - config_agents
+    kept_agents |= config_agents if kept_configs else set()
     remove_service = record["service_created"] and not kept_agents
     args = [
         *(word for agent in agents for word in ("--agent", agent)),
@@ -4655,23 +4596,26 @@ def uninstall(agent_names: list[str] | None = None, *, verbose: bool = False) ->
         delete_rendered_rules(name)
         if name == "cline":
             _remove_cline_symlinks()
-        if name in _HOOK_AGENTS:
-            _run_teardown(
-                _hooks_tool(),
-                ["uninstall", name],
-                env=_pi_env() if name == _PI_FRONTEND else None,
-            )
+        frontend = frontends.load().get(name)
+        if frontend and frontend.hook_install and not frontend.agent_config_path:
+            _run_teardown(_hooks_tool(), ["uninstall", name], env=_hook_env(frontend))
         agent_config = entry.get("agent_config")
-        if agent_config:
-            _unpatch_kiro_agent_config(agent_config)
-            _run_teardown(_hooks_tool(), ["uninstall", "kiro"], [agent_config])
-        if name == _CLAUDE_FRONTEND:
+        if agent_config and frontend and frontend.agent_config_path:
+            _unpatch_kiro_agent_config(frontend, agent_config)
+            _run_teardown(_hooks_tool(), ["uninstall", name], [agent_config])
+        is_claude = frontend is not None and frontend.supports(InstallKind.PERMISSIONS)
+        if is_claude:
             unclean = _remove_claude_permissions(entry.get("claude_permissions"))
-            settings_link = _claude_home() / "settings.json"
+            settings_link = settings_in(
+                ClaudeCode,
+                ClaudeCode.install_dirs(user_home(), _frontend_env())[
+                    InstallKind.STATUSLINE
+                ],
+            )
             if not {str(settings_link), str(settings_link.resolve())} & set(unclean):
                 _disallow_update_claude_code()
                 remove_claude_statusline()
-        if name == _PI_FRONTEND:
+        if frontend and frontend.supports(InstallKind.PACKAGES):
             _remove_empty_dir(_pi_rules_dir())
             owned = set(entry.get("pi_installed_packages", []))
             for package in sorted(_remove_owned_pi_packages(owned, set())):
@@ -4684,10 +4628,8 @@ def uninstall(agent_names: list[str] | None = None, *, verbose: bool = False) ->
             _sync_pi_mcp_permissions(
                 _pi_agent_dir(), {}, entry.get("mcp_permissions", [])
             )
-        delete_agent(
-            name, claude_permissions=unclean if name == _CLAUDE_FRONTEND else None
-        )
-        if name == _CLAUDE_FRONTEND and unclean:
+        delete_agent(name, claude_permissions=unclean if is_claude else None)
+        if is_claude and unclean:
             log("warn", "[claude-code] Fix the settings file, then uninstall again.")
         log("success", f"[{display_name(name)}] Uninstalled.")
     _teardown_memory(read_manifest())
@@ -4775,11 +4717,24 @@ def _install_extension_only(
         log("error", f"[pi] Cannot reinstall {name} alone: {reason}")
         return "install_failed"
 
-    if _PI_FRONTEND not in targets:
+    overlay_dirs = list(overlay_dirs)
+    frontend = next(
+        (
+            f
+            for f in map(frontends.get, targets)
+            if f.supports(InstallKind.EXTENSIONS)
+            and any(
+                only.is_relative_to(frontends.source_dir(d, f) / "extensions")
+                for d in (root_dir, *overlay_dirs)
+            )
+        ),
+        None,
+    )
+    if frontend is None:
         return refuse("pi is not an installed agent.")
-    dest = _pi_agent_dir() / "extensions" / name
+    dest = _get_dirs()[frontend.name][InstallKind.EXTENSIONS.value] / name
     if dest.is_dir() != only.is_dir() or not in_files(
-        dest, previous_manifest.get(_PI_FRONTEND, {}).get("files", [])
+        dest, previous_manifest.get(frontend.name, {}).get("files", [])
     ):
         return refuse(f"{dest} is not an extension installed by llm-prompts.")
     if not _running_overlays_resolve():
@@ -4794,7 +4749,7 @@ def _install_extension_only(
     if installed_overlays is None:
         return refuse("the installed llm-prompts env could not be read.")
     winner = _pi_extension_sources(
-        d / "pi" / "extensions"
+        frontends.source_dir(d, frontend) / "extensions"
         for d in dict.fromkeys([root_dir, *overlay_dirs, *installed_overlays])
     ).get(name)
     if winner is None or winner.resolve() != only.resolve():
@@ -4802,7 +4757,7 @@ def _install_extension_only(
             f"{winner or 'no source'} is the source an install would use. "
             "The core checkout the installed tool was set up from is not consulted."
         )
-    with _target_scope(_PI_FRONTEND):
+    with _target_scope(frontend.name):
         if only.is_dir():
             shutil.rmtree(dest)
             shutil.copytree(only, dest)
@@ -4851,6 +4806,7 @@ def main(
 
     overlay_dirs = record_internal_sources(_discover_overlay_paths())
     _validate_rule_conditions(root_dir, overlay_dirs)
+    removed_names.warn(overlay_dirs)
     trusted = _running_as_installed_tool()
     if not trusted and only is None:
         log(
@@ -4866,22 +4822,22 @@ def main(
     if only is not None and (only.suffix == ".ts" or only.is_dir()):
         return _install_extension_only(
             only,
-            agent_names or list(AGENT_CLASSES),
+            agent_names or list(frontends.names()),
             previous_manifest,
             root_dir,
             overlay_dirs,
         )
     pi_failed_sources: list[str] = []
     gate = run_size_gate(
-        only, root_dir, overlay_dirs, size_baseline, list(AGENT_CLASSES)
+        only, root_dir, overlay_dirs, size_baseline, list(frontends.names())
     )
     all_skipped, size_failed = gate.all_skipped, gate.size_failed
     frozen_agents, collection_files = gate.frozen_agents, gate.collection_files
     skip_by_agent = gate.skip_by_agent
 
     all_agents: dict[str, _Agent] = {
-        name: agent_class(name=name, root_dir=root_dir, dirs=dirs)
-        for name, agent_class in AGENT_CLASSES.items()
+        name: _Agent(name=name, root_dir=root_dir, dirs=dirs)
+        for name in frontends.names()
     }
     targets = agent_names or list(all_agents)
 
@@ -4944,7 +4900,6 @@ def main(
                 skill_dirs,
                 skills_dir,
                 skill_agent,
-                all_agents[skill_agent].vars_path(),
                 skip_by_agent.get(skill_agent, frozenset()),
                 previous_manifest,
             )
@@ -4952,18 +4907,30 @@ def main(
                 plugin_skill_pairs, skills_dir, skill_agent, managed
             )
         managed |= plugin_managed
-        if skill_agent == _CLAUDE_FRONTEND:
-            if only is None:
-                install_claude_statusline(root_dir / skill_agent / "statusline.js")
+        if (
+            only is None
+            and InstallKind.STATUSLINE
+            in (statusline_frontend := frontends.get(skill_agent)).install_paths
+        ):
+            install_claude_statusline(
+                frontends.source_dir(root_dir, statusline_frontend) / "statusline.js",
+                statusline_frontend,
+            )
+        if frontends.get(skill_agent).supports(InstallKind.PLUGINS):
+            plugin_frontend = frontends.get(skill_agent)
             managed |= _install_claude_mods(
+                plugin_frontend,
                 [
-                    root_dir / "claude-code" / "mods",
-                    *(d / "claude-code" / "mods" for d in overlay_dirs),
+                    frontends.source_dir(d, plugin_frontend) / "mods"
+                    for d in (root_dir, *overlay_dirs)
                 ],
-                skills_dir,
-                set(previous_manifest.get(_CLAUDE_FRONTEND, {}).get("files", [])),
-                root_dir / "pi" / "extensions" / _SHARED_CORE_DIR,
+                dirs[skill_agent][InstallKind.PLUGINS.value],
+                set(previous_manifest.get(skill_agent, {}).get("files", [])),
+                frontends.source_dir(root_dir, Pi) / "extensions" / _SHARED_CORE_DIR,
                 managed,
+                build_features(plugin_frontend, [*overlay_dirs[::-1], root_dir])[
+                    "plugin_on"
+                ],
             )
         skill_owner.prune(skills_dir, managed, _record_change, only is None and trusted)
         _check_unmanaged(skills_dir, managed, f"{skill_agent} skills", is_dir=True)
@@ -4991,67 +4958,78 @@ def main(
                 ),
             )
         )
-        if _CODEX_REVIEW_SKILL in managed and skill_agent != _PI_FRONTEND:
+        if _CODEX_REVIEW_SKILL in managed and not frontend_cross_author_delegates(
+            frontends.load()[skill_agent]
+        ):
             review_targets.append(skill_agent)
 
-    pi_bundle: _PiRuleBundle | None = None
-    pi_bundle_held = False
-    if _PI_FRONTEND in active_targets:
-        with isolated(_PI_FRONTEND):
-            pi_bundle = _PiRuleBundle.build(
-                all_agents[_PI_FRONTEND],
+    loaded_frontends = frontends.load()
+    rule_bundles: dict[str, _PiRuleBundle] = {}
+    held_bundles: set[str] = set()
+    for bundle_target in [
+        name for name in active_targets if loaded_frontends[name].role_bundle_files
+    ]:
+        with isolated(bundle_target):
+            bundle = rule_bundles[bundle_target] = _PiRuleBundle.build(
+                all_agents[bundle_target],
                 overlay_dirs,
-                skip_by_agent.get(_PI_FRONTEND, frozenset()),
+                skip_by_agent.get(bundle_target, frozenset()),
                 previous_manifest,
             )
-            if pi_bundle.selector_errors:
-                raise ValueError("; ".join(m for _, m in pi_bundle.selector_errors))
-            for _, message in pi_bundle.failures:
+            if bundle.selector_errors:
+                raise ValueError("; ".join(m for _, m in bundle.selector_errors))
+            for _, message in bundle.failures:
                 log("error", message)
-            for name in pi_bundle.held_back:
+            for name in bundle.held_back:
                 log(
                     "warn",
-                    f"[pi] Kept previous rule bundle: rules/{name} skipped with no cached copy",
+                    f"[{bundle_target}] Kept previous rule bundle: rules/{name} skipped with no cached copy",
                 )
-            pi_bundle_held = bool(pi_bundle.held_back)
-            if not pi_bundle_held:
-                rule_files = _install_pi_rule_files(pi_bundle, _pi_rules_dir())
-                pi_bundle_held = len(rule_files) != len(pi_bundle.texts)
-                installed_files[_PI_FRONTEND].extend(
-                    str(_pi_rules_dir() / f) for f in rule_files
+            if bundle.held_back:
+                held_bundles.add(bundle_target)
+            else:
+                rules_dir = _get_base_dir(bundle_target) / "rules"
+                rule_files = _install_pi_rule_files(bundle, rules_dir)
+                if len(rule_files) != len(bundle.texts):
+                    held_bundles.add(bundle_target)
+                installed_files[bundle_target].extend(
+                    str(rules_dir / f) for f in rule_files
                 )
-    pi_agents_md = dirs[_PI_FRONTEND]["rules"] / _PiAgent.AGENTS_MD
+    pi_bundle = rule_bundles.get(_PI_FRONTEND)
+    pi_bundle_held = _PI_FRONTEND in held_bundles
     previous_pi_bundle = _previous_pi_bundle_files(
-        previous_manifest, dirs[_PI_FRONTEND]["agents"], pi_agents_md
+        previous_manifest, dirs[_PI_FRONTEND]["agents"], dirs[_PI_FRONTEND]["rules"]
     )
     if pi_bundle_held:
         installed_files[_PI_FRONTEND].extend(
             f for f in previous_pi_bundle if same_dir(Path(f).parent, _pi_rules_dir())
         )
 
-    pi_packages: list[str] | None = previous_manifest.get(_PI_FRONTEND, {}).get(
-        "packages"
-    )
-    pi_installed_packages: list[str] | None = previous_manifest.get(
-        _PI_FRONTEND, {}
-    ).get("pi_installed_packages")
-    pi_seeded_keys = previous_manifest.get(_PI_FRONTEND, {}).get("pi_seeded_keys")
+    plugin_state: dict[str, dict[str, Any]] = {
+        name: dict(previous_manifest.get(name, {}))
+        for name, cls in loaded_frontends.items()
+        if cls.install_paths.keys()
+        & {InstallKind.PACKAGES, InstallKind.SEED_SETTINGS, InstallKind.PERMISSIONS}
+    }
     pi_extensions: list[str] | None = previous_manifest.get(_PI_FRONTEND, {}).get(
         "pi_extensions"
     )
     pi_offered_extensions: list[str] | None = previous_manifest.get(
         _PI_FRONTEND, {}
     ).get("pi_offered_extensions")
-    if _PI_FRONTEND in active_targets:
-        with isolated(_PI_FRONTEND):
-            pi_fragments = [root_dir / "pi" / "settings.json"] + [
-                d / "pi" / "settings.json" for d in overlay_dirs
+    for plugin_name in [name for name in active_targets if name in plugin_state]:
+        plugin_frontend, state = (
+            loaded_frontends[plugin_name],
+            plugin_state[plugin_name],
+        )
+        with isolated(plugin_name):
+            pi_fragments = [
+                frontends.source_dir(d, plugin_frontend) / "settings.json"
+                for d in (root_dir, *overlay_dirs)
             ]
             pi_entries = _pi_packages(pi_fragments)
             pi_packages = list(pi_entries)
-            previous_packages = previous_manifest.get(_PI_FRONTEND, {}).get(
-                "packages", []
-            )
+            previous_packages = state.get("packages", [])
             wanted_names = _npm_names(pi_packages)
             held_packages = (
                 []
@@ -5063,67 +5041,88 @@ def main(
                 ]
             )
             wanted_names |= _npm_names(held_packages)
-            previous_owned = set(
-                previous_manifest.get(_PI_FRONTEND, {}).get("pi_installed_packages", [])
-            )
-            retained = _remove_owned_pi_packages(previous_owned, wanted_names)
-            added = _sync_pi_packages(
-                pi_entries,
-                [s for s in previous_packages if s not in held_packages],
-                _pi_defaults(pi_fragments),
-            )
-            pi_failed_sources, newly_owned = _install_pi_packages(pi_packages, added)
-            _migrate_curl_pi()
-            _sync_pi_version(pi_packages)
-            pi_packages += held_packages
-            pi_installed_packages = sorted(
-                (previous_owned & wanted_names) | newly_owned | retained
-            )
-            installed_files[_PI_FRONTEND].extend(
-                _install_pi_extensions(
-                    [root_dir / "pi" / "extensions"]
-                    + [d / "pi" / "extensions" for d in overlay_dirs],
-                    _pi_agent_dir() / "extensions",
-                    set(previous_manifest.get(_PI_FRONTEND, {}).get("files", [])),
+            previous_owned = set(state.get("pi_installed_packages", []))
+            if InstallKind.PACKAGES in plugin_frontend.install_paths:
+                retained = _remove_owned_pi_packages(
+                    previous_owned, wanted_names, plugin_frontend
                 )
-            )
-            if not is_rooted() and try_install_hooks_pi():
-                pi_failed_sources.append("cline-hooks")
-            pi_seeded_keys = _seed_pi_files(
-                [root_dir, *overlay_dirs], pi_seeded_keys or {}
-            )
-            seed_name = (
-                _pi_permission_config(_pi_agent_dir())
-                .relative_to(_pi_agent_dir())
-                .as_posix()
-            )
-            seed_paths = [
-                path
-                for d in [root_dir, *overlay_dirs]
-                if (path := d / "pi" / "seed" / seed_name).exists()
-            ]
-            pi_seeded_keys[seed_name] = _fix_pi_permission_config(
-                _pi_agent_dir(),
-                json.loads(merged_seed_text(seed_paths)) if seed_paths else {},
-                pi_seeded_keys.get(seed_name, []),
-            )
-            pi_extensions, pi_offered_extensions = _sync_pi_extensions(
-                _pi_extension_settings(pi_fragments),
-                pi_extensions or [],
-                pi_offered_extensions or pi_extensions or [],
-            )
+                added = _sync_pi_packages(
+                    pi_entries,
+                    [s for s in previous_packages if s not in held_packages],
+                    _pi_defaults(pi_fragments),
+                    plugin_frontend,
+                )
+                failed_sources, newly_owned = _install_pi_packages(
+                    pi_packages, added, plugin_frontend
+                )
+                pi_failed_sources += failed_sources
+                state["packages"] = pi_packages + held_packages
+                state["pi_installed_packages"] = sorted(
+                    (previous_owned & wanted_names) | newly_owned | retained
+                )
+            if plugin_name == _PI_FRONTEND:
+                _migrate_curl_pi()
+                _sync_pi_version(pi_packages)
+                if not is_rooted() and try_install_hooks_for(plugin_frontend):
+                    pi_failed_sources.append("cline-hooks")
+            if InstallKind.SEED_SETTINGS in plugin_frontend.install_paths:
+                state["pi_seeded_keys"] = _seed_pi_files(
+                    [root_dir, *overlay_dirs],
+                    state.get("pi_seeded_keys") or {},
+                    plugin_frontend,
+                )
+            if plugin_name == _PI_FRONTEND:
+                seed_name = (
+                    _pi_permission_config(_pi_agent_dir())
+                    .relative_to(_pi_agent_dir())
+                    .as_posix()
+                )
+                seed_paths = [
+                    path
+                    for d in [root_dir, *overlay_dirs]
+                    if (
+                        path := frontends.source_dir(d, Pi) / "seed" / seed_name
+                    ).exists()
+                ]
+                state["pi_seeded_keys"][seed_name] = _fix_pi_permission_config(
+                    _pi_agent_dir(),
+                    json.loads(merged_seed_text(seed_paths)) if seed_paths else {},
+                    state["pi_seeded_keys"].get(seed_name, []),
+                )
+                pi_extensions, pi_offered_extensions = _sync_pi_extensions(
+                    _pi_extension_settings(pi_fragments),
+                    pi_extensions or [],
+                    pi_offered_extensions or pi_extensions or [],
+                )
+
+    for code_target in active_targets:
+        if loaded_frontends[code_target].supports(InstallKind.EXTENSIONS):
+            with isolated(code_target):
+                installed_files[code_target].extend(
+                    _install_pi_extensions(
+                        [
+                            frontends.source_dir(d, loaded_frontends[code_target])
+                            / "extensions"
+                            for d in (root_dir, *overlay_dirs)
+                        ],
+                        dirs[code_target][InstallKind.EXTENSIONS.value],
+                        set(previous_manifest.get(code_target, {}).get("files", [])),
+                    )
+                )
 
     if _PI_FRONTEND in frozen_agents & set(targets):
         _write_pi_fork_limits(dirs[_PI_FRONTEND]["agents"])
-    for agents_target in (_CLAUDE_FRONTEND, _PI_FRONTEND):
-        if agents_target not in active_targets:
-            continue
+    for agents_target in [
+        name
+        for name in active_targets
+        if loaded_frontends[name].supports(InstallKind.AGENTS)
+    ]:
         with isolated(agents_target):
             if agents_target == _PI_FRONTEND:
                 _sync_pi_mcp_servers(
                     _pi_mcp_wrapper(
                         [
-                            d / "pi" / "mcp-stdio-wrapper.json"
+                            frontends.source_dir(d, Pi) / "mcp-stdio-wrapper.json"
                             for d in (root_dir, *overlay_dirs)
                         ]
                     )
@@ -5134,7 +5133,7 @@ def main(
             if agents_target == _PI_FRONTEND:
                 tiers_path = agents_dest.parent / "pi-context" / "models.json"
                 if not pi_failed_sources:
-                    _write_pi_fork_tiers(tiers_path, root_dir, overlay_dirs)
+                    _write_pi_fork_tiers(tiers_path, root_dir, overlay_dirs, Pi)
                 installed_files[_PI_FRONTEND].append(str(tiers_path))
                 installed_files[_PI_FRONTEND].append(
                     str(_write_pi_fork_limits(agents_dest))
@@ -5147,10 +5146,12 @@ def main(
                         json.dumps(
                             _pi_role_variants(
                                 agent_dirs,
-                                _pi_agent_dialect(root_dir, overlay_dirs),
-                                _builtin_skill_vars(
-                                    all_agents[agents_target].vars_path()
+                                _agent_dialect(
+                                    loaded_frontends[agents_target],
+                                    root_dir,
+                                    overlay_dirs,
                                 ),
+                                _builtin_skill_vars(agents_target),
                             ),
                             indent=2,
                         )
@@ -5172,10 +5173,8 @@ def main(
                     if same_dir(Path(f).parent, agents_dest)
                 }
             else:
-                pi_dialect = (
-                    _pi_agent_dialect(root_dir, overlay_dirs)
-                    if agents_target == _PI_FRONTEND
-                    else _claude_agent_dialect()
+                agents_dialect = _agent_dialect(
+                    loaded_frontends[agents_target], root_dir, overlay_dirs
                 )
                 managed_agents = _install_agents(
                     agent_dirs,
@@ -5188,9 +5187,9 @@ def main(
                         frozenset() if only is not None else target_skip_set,
                     ),
                     agents_target,
-                    pi_dialect,
-                    _builtin_skill_vars(all_agents[agents_target].vars_path()),
-                    bundle=pi_bundle if agents_target == _PI_FRONTEND else None,
+                    agents_dialect,
+                    _builtin_skill_vars(agents_target),
+                    bundle=rule_bundles.get(agents_target),
                     plugin_agents=plugin_agent_files,
                 )
             _check_unmanaged(agents_dest, managed_agents, f"{agents_target} agents")
@@ -5206,15 +5205,18 @@ def main(
                 overlay_srcs = [d / "shared" / subdir for d in overlay_dirs]
                 overlay_agent_srcs = [d / agent.name / subdir for d in overlay_dirs]
                 shared_src = root_dir / "shared" / subdir
-                if subdir == "rules" and name == _PI_FRONTEND and pi_bundle is not None:
+                if subdir == "rules" and name in rule_bundles:
                     installed = (
                         {
-                            *(n for n, *_ in _PiAgent.ROLE_BUNDLE_FILES),
+                            *loaded_frontends[name].role_bundle_files.values(),
                             _CONDITIONAL_RULES_FILE,
                         }
-                        & {Path(f).name for f in previous_pi_bundle}
-                        if pi_bundle_held
-                        else _install_pi_lead_rules(agent, pi_bundle)
+                        & {
+                            Path(f).name
+                            for f in previous_manifest.get(name, {}).get("files", [])
+                        }
+                        if name in held_bundles
+                        else _install_pi_lead_rules(agent, rule_bundles[name])
                     ) | {_write_pi_telemetry_spool(agent), _write_pi_prompt_lint(agent)}
                 elif subdir == "rules":
                     installed = agent.install_rules(
@@ -5235,29 +5237,35 @@ def main(
                         previous_manifest=previous_manifest,
                     )
                 dest_dir = agent.dest_dir(subdir)
+                layout = loaded_frontends[name].rules_layout
                 if not (
-                    isinstance(agent, _CodexAgent)
-                    and not isinstance(agent, _ClaudeAgent)
-                    and subdir == "rules"
+                    subdir == "rules" and layout.joined_file and not layout.scoped_apart
                 ):
                     _check_unmanaged(dest_dir, installed, f"{agent.name} {subdir}")
                 installed_files[name].extend(str(dest_dir / f) for f in installed)
 
-    if _CODEX_FRONTEND in active_targets:
-        with isolated(_CODEX_FRONTEND):
-            _ensure_codex_doc_limit(
-                dirs[_CODEX_FRONTEND]["rules"] / "config.toml",
-                dirs[_CODEX_FRONTEND]["rules"] / _CodexAgent.AGENTS_MD,
+    for name in list(active_targets):
+        frontend = loaded_frontends[name]
+        joined = frontend.rules_layout.joined_file
+        if (
+            frontend.rules_size_limit is None
+            or joined is None
+            or not frontend.mcp_config
+        ):
+            continue
+        with isolated(name):
+            ensure_doc_limit(
+                dirs[name]["rules"] / frontend.mcp_config.path,
+                dirs[name]["rules"] / joined,
+                frontend.rules_size_limit,
             )
 
     if review_targets:
         with isolated(review_targets[0]):
             profile = _write_codex_review_profile(
                 dirs[_CODEX_FRONTEND]["rules"],
-                _builtin_skill_vars(all_agents[review_targets[0]].vars_path())[
-                    "CODEX_REVIEW_PROFILE"
-                ],
-                _codex_review_servers(root_dir, overlay_dirs),
+                CODEX_REVIEW_PROFILE,
+                _codex_review_servers(root_dir, overlay_dirs, Codex),
             )
             if profile:
                 for name in review_targets:
@@ -5272,13 +5280,18 @@ def main(
     pi_rule_roles: dict[str, list[str]] | None = previous_manifest.get(
         _PI_FRONTEND, {}
     ).get("pi_rule_roles")
-    claude_permissions = previous_manifest.get(_CLAUDE_FRONTEND, {}).get(
-        "claude_permissions"
-    )
-    if _CLAUDE_FRONTEND in active_targets:
-        with isolated(_CLAUDE_FRONTEND):
-            claude_permissions = _seed_claude_permissions(
-                [root_dir, *overlay_dirs], claude_permissions
+    for permissions_name in [
+        name
+        for name in active_targets
+        if InstallKind.PERMISSIONS in loaded_frontends[name].install_paths
+    ]:
+        with isolated(permissions_name):
+            plugin_state[permissions_name]["claude_permissions"] = (
+                _seed_claude_permissions(
+                    [root_dir, *overlay_dirs],
+                    plugin_state[permissions_name].get("claude_permissions"),
+                    loaded_frontends[permissions_name],
+                )
             )
     if _PI_FRONTEND in active_targets:
         with isolated(_PI_FRONTEND):
@@ -5333,21 +5346,19 @@ def main(
             write_manifest(
                 name,
                 manifest_files,
-                packages=pi_packages if name == _PI_FRONTEND else None,
-                pi_installed_packages=pi_installed_packages
-                if name == _PI_FRONTEND
-                else None,
+                packages=plugin_state.get(name, {}).get("packages"),
+                pi_installed_packages=plugin_state.get(name, {}).get(
+                    "pi_installed_packages"
+                ),
                 skills=pi_skills if name == _PI_FRONTEND else None,
                 mcp_permissions=pi_mcp_rules if name == _PI_FRONTEND else None,
                 pi_rule_roles=pi_rule_roles if name == _PI_FRONTEND else None,
-                pi_seeded_keys=pi_seeded_keys if name == _PI_FRONTEND else None,
+                pi_seeded_keys=plugin_state.get(name, {}).get("pi_seeded_keys"),
                 pi_extensions=pi_extensions if name == _PI_FRONTEND else None,
                 pi_offered_extensions=pi_offered_extensions
                 if name == _PI_FRONTEND
                 else None,
-                claude_permissions=claude_permissions
-                if name == _CLAUDE_FRONTEND
-                else None,
+                claude_permissions=plugin_state.get(name, {}).get("claude_permissions"),
             )
 
     _log_changes(tell_sessions=True)
@@ -5379,6 +5390,18 @@ def main(
     return None
 
 
+# Install kinds that write into a frontend's base directory or a package folder.
+_SETTINGS_KINDS = frozenset(
+    kind.value
+    for kind in (
+        InstallKind.SEED_SETTINGS,
+        InstallKind.PACKAGES,
+        InstallKind.STATUSLINE,
+        InstallKind.PERMISSIONS,
+    )
+)
+
+
 def get_managed_dirs() -> list[Path]:
     """Return directories managed by fai-prompts installation.
 
@@ -5397,6 +5420,8 @@ def get_managed_dirs() -> list[Path]:
         rules_in_base = not loaded[key].install_subdirs.get(InstallKind.RULES, "x")
         for subdir, subdir_path in value.items():
             if rules_in_base and subdir == "rules":
+                continue
+            if subdir in _SETTINGS_KINDS:
                 continue
             managed.add(subdir_path)
     return sorted(managed)
@@ -5433,9 +5458,13 @@ def get_source_for_managed_file(path: str) -> str | None:
     from llm_prompts.cli import _collect_sources
 
     dest = Path(path)
-    if dest.parent == _pi_rules_dir():
-        source = _collect_sources(_PI_FRONTEND).get(f"rules/{dest.name}")
-        return str(source) if source is not None else None
+    for name, frontend in frontends.load().items():
+        if (
+            frontend.role_bundle_files
+            and dest.parent == _frontend_home(frontend) / "rules"
+        ):
+            source = _collect_sources(name).get(f"rules/{dest.name}")
+            return str(source) if source is not None else None
     dirs = _get_dirs()
     for agent, subdirs in dirs.items():
         for subdir, dest_dir in subdirs.items():
@@ -5476,13 +5505,19 @@ def partial_source(path: Path) -> Path | None:
     root = _owning_root(source)
     if root is None or not source.is_file():
         return None
+    extension_dirs = {
+        frontends.source_dir(root, f).name
+        for f in _frontends_taking(InstallKind.EXTENSIONS)
+    }
     match source.relative_to(root).parts:
         case (_, "rules" | "workflows" | "agents", name) if name.endswith(".md"):
             return source
-        case ("pi", "extensions", name) if name.endswith(".ts"):
+        case (group, "extensions", name) if group in extension_dirs and name.endswith(
+            ".ts"
+        ):
             return source
-        case ("pi", "extensions", extension, _, *_):
-            directory = root / "pi" / "extensions" / extension
+        case (group, "extensions", extension, _, *_) if group in extension_dirs:
+            directory = root / group / "extensions" / extension
             return directory if (directory / "index.ts").is_file() else None
         case (group, "skills", skill, _, *_):
             skill_md = root / group / "skills" / skill / "SKILL.md"

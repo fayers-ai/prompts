@@ -1,5 +1,5 @@
 // Folds the tool rows between two messages into a one-line summary drawn above them (tool count, duration, context growth, and the tool names when expanded) once the next message appears, and hides those tool rows, thinking text, text written before a tool call (once its summary line is drawn) and the hidden-thinking label. Running tool rows show only their call line. Ctrl+O expands them all. A click on a summary line in fullscreen mode opens only that turn's tool rows, and shows thinking while any turn is open. Failed tool rows stay shown. An assistant message that would draw only blank lines (its text emptied by a transformer after pi added the leading blank line) draws nothing.
-// Config: pi-context/forks.json in the pi agent directory, written by fai-prompts install: `collapseTurns` from `collapse_turns` under `[pi]` in config.toml (default false, which turns this extension off).
+// Config: pi-context/forks.json in the pi agent directory, written by fai-prompts install: `collapseTurns` from `collapse_turns` under `[output]` in config.toml (default false, which turns this extension off).
 import { branchOf } from "../pi-context/branch.ts";
 import type { ExtensionAPI, ExtensionContext, SessionEntry, Theme, ToolRenderers } from "@earendil-works/pi-coding-agent";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";

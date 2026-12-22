@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import importlib.resources
 import json
 import os
 import re
@@ -17,6 +16,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from fai_core import Frontend, FrontendCapability
+from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
+from fai_core.definitions.ai.frontends.kiro import Kiro
 from fai_core.definitions.ai.frontends.pi import Pi
 from conftest import FakeSubprocess, run_capturing_exit
 
@@ -48,14 +49,11 @@ from llm_prompts.install import (
     _pi_definitions,
     _rendered_content,
     _sync_pi_version,
-    _targets_agent,
     get_source_for_managed_file,
     partial_source,
     prompts_dir,
-    try_install_hooks_claude_code,
-    try_install_hooks_pi,
-    try_install_memory_claude_code,
-    try_install_memory_pi,
+    try_install_hooks_for,
+    try_install_memory_for,
     user_binary,
 )
 from llm_prompts.install import main as install_main
@@ -262,51 +260,14 @@ class TestCollectContentSrcsEnvGate:
         names = [name for name, _, _ in collected]
         assert names == ["agent-teams.md", "coding.md"]
 
-    def test_exclude_targets_skips_named_agent_only(self, tmp_path: Path) -> None:
-        root = tmp_path / "prompts"
-        shared = root / "shared" / "rules"
-        _make_rule(shared, "coding.md", "# coding\n")
-        _make_rule(shared, "claude-only.md", "---\nexclude_targets: pi\n---\n\n# C\n")
-
-        def collected_names(agent_name: str) -> list[str]:
-            agent = _Agent(
-                name=agent_name,
-                root_dir=root,
-                dirs={agent_name: {"rules": tmp_path / "dest"}},
-            )
-            collected = _collect_content_srcs(agent, "rules", shared, [], [])
-            return [name for name, _, _ in collected]
-
-        assert collected_names("pi") == ["coding.md"]
-        assert collected_names("claude-code") == ["claude-only.md", "coding.md"]
-
-    def test_targets_installs_to_listed_agents_only(self, tmp_path: Path) -> None:
-        root = tmp_path / "prompts"
-        shared = root / "shared" / "rules"
-        _make_rule(shared, "coding.md", "# coding\n")
-        _make_rule(shared, "cc-only.md", "---\ntargets: claude-code\n---\n\n# C\n")
-
-        def collected_names(agent_name: str) -> list[str]:
-            agent = _Agent(
-                name=agent_name,
-                root_dir=root,
-                dirs={agent_name: {"rules": tmp_path / "dest"}},
-            )
-            collected = _collect_content_srcs(agent, "rules", shared, [], [])
-            return [name for name, _, _ in collected]
-
-        assert collected_names("pi") == ["coding.md"]
-        assert collected_names("claude-code") == ["cc-only.md", "coding.md"]
-
 
 class TestSourceFile:
     def _install(self, tmp_path: Path) -> Path:
         shared = tmp_path / "prompts" / "shared" / "rules"
         _make_rule(shared, "r.md", f"---\nsource_file: {tmp_path}/ext/*.md\n---\n\nx\n")
-        _make_rule(tmp_path / "prompts" / "claude-code", "vars.json", "{}")
         dest = tmp_path / "dest"
-        dirs = {"claude-code": {"rules": dest}}
-        agent = _Agent(name="claude-code", root_dir=tmp_path / "prompts", dirs=dirs)
+        dirs = {Kiro.name: {"rules": dest}}
+        agent = _Agent(name=Kiro.name, root_dir=tmp_path / "prompts", dirs=dirs)
         _install_content(agent, "rules", shared, [], [])
         return dest / "r.md"
 
@@ -318,35 +279,6 @@ class TestSourceFile:
 
     def test_no_match_skips_rule(self, tmp_path: Path) -> None:
         assert not self._install(tmp_path).exists()
-
-
-class TestTargetsAgent:
-    def test_every_agent_when_keys_absent(self, tmp_path: Path) -> None:
-        rule = _make_rule(tmp_path, "rule.md", "---\nname: x\n---\n\n# Rule\n")
-        assert _targets_agent(rule, "codex")
-
-    def test_exclude_targets_comma_separated_strips_whitespace(
-        self, tmp_path: Path
-    ) -> None:
-        rule = _make_rule(
-            tmp_path, "rule.md", "---\nexclude_targets: codex, cline\n---\n"
-        )
-        assert not _targets_agent(rule, "codex")
-        assert not _targets_agent(rule, "cline")
-        assert _targets_agent(rule, "pi")
-
-    def test_every_agent_when_source_is_unreadable(self, tmp_path: Path) -> None:
-        assert _targets_agent(tmp_path / "missing.md", "codex")
-
-    def test_targets_lists_the_only_agents(self, tmp_path: Path) -> None:
-        rule = _make_rule(
-            tmp_path,
-            "rule.md",
-            "---\ntargets: claude-code, pi\nexclude_targets: pi\n---\n",
-        )
-        assert _targets_agent(rule, "claude-code")
-        assert not _targets_agent(rule, "pi")
-        assert not _targets_agent(rule, "codex")
 
 
 class TestInstallSkillsGating:
@@ -362,11 +294,10 @@ class TestInstallSkillsGating:
         self._make_skill(skills_src, "plain", "# Plain\n")
         self._make_skill(skills_src, "gated", "---\nload_when: tool:sometool\n---\n")
         agents_dir = tmp_path / "agents"
-        vars_path = tmp_path / "vars.json"
 
         with patch("llm_prompts.install.shutil.which", return_value=None):
             managed = _install_skills(
-                [skills_src], agents_dir / "skills", "claude-code", vars_path
+                [skills_src], agents_dir / "skills", "claude-code"
             )
 
         plain = agents_dir / "skills" / "plain"
@@ -374,62 +305,6 @@ class TestInstallSkillsGating:
         assert (agents_dir / "skills" / "gated").exists() is False
         assert "plain" in managed
         assert "gated" not in managed
-
-    def test_exclude_targets_skips_named_agent_only(self, tmp_path: Path) -> None:
-        skills_src = tmp_path / "skills_src"
-        self._make_skill(
-            skills_src,
-            "ask-codex",
-            "---\nload_when: tool:sometool\nexclude_targets: codex\n---\n",
-        )
-        vars_path = tmp_path / "vars.json"
-
-        codex_agents = tmp_path / "codex_agents"
-        with patch(
-            "llm_prompts.install.shutil.which", return_value="/usr/bin/sometool"
-        ):
-            codex_managed = _install_skills(
-                [skills_src], codex_agents / "skills", "codex", vars_path
-            )
-
-        assert (codex_agents / "skills" / "ask-codex").exists() is False
-        assert "ask-codex" not in codex_managed
-
-        cc_agents = tmp_path / "cc_agents"
-        with patch(
-            "llm_prompts.install.shutil.which", return_value="/usr/bin/sometool"
-        ):
-            cc_managed = _install_skills(
-                [skills_src], cc_agents / "skills", "claude-code", vars_path
-            )
-
-        ask_codex = cc_agents / "skills" / "ask-codex"
-        assert ask_codex.is_dir() and not ask_codex.is_symlink()
-        assert "ask-codex" in cc_managed
-        assert "load_when" not in (ask_codex / "SKILL.md").read_text()
-
-    @pytest.mark.parametrize(
-        ("target", "installed"), [("pi", True), ("claude-code", False)]
-    )
-    def test_ask_codex_needs_codex_on_path_except_on_pi(
-        self, tmp_path: Path, target: str, installed: bool
-    ) -> None:
-        skills_src = tmp_path / "skills_src"
-        shutil.copytree(
-            Path(str(importlib.resources.files("llm_prompts")))
-            / "prompts/shared/skills/ask-codex",
-            skills_src / "ask-codex",
-        )
-
-        with patch("llm_prompts.install.shutil.which", return_value=None):
-            managed = _install_skills(
-                [skills_src],
-                tmp_path / "agents" / "skills",
-                target,
-                tmp_path / "vars.json",
-            )
-
-        assert ("ask-codex" in managed) is installed
 
     def test_overlay_skill_overrides_base_on_name_collision(
         self, tmp_path: Path
@@ -441,10 +316,9 @@ class TestInstallSkillsGating:
         self._make_skill(overlay_dir, "collide", "# Collide\nOVERLAY-COLLIDE\n")
         self._make_skill(overlay_dir, "overlay-only", "# Overlay\nOVL\n")
         agents_dir = tmp_path / "agents"
-        vars_path = tmp_path / "vars.json"
 
         managed = _install_skills(
-            [overlay_dir, base_dir], agents_dir / "skills", "claude-code", vars_path
+            [overlay_dir, base_dir], agents_dir / "skills", "claude-code"
         )
 
         collide = agents_dir / "skills" / "collide"
@@ -471,7 +345,6 @@ class TestInstallSkillsGating:
             [tmp_path / "overlay", tmp_path / "base"],
             tmp_path / "agents" / "skills",
             "claude-code",
-            tmp_path / "vars.json",
         )
 
         skill = tmp_path / "agents" / "skills" / "s"
@@ -492,7 +365,6 @@ class TestLiveHandoffInstall:
             [self.SKILLS],
             tmp_path / "agents" / "skills",
             agent,
-            prompts_dir("llm_prompts") / agent / "vars.json",
         )
         return tmp_path / "agents" / "skills" / "handoff"
 
@@ -506,9 +378,9 @@ class TestLiveHandoffInstall:
         assert "HANDOFF-ACK" in (installed / "live.md").read_text(encoding="utf-8")
 
     @pytest.mark.parametrize(
-        ("agent", "new_session_only"), [("claude-code", False), ("pi", True)]
+        ("agent", "new_session_only"), [("claude-code", True), ("pi", True)]
     )
-    def test_only_pi_limits_live_handoff_to_new_sessions(
+    def test_compact_now_frontends_limit_live_handoff_to_new_sessions(
         self, tmp_path: Path, herdr_stub: Path, agent: str, new_session_only: bool
     ) -> None:
         text = (self._install(tmp_path, agent) / "SKILL.md").read_text(encoding="utf-8")
@@ -516,9 +388,9 @@ class TestLiveHandoffInstall:
         assert ("when starting a new session," in text) is new_session_only
 
     @pytest.mark.parametrize(
-        ("agent", "names_compact_now"), [("claude-code", False), ("pi", True)]
+        ("agent", "names_compact_now"), [("claude-code", True), ("pi", True)]
     )
-    def test_only_pi_names_the_compact_now_tool(
+    def test_compact_now_frontends_name_the_compact_now_tool(
         self, tmp_path: Path, herdr_stub: Path, agent: str, names_compact_now: bool
     ) -> None:
         text = (self._install(tmp_path, agent) / "SKILL.md").read_text(encoding="utf-8")
@@ -609,26 +481,6 @@ class TestInstallPluginSkills:
 
         assert (agents_dir / "skills" / "gated").exists() is False
         assert "gated" not in managed
-
-    @pytest.mark.parametrize(
-        "gate", ["load_when: tool:sometool", "requires_command: sometool"]
-    )
-    def test_target_load_when_overrides_load_when(
-        self, tmp_path: Path, gate: str
-    ) -> None:
-        src = self._make_skill(
-            tmp_path / "checkout", "gated", f"---\n{gate}\npi_load_when: []\n---\n"
-        )
-
-        with patch("llm_prompts.install.shutil.which", return_value=None):
-            installed = {
-                agent: _install_plugin_skills(
-                    [("gated", src, {})], tmp_path / agent / "skills", agent, set()
-                )
-                for agent in ("pi", "claude-code")
-            }
-
-        assert installed == {"pi": {"gated"}, "claude-code": set()}
 
     def test_invalid_condition_skips_skill(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
@@ -816,31 +668,24 @@ class TestMaterializeBuiltinSkill:
             (skill_dir / extra).write_text("extra", encoding="utf-8")
         return skill_dir
 
-    def _write_vars(self, tmp_path: Path, variables: dict[str, str]) -> Path:
-        path = tmp_path / "vars.json"
-        path.write_text(json.dumps(variables), encoding="utf-8")
-        return path
-
     def test_skill_md_variables_substituted(self, tmp_path: Path) -> None:
         src = self._make_skill(
-            tmp_path / "src", "session-end", "# Session end\n\n{{TOOL_COMPLETE}}.\n"
+            tmp_path / "src", "session-end", "# Session end\n\n{{AGENT}}.\n"
         )
         dest = tmp_path / "dest" / "session-end"
-        vars_path = self._write_vars(tmp_path, {"TOOL_COMPLETE": "mark done"})
 
-        _materialize_builtin_skill(src, dest, vars_path, set())
+        _materialize_builtin_skill(src, dest, set(), Pi.name)
 
         content = (dest / "SKILL.md").read_text(encoding="utf-8")
-        assert "mark done." in content
-        assert "{{TOOL_COMPLETE}}" not in content
+        assert f"{Pi.name}." in content
+        assert "{{AGENT}}" not in content
 
     def test_unreplaced_variable_left_to_the_size_guard(self, tmp_path: Path) -> None:
         src = self._make_skill(tmp_path / "src", "leaky", "# Leaky\n\n{{MISSING}}.\n")
         dest = tmp_path / "dest" / "leaky"
-        vars_path = self._write_vars(tmp_path, {})
 
         with patch("llm_prompts.install.log") as mock_log:
-            _materialize_builtin_skill(src, dest, vars_path, set())
+            _materialize_builtin_skill(src, dest, set())
 
         assert not any("MISSING" in str(call.args) for call in mock_log.call_args_list)
 
@@ -848,12 +693,11 @@ class TestMaterializeBuiltinSkill:
         src = self._make_skill(
             tmp_path / "src",
             "session-end",
-            "---\nname: session-end\ndescription: Wrap up.\n---\n\n{{TOOL_COMPLETE}}.\n",
+            "---\nname: session-end\ndescription: Wrap up.\n---\n\n{{AGENT}}.\n",
         )
         dest = tmp_path / "dest" / "session-end"
-        vars_path = self._write_vars(tmp_path, {"TOOL_COMPLETE": "mark done"})
 
-        _materialize_builtin_skill(src, dest, vars_path, set())
+        _materialize_builtin_skill(src, dest, set(), Pi.name)
 
         content = (dest / "SKILL.md").read_text(encoding="utf-8")
         assert "name: session-end" in content
@@ -869,9 +713,8 @@ class TestMaterializeBuiltinSkill:
         dest = tmp_path / "dest" / "handoff"
         dest.mkdir(parents=True)
         (dest / "live.md").symlink_to(part)
-        vars_path = self._write_vars(tmp_path, {"AGENT": "pi"})
 
-        _materialize_builtin_skill(src, dest, vars_path, set())
+        _materialize_builtin_skill(src, dest, set(), Pi.name)
 
         assert not (dest / "live.md").is_symlink()
         assert (dest / "live.md").read_text(encoding="utf-8") == "pi step\n"
@@ -885,9 +728,8 @@ class TestMaterializeBuiltinSkill:
         part = src / "parts" / "live.md"
         part.write_text('{% if AGENT == "pi" %}pi{% else %}other{% endif %}\n')
         dest = tmp_path / "dest" / "handoff"
-        vars_path = self._write_vars(tmp_path, {"AGENT": "pi"})
 
-        _materialize_builtin_skill(src, dest, vars_path, set())
+        _materialize_builtin_skill(src, dest, set(), Pi.name)
 
         rendered = dest / "parts" / "live.md"
         assert not rendered.is_symlink()
@@ -901,9 +743,8 @@ class TestMaterializeBuiltinSkill:
         )
         (src / "part.md").write_text("see {{SKILL_DIR}}/y.md\n", encoding="utf-8")
         dest = tmp_path / "dest" / "tidy-code"
-        vars_path = self._write_vars(tmp_path, {})
 
-        _materialize_builtin_skill(src, dest, vars_path, set())
+        _materialize_builtin_skill(src, dest, set())
 
         assert (dest / "SKILL.md").read_text(encoding="utf-8") == f'run "{dest}/x.py"\n'
         assert (dest / "part.md").read_text(encoding="utf-8") == f"see {dest}/y.md\n"
@@ -912,9 +753,8 @@ class TestMaterializeBuiltinSkill:
         src = self._make_skill(tmp_path / "src", "afk", "read {{SKILL_DIR}}/local.md\n")
         (src / "part.md").write_text("run {{SKILL_DIR}}/x.py\n", encoding="utf-8")
         dest = tmp_path / "dest" / "afk"
-        vars_path = self._write_vars(tmp_path, {"AGENT": "pi"})
 
-        _materialize_builtin_skill(src, dest, vars_path, set())
+        _materialize_builtin_skill(src, dest, set(), Pi.name)
 
         assert (dest / "SKILL.md").read_text(
             encoding="utf-8"
@@ -925,10 +765,9 @@ class TestMaterializeBuiltinSkill:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         src = self._make_skill(tmp_path / "src", "tidy-code", "{{SKILL_DIR}}/x.py\n")
-        vars_path = self._write_vars(tmp_path, {})
         monkeypatch.chdir(tmp_path)
 
-        _materialize_builtin_skill(src, Path("dest") / "tidy-code", vars_path, set())
+        _materialize_builtin_skill(src, Path("dest") / "tidy-code", set())
 
         assert (tmp_path / "dest" / "tidy-code" / "SKILL.md").read_text(
             encoding="utf-8"
@@ -939,9 +778,8 @@ class TestMaterializeBuiltinSkill:
             tmp_path / "src", "tidy-code", "# Tidy code\n", "reference.txt"
         )
         dest = tmp_path / "dest" / "tidy-code"
-        vars_path = self._write_vars(tmp_path, {})
 
-        _materialize_builtin_skill(src, dest, vars_path, set())
+        _materialize_builtin_skill(src, dest, set())
 
         sibling = dest / "reference.txt"
         assert sibling.is_symlink()
@@ -953,9 +791,8 @@ class TestMaterializeBuiltinSkill:
         src = self._make_skill(tmp_path / "src", "tidy-code", "# Tidy code\n")
         (src / "check.py").write_text("print('ok')\n", encoding="utf-8")
         dest = tmp_path / "dest" / "tidy-code"
-        vars_path = self._write_vars(tmp_path, {})
 
-        _materialize_builtin_skill(src, dest, vars_path, set())
+        _materialize_builtin_skill(src, dest, set())
 
         completed = subprocess.run(
             [sys.executable, str(dest / "check.py")],
@@ -964,17 +801,6 @@ class TestMaterializeBuiltinSkill:
             check=True,
         )
         assert completed.stdout.strip() == "ok"
-
-    def test_missing_vars_file_defaults_to_no_substitution(
-        self, tmp_path: Path
-    ) -> None:
-        src = self._make_skill(tmp_path / "src", "session-end", "{{TOOL_COMPLETE}}.\n")
-        dest = tmp_path / "dest" / "session-end"
-
-        _materialize_builtin_skill(src, dest, tmp_path / "missing-vars.json", set())
-
-        content = (dest / "SKILL.md").read_text(encoding="utf-8")
-        assert "{{TOOL_COMPLETE}}" in content
 
 
 class TestMainValidatesPlugins:
@@ -1252,7 +1078,7 @@ class TestCompanionToolOutput:
             ),
             patch("llm_prompts.install.log") as mock_log,
         ):
-            try_install_memory_pi()
+            try_install_memory_for(Pi)
         return [(call.args[0], call.args[1]) for call in mock_log.call_args_list]
 
     def test_output_is_shown_only_with_verbose(
@@ -1299,7 +1125,7 @@ class TestUserWideBinaries:
     ) -> None:
         _, user_bin = venv_and_user_bins
 
-        try_install_hooks_claude_code()
+        try_install_hooks_for(ClaudeCode)
 
         assert fake_subprocess.commands == [
             [str(user_bin / "fai-hooks"), "install", "claude-code"]
@@ -1314,7 +1140,7 @@ class TestUserWideBinaries:
         binary = str(user_bin / "fai-memory")
 
         with patch("llm_prompts.install._memory_service_exists", return_value=False):
-            try_install_memory_claude_code()
+            try_install_memory_for(ClaudeCode)
 
         assert fake_subprocess.commands == [
             [binary, "install", "claude-code"],
@@ -1330,8 +1156,8 @@ class TestUserWideBinaries:
         venv_bin, _ = venv_and_user_bins
         monkeypatch.setenv("PATH", str(venv_bin))
 
-        try_install_hooks_claude_code()
-        try_install_memory_claude_code()
+        try_install_hooks_for(ClaudeCode)
+        try_install_memory_for(ClaudeCode)
 
         assert fake_subprocess.commands == []
 
@@ -1356,7 +1182,7 @@ class TestUserWideBinaries:
     ) -> None:
         _, user_bin = venv_and_user_bins
 
-        failed = try_install_hooks_pi()
+        failed = try_install_hooks_for(Pi)
 
         assert not failed
         assert fake_subprocess.commands == [
@@ -1372,7 +1198,7 @@ class TestUserWideBinaries:
         venv_bin, _ = venv_and_user_bins
         monkeypatch.setenv("PATH", str(venv_bin))
 
-        failed = try_install_hooks_pi()
+        failed = try_install_hooks_for(Pi)
 
         assert not failed
         assert fake_subprocess.commands == []
@@ -2039,15 +1865,15 @@ class TestCarryForward:
 class TestInstallContentSkipSet:
     def test_only_over_limit_linked_rule_is_removed(self, tmp_path: Path) -> None:
         root = tmp_path / "prompts"
-        rule_src = _make_rule(root / "claude-code" / "rules", "a.md", "over the limit")
-        other_src = _make_rule(root / "claude-code" / "rules", "b.md", "fits")
+        rule_src = _make_rule(root / Kiro.name / "rules", "a.md", "over the limit")
+        other_src = _make_rule(root / Kiro.name / "rules", "b.md", "fits")
         dest_dir = tmp_path / "dest" / "rules"
         dest_dir.mkdir(parents=True)
         dest, other = dest_dir / "a.md", dest_dir / "b.md"
         dest.symlink_to(rule_src)
         other.symlink_to(other_src)
         agent = _Agent(
-            name="claude-code", root_dir=root, dirs={"claude-code": {"rules": dest_dir}}
+            name=Kiro.name, root_dir=root, dirs={Kiro.name: {"rules": dest_dir}}
         )
 
         agent.install_rules(
@@ -2057,7 +1883,7 @@ class TestInstallContentSkipSet:
             skip_set=_AllExcept(
                 frozenset(), over_limit=frozenset({rule_src.resolve()})
             ),
-            previous_manifest={"claude-code": {"files": [str(dest), str(other)]}},
+            previous_manifest={Kiro.name: {"files": [str(dest), str(other)]}},
         )
 
         assert not os.path.lexists(dest)
@@ -2073,7 +1899,7 @@ class TestInstallContentSkipSet:
         dest = dest_dir / "a.md"
         dest.write_text("old content", encoding="utf-8")
         agent = _Agent(
-            name="claude-code", root_dir=root, dirs={"claude-code": {"rules": dest_dir}}
+            name=Kiro.name, root_dir=root, dirs={Kiro.name: {"rules": dest_dir}}
         )
 
         agent.install_rules(
@@ -2095,9 +1921,9 @@ class TestInstallContentSkipSet:
         dest = dest_dir / "a.md"
         dest.write_text("old content", encoding="utf-8")
         agent = _Agent(
-            name="claude-code",
+            name=Kiro.name,
             root_dir=root,
-            dirs={"claude-code": {"workflows": dest_dir}},
+            dirs={Kiro.name: {"workflows": dest_dir}},
         )
 
         _install_content(
@@ -2117,14 +1943,14 @@ class TestInstallContentSkipSet:
         shared = root / "shared" / "rules"
         shared.mkdir(parents=True)
         specific_src = _make_rule(
-            root / "claude-code" / "rules", "specific.md", "new specific"
+            root / Kiro.name / "rules", "specific.md", "new specific"
         )
         dest_dir = tmp_path / "dest" / "rules"
         dest_dir.mkdir(parents=True)
         dest = dest_dir / "specific.md"
         dest.write_text("old specific", encoding="utf-8")
         agent = _Agent(
-            name="claude-code", root_dir=root, dirs={"claude-code": {"rules": dest_dir}}
+            name=Kiro.name, root_dir=root, dirs={Kiro.name: {"rules": dest_dir}}
         )
 
         _install_content(
@@ -2150,10 +1976,10 @@ class TestInstallContentSkipSet:
         dest = dest_dir / "a.md"
         dest.write_text("old content", encoding="utf-8")
         agent = _Agent(
-            name="claude-code", root_dir=root, dirs={"claude-code": {"rules": dest_dir}}
+            name=Kiro.name, root_dir=root, dirs={Kiro.name: {"rules": dest_dir}}
         )
         previous_manifest: dict[str, AgentManifest] = {
-            "claude-code": {"files": [str(dest)]}
+            Kiro.name: {"files": [str(dest)]}
         }
 
         managed = agent.install_rules(
@@ -2167,7 +1993,7 @@ class TestInstallContentSkipSet:
         assert "a.md" in managed
 
         _cleanup_stale(
-            "claude-code",
+            Kiro.name,
             [str(dest_dir / name) for name in managed],
             previous_manifest,
         )
@@ -2181,7 +2007,7 @@ class TestInstallContentSkipSet:
         rule_src = _make_rule(shared, "a.md", "new content")
         dest_dir = tmp_path / "dest" / "rules"
         agent = _Agent(
-            name="claude-code", root_dir=root, dirs={"claude-code": {"rules": dest_dir}}
+            name=Kiro.name, root_dir=root, dirs={Kiro.name: {"rules": dest_dir}}
         )
 
         managed = agent.install_rules(
@@ -2189,7 +2015,7 @@ class TestInstallContentSkipSet:
             [],
             [],
             skip_set=frozenset({rule_src.resolve()}),
-            previous_manifest={"claude-code": {"files": []}},
+            previous_manifest={Kiro.name: {"files": []}},
         )
 
         assert "a.md" not in managed
@@ -2201,10 +2027,8 @@ class TestInstallContentSkipSet:
         _make_rule(shared, "a.md", "current content")
         dest_dir = tmp_path / "dest" / "rules"
         agent = _Agent(
-            name="claude-code", root_dir=root, dirs={"claude-code": {"rules": dest_dir}}
+            name=Kiro.name, root_dir=root, dirs={Kiro.name: {"rules": dest_dir}}
         )
-        agent.vars_path().parent.mkdir(parents=True)
-        agent.vars_path().write_text("{}", encoding="utf-8")
 
         managed = agent.install_rules(
             shared, [], [], skip_set=frozenset(), previous_manifest={}
@@ -2225,13 +2049,11 @@ class TestInstallSkillsSkipSet:
         installed_skill_dir = agents_dir / "skills" / "my-skill"
         installed_skill_dir.mkdir(parents=True)
         (installed_skill_dir / "SKILL.md").write_text("# Old\n", encoding="utf-8")
-        vars_path = tmp_path / "vars.json"
 
         managed = _install_skills(
             [skills_src],
             agents_dir / "skills",
             "test-agent",
-            vars_path,
             skip_set=frozenset({skill_md.resolve()}),
             previous_manifest={"test-agent": {"files": [str(installed_skill_dir)]}},
         )
@@ -2256,7 +2078,6 @@ class TestInstallSkillsSkipSet:
             [skill_dir.parent],
             agents_dir / "skills",
             "test-agent",
-            tmp_path / "vars.json",
             skip_set=frozenset({part.resolve()}),
             previous_manifest={"test-agent": {"files": [str(installed_skill_dir)]}},
         )
@@ -2286,7 +2107,6 @@ class TestInstallSkillsSkipSet:
             [overlay.parent, base.parent],
             agents_dir / "skills",
             "test-agent",
-            tmp_path / "vars.json",
             skip_set=frozenset({shadowed.resolve()}),
             previous_manifest={"test-agent": {"files": [str(installed_skill_dir)]}},
         )
@@ -2373,7 +2193,6 @@ class TestStripGatingKeys:
             "description: A thing\n"
             "roles: lead\n"
             'category: "Cline Core"\n'
-            "exclude_targets: codex\n"
             "---\n"
             "\n"
             "# Body\n"
@@ -2398,7 +2217,7 @@ class TestInstallLinked:
             tmp_path / "src", "rule.md", "---\nload_when: env:MY_FLAG\n---\n\n# Body\n"
         )
         dest = tmp_path / "dest" / "rule.md"
-        _install_linked(src, dest, _make_rule(tmp_path, "vars.json", "{}"), "rule")
+        _install_linked(src, dest, "rule", "files", Kiro.name)
         installed = dest.read_text(encoding="utf-8")
         assert not installed.startswith("---")
         assert "# Body" in installed
@@ -2406,7 +2225,7 @@ class TestInstallLinked:
     def test_non_gating_frontmatter_preserved_verbatim(self, tmp_path: Path) -> None:
         src = _make_rule(tmp_path / "src", "wf.md", _NON_GATING_FRONTMATTER)
         dest = tmp_path / "dest" / "wf.md"
-        _install_linked(src, dest, _make_rule(tmp_path, "vars.json", "{}"), "wf")
+        _install_linked(src, dest, "wf", "files", Kiro.name)
         assert dest.read_text(encoding="utf-8") == _NON_GATING_FRONTMATTER
 
     def test_mixed_frontmatter_keeps_only_non_gating(self, tmp_path: Path) -> None:
@@ -2421,7 +2240,7 @@ class TestInstallLinked:
         )
         src = _make_rule(tmp_path / "src", "rule.md", body)
         dest = tmp_path / "dest" / "rule.md"
-        _install_linked(src, dest, _make_rule(tmp_path, "vars.json", "{}"), "rule")
+        _install_linked(src, dest, "rule", "files", Kiro.name)
         installed = dest.read_text(encoding="utf-8")
         assert "load_when" not in installed
         assert "description: A thing" in installed
@@ -2431,7 +2250,7 @@ class TestInstallLinked:
         body = "# Body\n\nsome text\n"
         src = _make_rule(tmp_path / "src", "rule.md", body)
         dest = tmp_path / "dest" / "rule.md"
-        _install_linked(src, dest, _make_rule(tmp_path, "vars.json", "{}"), "rule")
+        _install_linked(src, dest, "rule", "files", Kiro.name)
         assert dest.read_text(encoding="utf-8") == body
 
 
@@ -2447,7 +2266,7 @@ class TestInstallLinkedSkipsUnchanged:
         src = _make_rule(tmp_path / "src", "rule.md", "# Body\n")
         dest = _make_rule(tmp_path / "dest", "rule.md", "# Body\n")
 
-        _install_linked(src, dest, _make_rule(tmp_path, "vars.json", "{}"), "rule")
+        _install_linked(src, dest, "rule", "files", Kiro.name)
 
         written.assert_not_called()
 
@@ -2459,7 +2278,7 @@ class TestInstallLinkedSkipsUnchanged:
         dest.parent.mkdir()
         dest.symlink_to(src)
 
-        _install_linked(src, dest, _make_rule(tmp_path, "vars.json", "{}"), "rule")
+        _install_linked(src, dest, "rule", "files", Kiro.name)
 
         written.assert_not_called()
         assert dest.is_symlink()
@@ -2494,25 +2313,17 @@ class TestRenderedAndLinkedContentEquivalence:
         src = _make_rule(
             tmp_path / "src", "rule.md", "---\ndescription: A rule.\n---\n\nBody.\n"
         )
-        vars_path = tmp_path / "vars.json"
-        vars_path.write_text("{}", encoding="utf-8")
         dest = tmp_path / "dest" / "rule.md"
 
-        _install_rendered(src, dest, vars_path, "claude-code", "rule")
+        _install_rendered(src, dest, "claude-code", "rule")
 
-        assert dest.read_text(encoding="utf-8") == _rendered_content(
-            src, vars_path, "claude-code"
-        )
+        assert dest.read_text(encoding="utf-8") == _rendered_content(src, "claude-code")
 
     def test_unreplaced_variable_left_to_the_size_guard(self, tmp_path: Path) -> None:
         src = _make_rule(tmp_path / "src", "rule.md", "# Rule\n\n{{MISSING}}.\n")
-        vars_path = tmp_path / "vars.json"
-        vars_path.write_text("{}", encoding="utf-8")
 
         with patch("llm_prompts.install.log") as mock_log:
-            _install_rendered(
-                src, tmp_path / "rule.md", vars_path, "claude-code", "rule"
-            )
+            _install_rendered(src, tmp_path / "rule.md", "claude-code", "rule")
 
         assert not any("MISSING" in str(call.args) for call in mock_log.call_args_list)
 
@@ -2522,8 +2333,6 @@ class TestRenderedAndLinkedContentEquivalence:
         src = _make_rule(
             tmp_path / "src", "rule.md", "---\ndescription: A.\n---\n\nNew.\n"
         )
-        vars_path = tmp_path / "vars.json"
-        vars_path.write_text("{}", encoding="utf-8")
         dest = tmp_path / "dest" / "rule.md"
         dest.parent.mkdir()
         dest.write_text("old\n", encoding="utf-8")
@@ -2535,7 +2344,7 @@ class TestRenderedAndLinkedContentEquivalence:
             raise OSError("disk full")
 
         with patch.object(Path, "write_text", write_partial_then_fail):
-            _install_rendered(src, dest, vars_path, "claude-code", "rule")
+            _install_rendered(src, dest, "claude-code", "rule")
 
         assert dest.read_text(encoding="utf-8") == "old\n"
         assert dest.stat().st_mode & 0o777 == 0o640
@@ -2551,20 +2360,16 @@ class TestRenderedAndLinkedContentEquivalence:
         )
         dest = tmp_path / "dest" / "shell.md"
 
-        _install_linked(src, dest, _make_rule(tmp_path, "vars.json", "{}"), "shell")
+        _install_linked(src, dest, "shell", "files", Kiro.name)
 
-        assert dest.read_text(encoding="utf-8") == _linked_content(
-            src, tmp_path / "vars.json"
-        )
+        assert dest.read_text(encoding="utf-8") == _linked_content(src, Kiro.name)
 
 
 class TestRenderForKiro:
     def _render(self, tmp_path: Path, template_body: str) -> str:
         template = tmp_path / "rule.md"
         template.write_text(template_body, encoding="utf-8")
-        vars_file = tmp_path / "vars.json"
-        vars_file.write_text("{}", encoding="utf-8")
-        return render_template(str(template), str(vars_file), "kiro")
+        return render_template(str(template), "kiro")
 
     def test_no_frontmatter_body_only(self, tmp_path: Path) -> None:
         output = self._render(tmp_path, "# Rule\n\nbody\n")
@@ -2573,14 +2378,14 @@ class TestRenderForKiro:
         assert output.endswith("\n")
 
     def test_always_inclusion(self, tmp_path: Path) -> None:
-        output = self._render(tmp_path, "---\nkiro_inclusion: always\n---\n\n# Rule\n")
+        output = self._render(tmp_path, "---\ninclusion: always\n---\n\n# Rule\n")
         assert output.startswith("---\ninclusion: always\n---")
         assert output.endswith("\n")
 
     def test_manual_inclusion_omits_extras(self, tmp_path: Path) -> None:
         output = self._render(
             tmp_path,
-            "---\nkiro_inclusion: manual\ndescription: some text\n---\n\n# Rule\n",
+            "---\ninclusion: manual\ndescription: some text\n---\n\n# Rule\n",
         )
         assert "inclusion: manual" in output
         assert "name:" not in output
@@ -2591,8 +2396,7 @@ class TestRenderForKiro:
     def test_filematch_single_pattern(self, tmp_path: Path) -> None:
         output = self._render(
             tmp_path,
-            "---\nkiro_inclusion: fileMatch\n"
-            "kiro_file_match_pattern: '**/*.py'\n---\n\n# Rule\n",
+            "---\ninclusion: fileMatch\nsoft_paths: '**/*.py'\n---\n\n# Rule\n",
         )
         assert "inclusion: fileMatch" in output
         assert "fileMatchPattern: '**/*.py'" in output
@@ -2602,8 +2406,8 @@ class TestRenderForKiro:
     def test_filematch_multi_pattern(self, tmp_path: Path) -> None:
         output = self._render(
             tmp_path,
-            "---\nkiro_inclusion: fileMatch\n"
-            "kiro_file_match_pattern: '**/*.py, **/*.pyi'\n---\n\n# Rule\n",
+            "---\ninclusion: fileMatch\n"
+            "soft_paths: '**/*.py, **/*.pyi'\n---\n\n# Rule\n",
         )
         assert "inclusion: fileMatch" in output
         assert "fileMatchPattern: ['**/*.py', '**/*.pyi']" in output
@@ -2612,7 +2416,7 @@ class TestRenderForKiro:
     def test_auto_inclusion_with_name_and_description(self, tmp_path: Path) -> None:
         output = self._render(
             tmp_path,
-            "---\nkiro_inclusion: auto\nname: subagents\n"
+            "---\ninclusion: auto\nname: subagents\n"
             "description: some text\n---\n\n# Rule\n",
         )
         assert "inclusion: auto" in output
@@ -2625,9 +2429,7 @@ class TestPathsScoping:
     def _render(self, tmp_path: Path, template_body: str, target: str) -> str:
         template = tmp_path / "rule.md"
         template.write_text(template_body, encoding="utf-8")
-        vars_file = tmp_path / "vars.json"
-        vars_file.write_text("{}", encoding="utf-8")
-        return render_template(str(template), str(vars_file), target)
+        return render_template(str(template), target)
 
     def test_claude_code_emits_paths_as_yaml_list(self, tmp_path: Path) -> None:
         output = self._render(
@@ -2664,7 +2466,7 @@ class TestPathsScoping:
     def test_kiro_explicit_inclusion_overrides_paths(self, tmp_path: Path) -> None:
         output = self._render(
             tmp_path,
-            "---\nkiro_inclusion: manual\npaths: '**/*.py'\n---\n\n# Rule\n",
+            "---\ninclusion: manual\npaths: '**/*.py'\n---\n\n# Rule\n",
             "kiro",
         )
         assert "inclusion: manual" in output
@@ -2698,9 +2500,7 @@ class TestShippedTestingRule:
         return [p.strip() for p in frontmatter["paths"].split(",") if p.strip()]
 
     def _render(self, tmp_path: Path, target: str) -> str:
-        vars_file = tmp_path / "vars.json"
-        vars_file.write_text("{}", encoding="utf-8")
-        return render_template(str(self.RULE), str(vars_file), target)
+        return render_template(str(self.RULE), target)
 
     def test_claude_code_scopes_every_glob(self, tmp_path: Path) -> None:
         output = self._render(tmp_path, "claude-code")
@@ -2754,13 +2554,11 @@ class TestShippedCodingShellRule:
         expected: str,
         code_mode: dict[str, str],
     ) -> None:
-        vars_file = tmp_path / "vars.json"
-        vars_file.write_text(json.dumps({"AGENT": target}), encoding="utf-8")
         with (
             patch.dict("os.environ", code_mode, clear=True),
             patch.object(Path, "home", return_value=tmp_path),
         ):
-            lines = render_template(str(self.RULE), str(vars_file), target).splitlines()
+            lines = render_template(str(self.RULE), target).splitlines()
 
         assert expected in lines
 
@@ -2769,14 +2567,12 @@ class TestCodingShellProcessLines:
     RULE = TestShippedCodingShellRule.RULE
     LINE = "A `process` regex pattern is a JavaScript RegExp"
 
-    def _render(self, tmp_path: Path, target: str, agent: str | None = None) -> str:
-        vars_file = tmp_path / "vars.json"
-        vars_file.write_text(json.dumps({"AGENT": agent or target}), encoding="utf-8")
+    def _render(self, tmp_path: Path, target: str) -> str:
         with (
             patch.dict("os.environ", {}, clear=True),
             patch.object(Path, "home", return_value=tmp_path),
         ):
-            return render_template(str(self.RULE), str(vars_file), target)
+            return render_template(str(self.RULE), target)
 
     def test_the_process_lines_follow_the_background_process_capability(
         self, tmp_path: Path
@@ -2789,7 +2585,7 @@ class TestCodingShellProcessLines:
             capabilities = frozenset({FrontendCapability.PROCESS_TOOL})
 
         with patch("llm_prompts.frontends.get", return_value=Fake):
-            output = self._render(tmp_path, Pi.name, "fake")
+            output = self._render(tmp_path, Pi.name)
 
         assert self.LINE in output
         assert "Run a long command through `process`" in output
@@ -2804,7 +2600,7 @@ class TestCodingShellProcessLines:
             capabilities = frozenset[FrontendCapability]()
 
         with patch("llm_prompts.frontends.get", return_value=Fake):
-            output = self._render(tmp_path, Pi.name, "fake")
+            output = self._render(tmp_path, Pi.name)
 
         assert self.LINE not in output
 
@@ -4209,7 +4005,7 @@ class TestSymlinkedHomePaths:
         files = [str(alias / "agents" / "x.md"), str(alias / "rules" / "r.md")]
 
         found = _previous_pi_bundle_files(
-            {_PI_FRONTEND: {"files": files}}, real / "agents", real / "AGENTS.md"
+            {_PI_FRONTEND: {"files": files}}, real / "agents", real
         )
 
         assert found == files

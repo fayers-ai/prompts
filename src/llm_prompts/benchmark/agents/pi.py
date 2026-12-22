@@ -12,7 +12,9 @@ from datetime import datetime
 from importlib import resources
 from pathlib import Path
 
+from fai_core.definitions.ai.frontends.pi import Pi
 from fai_core.definitions.ai.model_providers.amazon_bedrock import AmazonBedrock
+from llm_prompts import frontends
 from llm_prompts.benchmark.agents.adapter import (
     GUARD_ARGV,
     USER_ARGV,
@@ -56,7 +58,7 @@ BUILTIN_TOOLS = {
 }
 FAILED_STOP_REASONS = {"error", "aborted"}
 HOOK_MESSAGE_TYPE = "cline-hooks"
-DELEGATION_TOOLS = ("fork", "fork_resume", "fork_steer", "fork_cancel", "fork_list")
+DELEGATION_TOOLS = "fork,fork_resume,fork_steer,fork_cancel,fork_list"
 FORK_MODE = "warm-fork"
 FORK_SUMMARY_MODE = "warm-fork-summary"
 FEATURE_OFF_ENV = {
@@ -175,7 +177,7 @@ LIST_MODELS_TIMEOUT_S = 60
 def _listed_models(query: str, timeout_s: int) -> list[tuple[str, str]]:
     """Return the (provider, model) rows pi's built-in providers list for ``query``, best match first."""
     listing = subprocess.run(
-        ["pi", "-ne", "--offline", "--list-models", query],
+        [Pi.cli().binary, "-ne", "--offline", "--list-models", query],
         capture_output=True,
         text=True,
         check=False,
@@ -224,7 +226,7 @@ def _pi_default_model() -> str:
 
 
 class PiAdapter:
-    template_name = "pi"
+    template_name = Pi.name
     cumulative_cost = False
     shared_dirs: tuple[Path, ...] = (Path(".pi/agent/npm"), Path(".npm"))
     git_packages: Path | None = Path(".pi/agent/git")
@@ -317,7 +319,7 @@ class PiAdapter:
 
     def judge_argv(self, system_prompt: str) -> list[str]:
         return [
-            "pi", "-p", "--mode", "json", "--no-session", "-nt", "-ne", "-ns", "-nc", "--no-mcp",
+            Pi.cli().binary, "-p", "--mode", "json", "--no-session", "-nt", "-ne", "-ns", "-nc", "--no-mcp",
             "--offline", "--thinking", "off", "--system-prompt", system_prompt,
         ]  # fmt: skip
 
@@ -334,7 +336,7 @@ class PiAdapter:
     def sets_up_provider(self, prompts: Path) -> bool:
         """Return whether the overlay's pi settings choose a default model provider."""
         return "defaultProvider" in read_json(
-            prompts / "pi" / "settings.json", strict=False
+            frontends.source_dir(prompts, Pi) / "settings.json", strict=False
         )
 
     def command(
@@ -350,16 +352,16 @@ class PiAdapter:
         else:
             fork = ["--fork", session.fork] if session.fork else []
             session_args = [*fork, "--session-id", session.id]
-        excluded = [] if scenario.delegation else DELEGATION_TOOLS
+        excluded = "" if scenario.delegation else DELEGATION_TOOLS
         return [
-            "pi",
+            Pi.cli().binary,
             "--mode",
             "json",
             "--model",
             model,
             *session_args,
             "--offline",
-            *(["--exclude-tools", ",".join(excluded)] if excluded else []),
+            *(["--exclude-tools", excluded] if excluded else []),
             scenario.prompt,
         ]
 

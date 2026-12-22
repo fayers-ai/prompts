@@ -10,6 +10,7 @@ import uuid
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 
+from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
 from llm_prompts.benchmark.agents.adapter import (
     GUARD_ARGV,
     USER_ARGV,
@@ -130,7 +131,7 @@ def _claude_settings(live: Path, home: Path) -> Path | None:
 
 
 class ClaudeAdapter:
-    template_name = "claude-code"
+    template_name = ClaudeCode.name
     default_model = "sonnet"
     judge_model = "haiku"
     user_model = "haiku"
@@ -208,7 +209,7 @@ class ClaudeAdapter:
 
     def judge_argv(self, system_prompt: str) -> list[str]:
         return [
-            "claude", "-p", "--output-format", "json", "--no-session-persistence", "--tools", "",
+            ClaudeCode.cli().binary, "-p", "--output-format", "json", "--no-session-persistence", "--tools", "",
             "--setting-sources", "", "--disable-slash-commands", "--strict-mcp-config",
             "--system-prompt", system_prompt,
         ]  # fmt: skip
@@ -231,7 +232,7 @@ class ClaudeAdapter:
         else:
             session_args = ["--session-id", _session_uuid(session.id)]
         return [
-            "claude",
+            ClaudeCode.cli().binary,
             "-p",
             scenario.prompt,
             *([] if scenario.delegation else ["--disallowedTools", DELEGATION_TOOLS]),

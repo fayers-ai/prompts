@@ -26,8 +26,11 @@ from cline_hooks.core.vocabulary import (
     CanonicalHook,
     CanonicalTool,
 )
-from cline_hooks.frontends.claude_code.protocol import ClaudeCodeProtocol
 from cline_hooks.frontends.kiro.protocol import KiroProtocol
+from fai_core import FrontendCapability
+
+from llm_prompts import frontends
+from llm_prompts.guards.gate import session_frontend
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -43,13 +46,14 @@ SUBAGENT_REPORT_SUFFIX = (
 
 DEFAULT_RESEARCH_TRACE_HEADER = "RESEARCH TRACE: MUST cite the lookups behind this turn's claims to the user, in ONE line only."
 
+USER_SEES_HOOK_OUTPUT_RESEARCH_TRACE_HEADER = (
+    "RESEARCH TRACE: MUST cite lookups behind this turn's claims, in ONE "
+    "line only - the user already sees this hook's raw output."
+)
+
 # Keyed by the frontend's Protocol class; a frontend with no entry gets the default, which
 # assumes nothing about where hook output surfaces.
 RESEARCH_TRACE_HEADERS: dict[type | None, str] = {
-    ClaudeCodeProtocol: (
-        "RESEARCH TRACE: MUST cite lookups behind this turn's claims, in ONE "
-        "line only - the user already sees this hook's raw output."
-    ),
     KiroProtocol: (
         "RESEARCH TRACE: MUST start your reply with a line break, then write ONE "
         "line in exactly this format, with no other text on that line: Sources: <tool> "
@@ -73,9 +77,13 @@ def research_trace_header(*, subagent: bool = False) -> str:
         declares none, with the report-repeat instruction for a subagent.
     """
     spec = get_protocol().frontend_spec
-    header = RESEARCH_TRACE_HEADERS.get(
-        spec.protocol if spec else None, DEFAULT_RESEARCH_TRACE_HEADER
-    )
+    frontend = frontends.load().get(session_frontend())
+    if frontend is not None and frontend.has(FrontendCapability.USER_SEES_HOOK_OUTPUT):
+        header = USER_SEES_HOOK_OUTPUT_RESEARCH_TRACE_HEADER
+    else:
+        header = RESEARCH_TRACE_HEADERS.get(
+            spec.protocol if spec else None, DEFAULT_RESEARCH_TRACE_HEADER
+        )
     return header + SUBAGENT_REPORT_SUFFIX if subagent else header
 
 

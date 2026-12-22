@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import ast
 import json
+from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
+import fai_core
 from fai_core import Frontend, FrontendCapability, InstallKind
 import pytest
+from support.frontends import new_frontend
 
-from llm_prompts import frontends, install
-from llm_prompts.install import AGENT_CLASSES
+from llm_prompts import frontends
+from llm_prompts.size import guard
 from llm_prompts.size.collection import _agent_bytes, _definition_bytes
 from llm_prompts.size.guard import ALLOWANCES_FILENAME, check, check_source
 from llm_prompts.size.limits import (
@@ -22,9 +26,9 @@ from llm_prompts.size.roles import agent_source_dirs, definition_source_dirs
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from pathlib import Path
 
-NEW = "futurefront"
+ROOT = Path(__file__).resolve().parents[2]
+REPORT_TESTS = "tests/test_size_report.py"
 
 
 def _role_bundles(frontend: type[Frontend]) -> bool:
@@ -41,46 +45,8 @@ def _neither(frontend: type[Frontend]) -> bool:
     )
 
 
-def _shipped_name(wanted: Callable[[type[Frontend]], bool]) -> str:
-    return next(name for name, f in frontends.load().items() if wanted(f))
-
-
-@pytest.fixture
-def register_new(monkeypatch: pytest.MonkeyPatch) -> Callable[[str], None]:
-    """Register a frontend that no size module has heard of.
-
-    It declares what the shipped frontend ``like`` declares. The install
-    helpers outside the size package only know shipped names, so they get the
-    new name mapped back to ``like``.
-    """
-
-    def register(like: str) -> None:
-        shipped = frontends.load()
-        new = type(
-            "New",
-            (Frontend,),
-            {
-                "name": NEW,
-                "display_name": "New",
-                "rules_label": "AGENTS.md",
-                "capabilities": shipped[like].capabilities,
-                "install_paths": shipped[like].install_paths,
-                "formats": shipped[like].formats,
-            },
-        )
-        monkeypatch.setattr(frontends, "load", lambda: {**shipped, NEW: new})
-        monkeypatch.setitem(AGENT_CLASSES, NEW, AGENT_CLASSES[like])
-        dirs, render = install._get_dirs, vars(install)["render_template"]
-        monkeypatch.setattr(install, "_get_dirs", lambda: {**dirs(), NEW: dirs()[like]})
-        monkeypatch.setitem(
-            vars(install),
-            "render_template",
-            lambda src, variables, target: render(
-                src, variables, like if target == NEW else target
-            ),
-        )
-
-    return register
+def _shipped(wanted: Callable[[type[Frontend]], bool]) -> type[Frontend]:
+    return next(f for f in frontends.load().values() if wanted(f))
 
 
 def _write(path: Path, content: str) -> Path:
@@ -89,8 +55,7 @@ def _write(path: Path, content: str) -> Path:
     return path
 
 
-def _make_tree(root: Path, target: str) -> None:
-    _write(root / target / "vars.json", json.dumps({"AGENT": target}))
+def _make_tree(root: Path) -> None:
     _write(root / "shared" / "rules" / "a.md", "# A\n\nAAA\n")
     _write(
         root / "shared" / "rules" / "b.md",
@@ -108,42 +73,54 @@ def _measured(root: Path, target: str, metric: str) -> set[str]:
     return {a.dest_name for a in result.artifacts if a.metric == metric}
 
 
-def test_new_role_bundle_frontend_gets_role_prompts_measured(
-    tmp_path: Path, register_new: Callable[[str], None]
+def test_checked_targets_are_the_registered_frontend_names(
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    register_new(_shipped_name(_role_bundles))
-    _make_tree(tmp_path, NEW)
+    new = new_frontend(monkeypatch)
 
-    assert _measured(tmp_path, NEW, PI_ROLE_PROMPT_BYTES) == {"lead", "helper.md"}
+    assert sorted(guard.CHECKED_TARGETS) == sorted(frontends.names())
+    assert guard.CHECKED_TARGETS.count(new.name) == 1
+
+
+def test_new_role_bundle_frontend_gets_role_prompts_measured(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    new = new_frontend(monkeypatch, like=_shipped(_role_bundles))
+    _make_tree(tmp_path)
+
+    assert _measured(tmp_path, new.name, PI_ROLE_PROMPT_BYTES) == {
+        "lead",
+        "helper.md",
+    }
 
 
 def test_new_agents_frontend_gets_agent_descriptions_measured(
-    tmp_path: Path, register_new: Callable[[str], None]
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    register_new(_shipped_name(_agents_only))
-    _make_tree(tmp_path, NEW)
+    new = new_frontend(monkeypatch, like=_shipped(_agents_only))
+    _make_tree(tmp_path)
 
-    assert _measured(tmp_path, NEW, AGENT_DESCRIPTION_CHARS) == {"helper.md"}
-    assert _measured(tmp_path, NEW, PI_ROLE_PROMPT_BYTES) == set()
-    assert _agent_bytes(tmp_path, [], NEW).total > 0
+    assert _measured(tmp_path, new.name, AGENT_DESCRIPTION_CHARS) == {"helper.md"}
+    assert _measured(tmp_path, new.name, PI_ROLE_PROMPT_BYTES) == set()
+    assert _agent_bytes(tmp_path, [], new.name).total > 0
 
 
 def test_new_frontend_without_agents_gets_no_agent_artifacts(
-    tmp_path: Path, register_new: Callable[[str], None]
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    register_new(_shipped_name(_neither))
-    _make_tree(tmp_path, NEW)
+    new = new_frontend(monkeypatch, like=_shipped(_neither))
+    _make_tree(tmp_path)
 
-    assert _measured(tmp_path, NEW, AGENT_DESCRIPTION_CHARS) == set()
-    assert _measured(tmp_path, NEW, PI_ROLE_PROMPT_BYTES) == set()
-    assert _agent_bytes(tmp_path, [], NEW).total == 0
+    assert _measured(tmp_path, new.name, AGENT_DESCRIPTION_CHARS) == set()
+    assert _measured(tmp_path, new.name, PI_ROLE_PROMPT_BYTES) == set()
+    assert _agent_bytes(tmp_path, [], new.name).total == 0
 
 
 def test_over_budget_rule_write_blocks_for_new_role_bundle_frontend(
-    tmp_path: Path, register_new: Callable[[str], None]
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    register_new(_shipped_name(_role_bundles))
-    _make_tree(tmp_path, NEW)
+    new = new_frontend(monkeypatch, like=_shipped(_role_bundles))
+    _make_tree(tmp_path)
     _write(
         tmp_path / ALLOWANCES_FILENAME,
         json.dumps({PI_ROLE_PROMPT_BYTES: {"helper.md": 100}}),
@@ -152,7 +129,7 @@ def test_over_budget_rule_write_blocks_for_new_role_bundle_frontend(
     content = "---\nroles: lead\n---\n\n# B\n\n" + ("B" * 100 + "\n") * 5
 
     with patch("llm_prompts.size.guard._own_root_dir", return_value=tmp_path):
-        result = check_source(source, content, targets=(NEW,))
+        result = check_source(source, content, targets=(new.name,))
 
     assert not result.passed
     assert [(v.metric, v.dest_name) for v in result.violations] == [
@@ -165,7 +142,7 @@ def test_every_shipped_frontend_is_measured_by_what_it_declares(
     tmp_path: Path, target: str
 ) -> None:
     definition = frontends.get(target)
-    _make_tree(tmp_path, target)
+    _make_tree(tmp_path)
 
     expected_roles = {"lead", "helper.md"} if _role_bundles(definition) else set()
     expected_agents = {"helper.md"} if _agents_only(definition) else set()
@@ -174,39 +151,57 @@ def test_every_shipped_frontend_is_measured_by_what_it_declares(
 
 
 def test_new_role_bundle_frontend_reads_its_own_agent_dir(
-    register_new: Callable[[str], None],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    register_new(_shipped_name(_role_bundles))
+    new = new_frontend(monkeypatch, like=_shipped(_role_bundles))
 
-    assert f"{NEW}/agents" in agent_source_dirs(NEW)
+    assert f"{new.name}/agents" in agent_source_dirs(new.name)
 
 
 def test_new_role_bundle_frontend_measures_files_in_its_own_agent_dir(
-    tmp_path: Path, register_new: Callable[[str], None]
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    register_new(_shipped_name(_role_bundles))
-    _make_tree(tmp_path, NEW)
+    new = new_frontend(monkeypatch, like=_shipped(_role_bundles))
+    _make_tree(tmp_path)
     _write(
-        tmp_path / NEW / "agents" / "own.md",
+        tmp_path / new.name / "agents" / "own.md",
         "---\nname: own\ndescription: Own agent.\n---\n\nBody.\n",
     )
 
     other = tmp_path / "other"
-    _make_tree(other, NEW)
+    _make_tree(other)
 
-    assert "own.md" in _measured(tmp_path, NEW, PI_ROLE_PROMPT_BYTES)
-    assert "own.md" in _measured(tmp_path, NEW, NO_LONG_LINES)
+    assert "own.md" in _measured(tmp_path, new.name, PI_ROLE_PROMPT_BYTES)
+    assert "own.md" in _measured(tmp_path, new.name, NO_LONG_LINES)
     assert (
-        _definition_bytes(tmp_path, [], NEW).total
-        > _definition_bytes(other, [], NEW).total
+        _definition_bytes(tmp_path, [], new.name).total
+        > _definition_bytes(other, [], new.name).total
     )
 
 
 def test_definition_dirs_put_overlay_before_base(tmp_path: Path) -> None:
     """An overlay's agent file is measured ahead of the base's, as install picks it."""
     base, overlay = tmp_path / "base", tmp_path / "overlay"
-    name = _shipped_name(_role_bundles)
+    name = _shipped(_role_bundles).name
     dirs = definition_source_dirs(base, [overlay], name)
     own = base / name / "agents"
     assert dirs.index(overlay / name / "agents") < dirs.index(own)
     assert dirs.index(overlay / "shared" / "agents") < dirs.index(own)
+
+
+def test_size_report_tests_name_targets_through_core_classes() -> None:
+    names = {d.name for d in fai_core.discover()} | set(frontends.names())
+    tree = ast.parse((ROOT / REPORT_TESTS).read_text())
+    scopes = [*ast.walk(tree)]
+    strings = [n.value for n in scopes if isinstance(n, ast.Constant)]
+    docs = [
+        ast.get_docstring(n, clean=False)
+        for n in scopes
+        if isinstance(n, ast.Module | ast.ClassDef | ast.FunctionDef)
+    ]
+    count = sum(s in names for s in strings if isinstance(s, str)) - sum(
+        d in names for d in docs
+    )
+
+    allowlist = json.loads((ROOT / ".github" / "name-check-allowlist.json").read_text())
+    assert count == allowlist.get(REPORT_TESTS, 0)

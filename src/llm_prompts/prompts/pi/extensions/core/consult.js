@@ -5,8 +5,13 @@ export const MOD_EXPERT_MODEL = "opus";
 export const NO_ANSWER_MESSAGE = "the expert gave no answer";
 export const EXPERT_PROMPT =
 	"You are an expert advisor. You see only the question and the evidence given, and you have no tools. Answer concisely and concretely. If the evidence is not enough, answer `need more evidence: <what>`.";
-export const CONSULT_DESCRIPTION =
-	"Get a second opinion on one question from an expert in a fresh context at maximum thinking effort. It has no tools and sees only the question and the evidence you pass, so quote what it needs. It may answer `need more evidence: X`.";
+/**
+ * The consult tool's description. It claims maximum thinking effort only where the host sets an `effort`, which defaults to pi's.
+ * @param {{ effort?: string }} [host]
+ */
+export const consultDescription = ({ effort } = { effort: "max" }) =>
+	`Get a second opinion on one question from an expert in a fresh context${effort ? " at maximum thinking effort" : ""}. It has no tools and sees only the question and the evidence you pass, so quote what it needs. It may answer \`need more evidence: X\`.`;
+export const CONSULT_DESCRIPTION = consultDescription();
 export const QUESTION_DESCRIPTION = "The question for the expert.";
 export const EVIDENCE_DESCRIPTION = `Every excerpt the expert needs, at most ${MAX_EVIDENCE_BYTES} bytes in total. It cannot see the session.`;
 

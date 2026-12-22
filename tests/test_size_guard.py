@@ -9,7 +9,6 @@ import pytest
 
 from llm_prompts.size.guard import (
     Artifact,
-    CheckResult,
     Violation,
     ceiling_for,
     check,
@@ -147,49 +146,6 @@ class TestResolveSkipSet:
         assert frozen_agents == frozenset()
 
 
-class TestVarsRoot:
-    @staticmethod
-    def _rule_bytes(result: CheckResult) -> int:
-        (artifact,) = (a for a in result.artifacts if a.metric == RULE_BYTES)
-        assert isinstance(artifact.value, int)
-        return artifact.value
-
-    @staticmethod
-    def _rule_root(tmp_path: Path) -> Path:
-        rules = tmp_path / "root" / "shared" / "rules"
-        rules.mkdir(parents=True, exist_ok=True)
-        (rules / "r.md").write_text("{{X}}\n")
-        return tmp_path / "root"
-
-    @staticmethod
-    def _vars_root(tmp_path: Path, value: str) -> Path:
-        vars_dir = tmp_path / "vars" / "claude-code"
-        vars_dir.mkdir(parents=True, exist_ok=True)
-        (vars_dir / "vars.json").write_text(json.dumps({"X": value}))
-        return tmp_path / "vars"
-
-    def test_vars_come_from_vars_root_when_given(self, tmp_path: Path) -> None:
-        result = check(
-            [self._rule_root(tmp_path)],
-            ("claude-code",),
-            vars_root=self._vars_root(tmp_path, "a" * 100),
-        )
-        assert self._rule_bytes(result) == 101
-
-    def test_collection_total_follows_vars_root(self, tmp_path: Path) -> None:
-        def collection_bytes(value: str) -> int:
-            result = check(
-                [self._rule_root(tmp_path)],
-                ("claude-code",),
-                vars_root=self._vars_root(tmp_path, value),
-            )
-            (artifact,) = (a for a in result.artifacts if a.metric == COLLECTION_BYTES)
-            assert isinstance(artifact.value, int)
-            return artifact.value
-
-        assert collection_bytes("a" * 100) - collection_bytes("a") == 99
-
-
 class TestHerdsmanRender:
     def test_pi_is_measured_as_herdsman_without_herdr_on_path(
         self, tmp_path: Path
@@ -224,12 +180,9 @@ class TestSkillParts:
 
     def test_part_is_measured_as_rendered(self, tmp_path: Path) -> None:
         big = "x.\n" * FINALS[SKILL_BODY_BYTES]
-        root = self._skill_root(tmp_path, f"{{% if SHOW %}}{big}{{% endif %}}\n")
-        vars_dir = tmp_path / "vars" / "claude-code"
-        vars_dir.mkdir(parents=True)
-        (vars_dir / "vars.json").write_text(json.dumps({"SHOW": ""}))
+        root = self._skill_root(tmp_path, f"{{% if not AGENT %}}{big}{{% endif %}}\n")
 
-        result = check([root], ("claude-code",), vars_root=tmp_path / "vars")
+        result = check([root], ("claude-code",))
 
         assert result.violations == []
 

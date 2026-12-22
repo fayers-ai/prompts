@@ -19,11 +19,11 @@ from cline_hooks.core.protocol import Protocol, set_protocol
 from cline_hooks.core.vocabulary import PluginScope
 from cline_hooks.frontends.codex.protocol import CodexProtocol
 from cline_hooks.frontends.pi import PiProtocol
-from cline_hooks.plugins.command_rules import CommandRulesPlugin
 import pytest
 
 from llm_prompts.guards.build.redirect import BuildRedirectPlugin
 from llm_prompts.guards.build.tools import BuildToolsPlugin
+from llm_prompts.guards.shell.rules.command_rules import CommandRulesPlugin
 
 pytestmark = pytest.mark.real_io
 

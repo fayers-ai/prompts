@@ -781,6 +781,64 @@ def test_a_custom_watcher_keeps_its_own_claude_model(
     assert "claude_model" not in json.loads(fork_limits_json())["watchers"][0]
 
 
+def test_claude_watchers_json_keeps_the_tool_watchers(
+    isolated_config_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("llm_prompts.install._discover_overlay_paths", lambda **_: [])
+    (isolated_config_dir / "config.toml").write_text(
+        '[watcher]\nmemory = true\ndistill = true\nclaude_model = "haiku"\n'
+        '[[watcher.custom]]\nname = "filer"\nafter = "memory"\ntask = "file it"\n'
+        'tools = ["mcp__memory__search_nodes"]\n[watcher.custom.flags]\nx = "y."\n',
+        "utf-8",
+    )
+
+    data = json.loads(claude_watchers_json())
+
+    assert (data["memoryDistill"], data["memoryWatcherModel"]) == (True, "haiku")
+    [custom] = data["watchers"]
+    keys = ("name", "tools", "after", "task", "model")
+    assert {key: custom[key] for key in keys} == {
+        "name": "filer",
+        "tools": ["mcp__memory__search_nodes"],
+        "after": "memory",
+        "task": "file it",
+        "model": "haiku",
+    }
+
+
+def test_claude_watchers_json_holds_the_frustration_and_maintenance_watchers(
+    isolated_config_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("llm_prompts.install._discover_overlay_paths", lambda **_: [])
+    (isolated_config_dir / "config.toml").write_text(
+        '[watcher]\nfrustration = true\nmaintenance = true\nclaude_model = "haiku"\n',
+        "utf-8",
+    )
+
+    data = json.loads(claude_watchers_json())
+
+    assert (data["frustrationWatcher"], data["frustrationWatcherModel"]) == (
+        True,
+        "haiku",
+    )
+    assert (data["maintenanceWatcher"], data["watcherModel"]) == (True, "haiku")
+
+
+def test_claude_watchers_json_names_the_maintenance_dir_and_pi_queue_file(
+    isolated_config_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("PI_CODING_AGENT_DIR", raising=False)
+    (isolated_config_dir / "config.toml").write_text(
+        '[maintenance]\nenabled = true\ndir = "~/maint"\n', "utf-8"
+    )
+
+    data = json.loads(claude_watchers_json())
+
+    assert data["maintenanceDir"] == str((Path.home() / "maint").resolve())
+    queue = Path.home() / ".pi/agent/pi-context/maintenance-queue.jsonl"
+    assert Path(data["maintenanceQueue"]).resolve() == queue.resolve()
+
+
 def test_fork_limits_hold_the_eta_branch_types_setting(
     isolated_config_dir: Path,
 ) -> None:

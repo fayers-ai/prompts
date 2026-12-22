@@ -9,9 +9,10 @@ from typing import TYPE_CHECKING
 from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
 from fai_core.definitions.ai.frontends.pi import Pi
 import pytest
+from support.frontends import new_frontend, render_text
 
-from llm_prompts import frontends
-from llm_prompts.render.template import substitute_variables
+from llm_prompts.guards.push.submission import prompt_roots
+from llm_prompts.render.core.features import build_features
 
 if TYPE_CHECKING:
     from fai_core import Frontend
@@ -23,9 +24,6 @@ _AGENT_ALLOWLIST = (
     _ROOT / "src" / "llm_prompts" / "render" / "lint" / "agent_allowlist.json"
 )
 _PROMPTS_PREFIX = "src/llm_prompts/prompts/"
-
-_NEW_NAME = "futurefront"
-_NEW_DISPLAY = "Future Front"
 
 
 def test_agent_allowlist_is_empty() -> None:
@@ -41,40 +39,23 @@ def test_name_check_allowlist_has_no_prompt_text_entry() -> None:
     ] == []
 
 
-def _copy_under_new_name(
-    monkeypatch: pytest.MonkeyPatch, original: type[Frontend]
-) -> type[Frontend]:
-    """Register an overlay frontend that declares what ``original`` declares."""
-    copy = type(
-        "FutureFront",
-        (original,),
-        {"name": _NEW_NAME, "display_name": _NEW_DISPLAY},
-    )
-    shipped = frontends.load()
-    monkeypatch.setattr(frontends, "load", lambda: {**shipped, _NEW_NAME: copy})
-    return copy
-
-
-def _render(source: str, frontend: type[Frontend]) -> str:
-    return substitute_variables(source, {"AGENT": frontend.name})
-
-
 @pytest.mark.real_prompts
 @pytest.mark.parametrize("original", [Pi, ClaudeCode], ids=lambda c: c.name)
 def test_overlay_frontend_copying_a_frontend_renders_its_text(
     monkeypatch: pytest.MonkeyPatch, original: type[Frontend]
 ) -> None:
-    copy = _copy_under_new_name(monkeypatch, original)
+    copy = new_frontend(monkeypatch, original)
+    features = build_features(original, prompt_roots())
     sources = sorted(_SHARED.rglob("*.md"))
     assert sources
     differing = []
     for path in sources:
         text = path.read_text(encoding="utf-8")
         renamed = (
-            _render(text, copy)
-            .replace(_NEW_DISPLAY, original.display_name)
-            .replace(_NEW_NAME, original.name)
+            render_text(text, copy, features)
+            .replace(copy.display_name, original.display_name)
+            .replace(copy.name, original.name)
         )
-        if renamed != _render(text, original):
+        if renamed != render_text(text, original, features):
             differing.append(str(path.relative_to(_SHARED)))
     assert differing == []

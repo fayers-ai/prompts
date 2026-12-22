@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import contextlib
 from dataclasses import dataclass
+import os
 import re
 import shlex
 from typing import TYPE_CHECKING
 
-from cline_hooks.config import agent_teams_enabled
 from cline_hooks.core.hook.hook_kwargs import PreShellKwargs, PreToolUseKwargs
 from cline_hooks.core.plugin import (
     HookResult,
@@ -30,6 +30,10 @@ from cline_hooks.handlers.commands import (
     parse_command,
 )
 from cline_hooks.state.track.agents import has_agent_use
+from fai_core import FrontendCapability
+
+from llm_prompts import frontends
+from llm_prompts.guards.gate import session_frontend
 
 if TYPE_CHECKING:
     import logging
@@ -129,6 +133,23 @@ _DELEGATION_NUDGE = (
 )
 
 
+def _team_enabled() -> bool:
+    """Check whether the session frontend has agent messaging and its task list variable, where it names one, is set.
+
+    Returns:
+        True where the delegation nudge applies.
+    """
+    frontend = frontends.load().get(session_frontend())
+    return (
+        frontend is not None
+        and frontend.has(FrontendCapability.AGENT_MESSAGING)
+        and (
+            frontend.task_list_env is None
+            or bool(os.environ.get(frontend.task_list_env))
+        )
+    )
+
+
 def _env_wrapped_command(words: list[str]) -> list[str]:
     """Drop the options and assignments `env` takes before the command it runs.
 
@@ -212,7 +233,7 @@ class DelegationPlugin(HooksPlugin):
             return None
         if hook_name not in {CanonicalHook.PRE_TOOL_USE, PluginScope.PRE_SHELL}:
             return None
-        if not agent_teams_enabled():
+        if not _team_enabled():
             return None
 
         if hook_name == PluginScope.PRE_SHELL:

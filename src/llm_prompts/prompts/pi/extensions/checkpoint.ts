@@ -3,6 +3,8 @@
 // It also names the mark or tool call to rewind to, when that growth costs more to carry than a rewind costs, again after each further threshold.
 // A rewind whose cache writes cost more than carrying the work it folds fails unless `force` is true. Once the cache at the target has lapsed, the cost counts every message before the target as written again.
 // A fold keeps fork results and wake notes in place, except that each finished fork's entry in the folded steps shrinks to its OUTCOME line and result_fetch ref.
+// Tools: checkpoint
+// Features: checkpoint-rewind
 // Config: config.toml [context] fold_shape ("result" carries the fold in the rewind tool result instead of a separate message)
 // Config: config.toml [context] nudge_tokens (tokens of context growth per nudge, default 25000)
 // Config: config.toml [context] ceiling_tokens (context tokens at which a main session is told once to rewind or compact, default 160000. A main session still past it at the end of a later turn that did not call compact_now compacts itself, then continues)

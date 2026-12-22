@@ -8,7 +8,13 @@ import subprocess
 from collections.abc import Callable
 from pathlib import Path
 
+from fai_core import FrontendCapability
+from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
+from fai_core.definitions.ai.frontends.codex import Codex
+from fai_core.definitions.ai.frontends.pi import Pi
 import pytest
+from support.frontends import new_frontend, render_text
+from support.frontends.features_stub import features_stub
 
 pytestmark = pytest.mark.real_io
 
@@ -39,10 +45,10 @@ def checklist(
 def test_prints_nothing_when_no_step_applies(
     checklist: Callable[..., list[str]],
 ) -> None:
-    assert checklist("--agent", "claude-code") == []
+    assert checklist("--hooked") == []
 
 
-def test_handoff_in_the_git_root_replaces_all_steps_for_an_unhooked_agent_only(
+def test_handoff_in_the_git_root_replaces_all_steps_unless_hooked(
     checklist: Callable[..., list[str]],
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
@@ -52,8 +58,8 @@ def test_handoff_in_the_git_root_replaces_all_steps_for_an_unhooked_agent_only(
     (tmp_path / "sub").mkdir()
     monkeypatch.chdir(tmp_path / "sub")
 
-    assert checklist("--agent", "codex") == ["1. Run the `pickup` skill and stop."]
-    assert "pickup" not in "".join(checklist("--agent", "pi"))
+    assert checklist() == ["1. Run the `pickup` skill and stop."]
+    assert "pickup" not in "".join(checklist("--hooked"))
 
 
 def test_handoff_above_the_git_root_is_found(
@@ -66,7 +72,7 @@ def test_handoff_above_the_git_root_is_found(
     (repo / ".git").mkdir(parents=True)
     monkeypatch.chdir(repo)
 
-    assert checklist("--agent", "codex") == ["1. Run the `pickup` skill and stop."]
+    assert checklist() == ["1. Run the `pickup` skill and stop."]
 
 
 def test_steps_follow_the_flags_in_order(
@@ -75,7 +81,7 @@ def test_steps_follow_the_flags_in_order(
     (tmp_path / ".git").mkdir()
     (tmp_path / "RULES.md").write_text("")
 
-    steps = checklist("--agent", "codex", "--outstanding", "--updates")
+    steps = checklist("--outstanding", "--updates")
 
     markers = (
         "RULES.md",
@@ -92,7 +98,7 @@ def test_steps_follow_the_flags_in_order(
 def test_everywhere_searches_every_project(
     checklist: Callable[..., list[str]],
 ) -> None:
-    (search, *_) = checklist("--agent", "pi", "--everywhere")
+    (search, *_) = checklist("--hooked", "--everywhere")
 
     assert "projects=" not in search
 
@@ -121,7 +127,7 @@ def test_unmerged_branches_are_listed_in_the_step(
     _git(repo, "commit", "--allow-empty", "-m", "wip")
     _git(repo, "switch", "main")
 
-    step = "\n".join(checklist("--agent", "pi"))
+    step = "\n".join(checklist("--hooked"))
 
     assert step.startswith("1. These branches")
     assert "feature" in step
@@ -132,4 +138,50 @@ def test_unmerged_branches_are_listed_in_the_step(
 def test_no_branch_step_is_printed_where_every_branch_is_merged(
     checklist: Callable[..., list[str]], repo: Path
 ) -> None:
-    assert checklist("--agent", "pi") == []
+    assert checklist("--hooked") == []
+
+
+_SKILL = _SCRIPT.with_name("SKILL.md")
+
+
+def _script_lines(rendered: str) -> list[str]:
+    """Return the inject_script frontmatter line and the bash command line."""
+    lines = [
+        line
+        for line in rendered.splitlines()
+        if "inject_script:" in line or line.startswith('python3 "')
+    ]
+    assert len(lines) == 2
+    return lines
+
+
+@pytest.mark.real_prompts
+def test_skill_passes_hooked_where_the_frontend_ships_startup_blocks() -> None:
+    rendered = render_text(
+        _SKILL.read_text(encoding="utf-8"),
+        Pi,
+        features_stub(features=("startup-blocks",)),
+    )
+
+    assert all("--hooked" in line for line in _script_lines(rendered))
+
+
+@pytest.mark.real_prompts
+def test_skill_passes_no_hooked_for_hooks_without_startup_blocks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    frontend = new_frontend(monkeypatch, ClaudeCode)
+    assert FrontendCapability.HOOKS in frontend.capabilities
+
+    source = _SKILL.read_text(encoding="utf-8")
+
+    rendered = render_text(source, frontend, features_stub())
+
+    assert not any("--hooked" in line for line in _script_lines(rendered))
+
+
+@pytest.mark.real_prompts
+def test_skill_passes_no_hooked_for_codex_with_its_shipped_features() -> None:
+    rendered = render_text(_SKILL.read_text(encoding="utf-8"), Codex)
+
+    assert not any("--hooked" in line for line in _script_lines(rendered))

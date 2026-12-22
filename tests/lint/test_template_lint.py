@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from typing import TYPE_CHECKING
 
 from llm_prompts.render.lint import run_lint
@@ -39,16 +38,6 @@ def test_variables_are_scoped_to_the_include_chain(tmp_path: Path) -> None:
         },
     )
     assert run_lint(root, {}) == ["other.md: unknown variable X"]
-
-
-def test_variables_are_scoped_to_the_target_agent(tmp_path: Path) -> None:
-    for agent, names in {"one": ["ONLY_ONE"], "two": ["ONLY_TWO"]}.items():
-        (tmp_path / agent).mkdir()
-        (tmp_path / agent / "vars.json").write_text(
-            json.dumps(dict.fromkeys(names, "x")), encoding="utf-8"
-        )
-        (tmp_path / agent / "a.md").write_text("{{ ONLY_ONE }}", encoding="utf-8")
-    assert run_lint(tmp_path, {}) == ["two/a.md: unknown variable ONLY_ONE"]
 
 
 def test_agent_comparison_over_allowlist_fails(tmp_path: Path) -> None:

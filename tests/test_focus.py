@@ -16,6 +16,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
+import fai_core
 import pytest
 from conftest import FakeSubprocess, load_skill_script
 
@@ -1755,6 +1756,16 @@ class TestCli:
         monkeypatch.setattr(sys, "argv", ["focus", "briefs", str(base)])
         mod.main()
         assert list(json.loads(capsys.readouterr().out)["nodes"]) == ["widget"]
+
+
+def test_ev_cli_stamp_default(mod: ModuleType) -> None:
+    args = mod.build_parser().parse_args(["gate", "plan", "node"])
+
+    assert args.stamp not in {
+        cls.name
+        for cls in fai_core.discover()
+        if isinstance(cls, type) and issubclass(cls, fai_core.Frontend)
+    }
 
 
 class TestWriteAtomic:

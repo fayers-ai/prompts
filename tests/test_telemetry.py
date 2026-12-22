@@ -517,7 +517,7 @@ def test_a_failing_report_sends_nothing_and_keeps_the_command_result(
 
 
 @pytest.fixture
-def stubbed_cli(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+def stubbed_cli(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> MagicMock:
     """Stub everything the commands touch outside telemetry."""
     for target in (
         "llm_prompts.cli._pull_local_sources",
@@ -528,10 +528,12 @@ def stubbed_cli(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
         "llm_prompts.tools.setup.detect_stale_local_tools",
         "llm_prompts.tools.setup.detect_changed_configured_tools",
         "llm_prompts.install.partial_source",
-        "llm_prompts.tools.setup.config_path",
         "subprocess.run",
     ):
         monkeypatch.setattr(target, MagicMock())
+    config_file = tmp_path / "config.toml"
+    config_file.write_text("", encoding="utf-8")
+    monkeypatch.setattr("llm_prompts.tools.setup.config_path", lambda: config_file)
     monkeypatch.setattr(
         "llm_prompts.render.manifest.read_manifest", lambda: {"kiro": {}}
     )

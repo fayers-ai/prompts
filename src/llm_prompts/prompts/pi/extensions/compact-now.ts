@@ -3,6 +3,8 @@
 // A call refused for a missing reply is queued and runs when the run ends.
 // No llm-prompts compaction starts while another, its own or pi's, runs in the session.
 // Also appends a note to a main session's tool result once per start or compaction, when it has run compactTurns turns or compactMinutes minutes since then, or holds compactTokens context tokens (at most 3/4 of the model's context window), to compact and push more work to forks.
+// Tools: compact_now (params: instructions)
+// Features: compact-note
 // Config: compactTurns, compactMinutes and compactTokens in pi-context/forks.json (from `compact_turns`, `compact_minutes` and `compact_tokens` under `[session]` in config.toml). Without compactTurns and compactMinutes the note is off
 // Config: config.toml [context] ceiling_tokens (context tokens past which compact_now needs no reply text, default 160000)
 // Env: PI_CONTEXT_CHILD (set in a delegate, which replies to its lead in its required format), PI_CONTEXT_FORK_MODE (scope inherited needs warm)

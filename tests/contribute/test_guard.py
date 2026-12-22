@@ -144,9 +144,9 @@ def test_main_session_sync_apply_allowed() -> None:
     assert _guard("fai-prompts contribute sync --apply") is None
 
 
-def test_child_env_sync_apply_blocked(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_child_env_alone_is_not_a_delegate(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("PI_CONTEXT_CHILD", "1")
-    assert _guard("fai-prompts contribute sync --apply") is not None
+    assert _guard("fai-prompts contribute sync --apply") is None
 
 
 @pytest.mark.real_io
