@@ -61,7 +61,7 @@ def missing_receipts(
             if script
             else "Missing receipt: scope."
         )
-    if has_findings(toplevel, key):
+    if has_findings(toplevel, key, rev):
         lines.append(
             "Missing receipt: clean review. The last review left findings: fix them, then the reviewer runs "
             + (scope if script else "the scope step")
@@ -80,7 +80,7 @@ def missing_receipts(
         )
     uncovered = (
         lines
-        and not has_findings(toplevel, key)
+        and not has_findings(toplevel, key, rev)
         and uncovered_commits(toplevel, rev, session)
     )
     if uncovered:

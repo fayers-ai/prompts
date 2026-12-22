@@ -12,7 +12,10 @@ KEEP_MAX = 3
 FINDINGS_REFUSED = 2
 UNREAD_SCOPE = "The --scope output was thrown away or cut short, so no scope receipt was stored. Run --scope again with its whole output shown, and review it."
 PAGE_BYTES = 40000
-SCALE = "Severity 1-5: 1 breaks behaviour or security, 2 bug or rule violation, 3 should fix, 4 minor, 5 nitpick."
+SCALE = (
+    "Severity 1-5: 1 breaks behaviour or security, 2 bug or rule violation, 3 should fix, 4 minor, 5 nitpick."
+    ' Add "message": "<sha>" to a finding about only that commit\'s message (true under --commit).'
+)
 
 
 def filter_findings(findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -56,6 +59,16 @@ def pr_base() -> str:
     if pr and pr.returncode == 0:
         return f"origin/{pr.stdout.strip()}"
     return default_branch()
+
+
+def message_shas(findings: list[dict[str, Any]], commit: str = "") -> list[str]:
+    """Return the commits whose message a finding is about, `true` meaning the --commit one."""
+    shas = [
+        commit if f["message"] is True else str(f["message"])
+        for f in findings
+        if f.get("message") and (f["message"] is not True or commit)
+    ]
+    return list(dict.fromkeys(shas))
 
 
 def write_receipt(receipt: str, commit: str = "") -> int:
@@ -196,9 +209,18 @@ def main() -> int:
         return 1
     kept = filter_findings(findings)
     print(json.dumps(kept, indent=2))
+    messages = message_shas(kept, args.commit)
+    code = [f for f in kept if not f.get("message")] + [
+        f for f in kept if f.get("message") is True and not args.commit
+    ]
     if kept:
-        write_receipt("findings", args.commit)
-    elif (
+        if code:
+            write_receipt("findings", args.commit)
+        for sha in messages:
+            if write_receipt("message-findings", sha) and not code:
+                write_receipt("findings", args.commit)
+        return 0
+    if (
         write_receipt(
             "declined"
             if any(str(f.get("declined", "")).strip() for f in findings)

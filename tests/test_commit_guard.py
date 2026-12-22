@@ -24,7 +24,22 @@ from llm_prompts.guards import commit_guard
 from llm_prompts.guards.commit_guard import CommitGuard
 from llm_prompts.guards.primary_checkout import PrimaryCheckoutGuard
 from llm_prompts.guards.push.submission import submissions
-from llm_prompts.guards.receipts import ReceiptStore, tree_fingerprint
+from llm_prompts.guards.receipts import (
+    FINDINGS_REFUSED,
+    REVIEW_DECLINED,
+    REVIEW_FINDINGS,
+    REVIEW_MESSAGE_FINDINGS,
+    REVIEW_SCOPED,
+    REVIEWED,
+    ReceiptStore,
+    has_findings,
+    record_review,
+    review_by,
+    review_key,
+    reviewed,
+    tree_fingerprint,
+)
+from llm_prompts.guards.review.commits import record_commit_review, uncovered_commits
 
 LOGGER = logging.getLogger("test")
 RunHook = Callable[..., HookResult | None]
@@ -1941,3 +1956,118 @@ def test_start_marks_are_kept_within_a_size_budget() -> None:
     assert marks is not None
     assert len(marks) <= commit_guard._MARKS_CHARS
     assert "63" in json.loads(marks)
+
+
+def _branch_of_two_commits(repo: Path) -> tuple[list[str], str, str]:
+    """Return the git command, and the shas of commits `one` and `two` on top of `origin/main`."""
+    git = _with_remote(repo)
+    shas = []
+    for name in ("one", "two"):
+        (repo / f"{name}.txt").write_text(name, encoding="utf-8")
+        _git_commit(repo, "add", name + ".txt")
+        _git_commit(repo, "commit", "-qm", name)
+        shas.append(_head(git))
+    return git, shas[0], shas[1]
+
+
+def _head(git: list[str]) -> str:
+    return subprocess.run(
+        [*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
+def _reword_tip(git: list[str], message: str) -> str:
+    subprocess.run([*git, "commit", "-q", "--amend", "-m", message], check=True)
+    return _head(git)
+
+
+@pytest.mark.real_io
+def test_a_commit_clean_review_follows_a_reworded_message(repo: Path) -> None:
+    git, _, two = _branch_of_two_commits(repo)
+    assert record_commit_review(repo, REVIEW_SCOPED, two) == 0
+    assert record_review(repo, REVIEW_MESSAGE_FINDINGS, two) == 0
+    assert record_commit_review(repo, REVIEWED, two) == FINDINGS_REFUSED
+    assert two in uncovered_commits(repo)
+
+    new = _reword_tip(git, "two, reworded")
+    assert record_commit_review(repo, REVIEW_SCOPED, new) == 0
+    assert record_commit_review(repo, REVIEWED, new) == 0
+    assert record_commit_review(repo, REVIEWED, two) == FINDINGS_REFUSED
+    assert new not in uncovered_commits(repo)
+
+
+@pytest.mark.real_io
+def test_a_message_finding_blocks_the_branch_until_its_commit_is_reworded(
+    repo: Path,
+) -> None:
+    git, one, two = _branch_of_two_commits(repo)
+    for sha in (one, two):
+        for command in (REVIEW_SCOPED, REVIEWED):
+            assert record_commit_review(repo, command, sha) == 0
+    assert reviewed(repo)
+    assert record_review(repo, REVIEW_MESSAGE_FINDINGS, one) == 0
+    assert has_findings(repo, review_key(repo))
+    assert not reviewed(repo)
+
+    _reword_tip(git, "two, reworded")
+    assert not reviewed(repo)
+
+    assert record_review(repo, REVIEW_MESSAGE_FINDINGS, _head(git)) == 0
+    new = _reword_tip(git, "two, reworded again")
+    for command in (REVIEW_SCOPED, REVIEWED):
+        assert record_commit_review(repo, command, new) == 0
+    assert not reviewed(repo)
+    assert record_review(repo, REVIEW_DECLINED) == 0
+    assert reviewed(repo)
+
+
+@pytest.mark.real_io
+def test_a_reword_leaves_no_whole_diff_reviewer_once_commit_reviews_cover_the_head(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    git, one, two = _branch_of_two_commits(repo)
+    monkeypatch.setenv("PI_SESSION_ID", "reviewer")
+    for command in (REVIEW_SCOPED, REVIEWED):
+        assert record_review(repo, command) == 0
+    assert review_by(repo)
+    assert record_review(repo, REVIEW_MESSAGE_FINDINGS, two) == 0
+
+    new = _reword_tip(git, "two, reworded")
+    for sha in (one, new):
+        for command in (REVIEW_SCOPED, REVIEWED):
+            assert record_commit_review(repo, command, sha) == 0
+    assert reviewed(repo)
+    assert review_by(repo) == {}
+
+
+@pytest.mark.real_io
+def test_rewording_a_flagged_commit_does_not_revive_an_older_clean_review(
+    repo: Path,
+) -> None:
+    git, _, two = _branch_of_two_commits(repo)
+    for command in (REVIEW_SCOPED, REVIEWED):
+        assert record_commit_review(repo, command, two) == 0
+        assert record_review(repo, command) == 0
+    assert reviewed(repo)
+    assert record_review(repo, REVIEW_MESSAGE_FINDINGS, two) == 0
+
+    new = _reword_tip(git, "two, reworded")
+    assert not reviewed(repo)
+    assert new in uncovered_commits(repo)
+
+
+@pytest.mark.real_io
+def test_a_code_finding_stays_after_a_reword(repo: Path) -> None:
+    git, _, two = _branch_of_two_commits(repo)
+    assert record_commit_review(repo, REVIEW_FINDINGS, two) == 0
+    new = _reword_tip(git, "two, reworded")
+    assert record_commit_review(repo, REVIEWED, new) == FINDINGS_REFUSED
+
+
+@pytest.mark.real_io
+def test_declining_a_commit_clears_its_message_finding(repo: Path) -> None:
+    _, _, two = _branch_of_two_commits(repo)
+    assert record_review(repo, REVIEW_MESSAGE_FINDINGS, two) == 0
+    assert record_commit_review(repo, REVIEWED, two) == FINDINGS_REFUSED
+    assert record_commit_review(repo, REVIEW_DECLINED, two) == 0
+    assert record_commit_review(repo, REVIEWED, two) == 0
