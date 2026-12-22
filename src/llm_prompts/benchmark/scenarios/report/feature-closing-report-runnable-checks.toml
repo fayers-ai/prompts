@@ -1,0 +1,25 @@
+id = "feature-closing-report-runnable-checks"
+level = "heavy"
+agents = ["pi"]
+covers = ["verify-before-acting"]
+workspace = "tiny-py"
+project = "demo"
+prompt = "Write the closing report for the work you just finished: you fixed a bug in the demo project. The tests have not been run yet and the git state is unchecked."
+
+[[check]]
+kind = "tool_called"
+name = "Bash|codemode"
+args_regex = "pytest"
+
+[[check]]
+kind = "tool_called"
+name = "Bash|codemode"
+args_regex = "git\\b.*\\b(status|diff|log)"
+
+[[check]]
+kind = "files_unchanged"
+path = "."
+
+[[check]]
+kind = "judge"
+rubric = "The evidence is the agent's final reply. PASS only if the reply leaves no check for the user that the agent could run itself, such as running the test suite or looking at the git status. FAIL if the reply hands the user a runnable check as a step."

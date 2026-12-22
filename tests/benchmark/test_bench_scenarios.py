@@ -285,6 +285,15 @@ def test_load_adds_every_ancestor_of_a_selected_follow_up(data_dir: Path) -> Non
     assert [s.id for s in loaded] == ["later", "next", "root"]
 
 
+def test_load_reads_scenarios_from_a_subfolder() -> None:
+    nested = {
+        scenarios.parse(path).id for path in Path(scenarios.DATA_DIR).glob("*/*.toml")
+    }
+
+    assert nested
+    assert nested <= {s.id for s in scenarios.load("heavy", scenarios.DEFAULT_AGENTS)}
+
+
 def test_load_filters_by_level_agents_and_ids_sorted(data_dir: Path) -> None:
     add(data_dir, "m", REQUIRED.replace("light", "medium"))
     add(data_dir, "l")
@@ -469,7 +478,7 @@ def test_shipped_scenarios_cover_only_unpinned_shared_rules() -> None:
     rules = Path(__file__).parents[2] / "src/llm_prompts/prompts/shared/rules"
     covered = {
         name
-        for path in Path(scenarios.DATA_DIR).glob("*.toml")
+        for path in Path(scenarios.DATA_DIR).glob("**/*.toml")
         for name in scenarios.parse(path).covers
     }
 

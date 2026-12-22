@@ -91,7 +91,7 @@ def _tables(path: Path, table: Mapping[str, Any], key: str) -> list[Mapping[str,
 
 
 def _workspace(path: Path, name: str) -> Path:
-    folder = path.parent / "fixtures" / name
+    folder = DATA_DIR / "fixtures" / name
     if name in ("", ".", "..") or "/" in name or "\\" in name:
         raise ScenarioError(path, f"workspace must be a folder name: {name}")
     if not folder.is_dir():
@@ -261,7 +261,10 @@ def load(
     scenarios = sorted(
         (
             scenario
-            for scenario in map(parse, DATA_DIR.glob("*.toml"))
+            for scenario in map(
+                parse,
+                sorted((*DATA_DIR.glob("*.toml"), *DATA_DIR.glob("*/*.toml"))),
+            )
             if scenario.level in allowed and set(scenario.agents) & set(agents)
         ),
         key=lambda scenario: scenario.id,

@@ -371,8 +371,8 @@ def test_configured_tools_missing_from_this_python_are_installed(
     fake_subprocess: FakeSubprocess,
 ) -> None:  # fmt: skip
     fake_agent.script("s1", trace=trace(tool_calls=OK))
-    absent = tmp_path / "absent-tool"
-    absent.mkdir()
+    absent = tmp_path / "tools" / "absent-tool"
+    absent.mkdir(parents=True)
     (absent / "pyproject.toml").write_text('[project]\nname = "absent-tool"\n')
     setup.config_path().write_text(
         f'[[tools]]\nname = "pytest"\nsource = "git+https://example.invalid/p.git"\n'
