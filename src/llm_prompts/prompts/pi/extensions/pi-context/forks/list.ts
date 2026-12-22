@@ -20,15 +20,18 @@ const ACTIVITY_LINES = 40;
 /** The ETA words of a live fork: a team's own estimate and its members' together, else the fork's own. */
 const liveEta = (run: Run, used: number, now: number, table: EtaTable | undefined): string => (run.role === "team" ? teamEta(table, { ...run, turnsUsed: used }, run.files ? membersOf(run.files) : [], now) : etaText(table, run.eta, used, now - run.startedAt));
 
+/** "queued", with why the run waits when known. */
+const queuedText = (run: Run & { waitsFor?: string }, registry: Registry): string => labelled("queued: ", run.waitsFor ? "waiting for stub build" : registry.queueReason?.(run)) || "queued";
+
 /** One line for `run`: name, role, agent type and model, status, turns, elapsed time, task ETA, context size, cache time left, work ask, last tool call and worktree, each part only when known. */
-function forkLine(run: Run & { waitsFor?: string }, view: LiveView, now: number, table: EtaTable | undefined): string {
+function forkLine(run: Run & { waitsFor?: string }, view: LiveView, now: number, table: EtaTable | undefined, registry: Registry): string {
 	const { turns, lastCall, context, lastRequestAt } = view.progress(run.id);
 	const used = run.turnsUsed ?? turns;
 	const left = cacheLeftMs({ ...run, lastRequestAt: lastRequestAt ?? run.lastRequestAt }, now);
 	const size = context ?? run.context;
 	const parts = [
-		`${run.name} [${run.role}${labelled(" \u00b7 ", run.agent)} \u00b7 ${run.model ? shortModel(run.model) : "warm"}] ${isLive(run) && run.queued ? "queued" : run.state}`,
-		labelled("waits for ", run.waitsFor),
+		`${run.name} [${run.role}${labelled(" \u00b7 ", run.agent)} \u00b7 ${run.model ? shortModel(run.model) : "warm"}] ${isLive(run) && run.queued ? queuedText(run, registry) : run.state}`,
+		run.queued ? "" : labelled("waits for ", run.waitsFor),
 		labelled("", used && `${used} turn${used === 1 ? "" : "s"}`),
 		elapsed((run.endedAt ?? now) - run.startedAt),
 		isLive(run) ? liveEta(run, used, now, table) : "",
@@ -64,7 +67,7 @@ export function registerForkList(pi: ExtensionAPI, view: LiveView, registry: Reg
 			const finished = runs.filter((run) => !isLive(run)).sort((a, b) => (a.endedAt ?? 0) - (b.endedAt ?? 0));
 			const hidden = Math.max(0, finished.length - FINISHED_SHOWN);
 			const waiting = registry.waiting().map(queuedRun);
-			const lines = [...runs.filter(isLive), ...waiting, ...finished.slice(hidden)].map((run) => forkLine(run, view, now, readTable()));
+			const lines = [...runs.filter(isLive), ...waiting, ...finished.slice(hidden)].map((run) => forkLine(run, view, now, readTable(), registry));
 			if (hidden) lines.push(`... ${hidden} older finished fork${hidden === 1 ? "" : "s"}`);
 			return { content: [{ type: "text", text: lines.join("\n") || "no forks" }], details: {} };
 		},

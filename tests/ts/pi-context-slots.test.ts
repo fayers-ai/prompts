@@ -119,3 +119,46 @@ describe("with maxLoadPerCore in forks.json", () => {
 
 	test("forks start while the load per core is under it", () => assert.equal(new Slots(() => 2, tempDir("slots"), () => MAX_LOAD_PER_CORE + 1).full(), false));
 });
+
+describe("Slots.waitReason", () => {
+	test("names the full pool, then the load, and nothing when a slot is free", async () => {
+		let load = 0.2;
+		const slots = new Slots(() => 1, tempDir("reason"), () => load);
+		assert.equal(slots.waitReason(false, "normal", "reader"), undefined);
+		let end!: () => void;
+		const first = slots.run(() => new Promise<void>((resolve) => (end = resolve)));
+		assert.equal(slots.waitReason(false, "normal", "reader"), "no reader slot (1/1)");
+		assert.equal(slots.waitReason(false, "normal", "writer"), "no writer slot (1/1)");
+		end();
+		await first;
+		load = 3;
+		assert.match(slots.waitReason(false, "normal", "writer") ?? "", new RegExp(`^load 3\\.0/core over ${MAX_LOAD_PER_CORE}$`));
+		assert.equal(slots.waitReason(false, "urgent", "writer"), undefined);
+	});
+
+	test("names the team cap and the urgent limit plus one", async () => {
+		const slots = new Slots(() => 2, tempDir("reason-team"), () => 0.2);
+		const ends: (() => void)[] = [];
+		const hold = (team: boolean, priority: "normal" | "urgent" = "normal") => slots.run(() => new Promise<void>((resolve) => ends.push(resolve)), undefined, team, undefined, priority);
+		const jobs = [hold(true)];
+		assert.equal(slots.waitReason(true, "normal", "writer"), "no team slot (1/1)");
+		assert.equal(slots.waitReason(false, "normal", "writer"), undefined);
+		jobs.push(hold(false));
+		assert.equal(slots.waitReason(false, "normal", "writer"), "no writer slot (2/2)");
+		assert.equal(slots.waitReason(false, "urgent", "writer"), undefined);
+		jobs.push(hold(false, "urgent"));
+		assert.equal(slots.waitReason(false, "urgent", "writer"), "no writer slot (3/3)");
+		for (const end of ends) end();
+		await Promise.all(jobs);
+	});
+
+	test("a queued job is held back only by the waiters before it in the queue, equal ones included", () => {
+		const soon = Date.now() + 60_000;
+		const slots = new Slots(() => 2, tempDir("reason-self"), () => 0.2);
+		const waiting = (slots as unknown as { waiting: object[] }).waiting;
+		const entry = (tag: string) => ({ team: false, deadline: soon, priority: "normal", tag });
+		waiting.push(entry("a"), entry("b"));
+		assert.equal(slots.waitReason(false, "normal", "writer", soon, "a"), undefined);
+		assert.equal(slots.waitReason(false, "normal", "writer", soon, "b"), "queued forks go first");
+	});
+});
