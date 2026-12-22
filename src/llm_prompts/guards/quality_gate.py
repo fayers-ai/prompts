@@ -8,6 +8,7 @@ from pathlib import Path
 from ..config.settings import configured
 from ..git.main_sync import run_git
 from .dupes.finder import duplicate_findings
+from .qcache.findings import cached_findings
 from .quality_eslint import eslint_findings
 from .quality_limits import limit_findings
 from .quality_ruff import ruff_findings
@@ -30,9 +31,28 @@ def _merge_base(toplevel: Path, upstream: str) -> str:
 
 
 def all_findings(
-    cwd: str | Path, only: str | Path | None = None, base: str = "HEAD"
+    cwd: str | Path,
+    only: str | Path | None = None,
+    base: str = "HEAD",
+    *,
+    cached: bool = True,
 ) -> list[str]:
-    """Return the ruff, eslint, duplicate-code, size and tautological-test findings in the changed code of the repo at ``cwd``."""
+    """Return the ruff, eslint, duplicate-code, size and tautological-test findings in the changed code of the repo at ``cwd``.
+
+    Returns:
+        The findings, reused from the last run on an unchanged tree unless ``cached`` is false.
+    """
+    if not cached:
+        return _compute(cwd, only, base)
+    return cached_findings(cwd, only, base, lambda: _compute(cwd, only, base))
+
+
+def _compute(cwd: str | Path, only: str | Path | None, base: str) -> list[str]:
+    """Return the findings of every check.
+
+    Returns:
+        The findings of each check, in order.
+    """
     return [
         line
         for check in (

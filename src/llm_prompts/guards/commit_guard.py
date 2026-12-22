@@ -54,6 +54,7 @@ from .commit.gate_run import (  # ruff: ignore[unused-import]
 from .commit.pushing import (
     _push_block,
     _push_refspecs,
+    _sends_commits,
     _push_remote,
     _push_target,
     _quality_block,
@@ -357,7 +358,11 @@ class CommitGuard(GatePlugin):
                         "git push", gate_label(repo[0]), repo[0], sources, session
                     )
                 )
-            if verb == "push" and (quality := _quality_block(repo[0])):
+            if (
+                verb == "push"
+                and _sends_commits(repo[0], cmd.words)
+                and (quality := _quality_block(repo[0]))
+            ):
                 return HookResult(block=quality)
             gate = _test_gate(
                 repo[0],

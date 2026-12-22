@@ -54,6 +54,15 @@ def _push_refspecs(toplevel: Path, words: list[str]) -> tuple[str, list[str]]:
     return (positional[0] if positional else _push_remote(toplevel)), refspecs
 
 
+def _sends_commits(toplevel: Path, words: list[str]) -> bool:
+    """Return whether a git push sends commits: false for `-d`/`--delete` and for refspecs that all start with a colon."""
+    if any(w in ("-d", "--delete") for w in words[subcommand_at(words) + 1 :]):
+        return False
+    specs = _push_refspecs(toplevel, words)[1]
+    by_option = any(w in _PUSH_REF_OPTIONS for w in words[subcommand_at(words) + 1 :])
+    return by_option or (bool(specs) and not all(s.startswith(":") for s in specs))
+
+
 def _push_target(toplevel: Path, refspec: str) -> tuple[str, str] | None:
     """Return the source and the destination branch of a refspec, or None where it sends no commit to a branch."""
     source, colon, destination = refspec.removeprefix("+").partition(":")
