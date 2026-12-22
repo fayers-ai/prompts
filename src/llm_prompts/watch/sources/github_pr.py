@@ -20,7 +20,6 @@ from .pr.blockers import (
 )
 from .pr.reviews import (
     approved,
-    open_threads,
     review_required,
     thread_resolution_required,
 )
@@ -36,6 +35,7 @@ from .pr.jobs import ADVISORY_JOBS, advisory_job, ignored_statuses, workflow_run
 from .pr.runs import current_runs, latest_by_name
 from .pr.suites import copilot_review, required_checks, settle_ci
 from .github_triage import is_expected
+from .gql.probe import PROBE
 from .rest import BOOLEAN, PAGE, CachedRest, now, parse_target, resolve_bare, utc_time
 
 FAILED_CONCLUSIONS = frozenset(
@@ -190,12 +190,14 @@ class GithubPrSource(CachedRest):
         """Watch pull request number in repo, reporting ``ci=pending`` until head is the PR's head, and dequeues after since."""
         super().__init__()
         self._reacted: set[str] = set()
+        PROBE.watch(repo, number)
         self._repo, self._number, self._head, self._dequeues = (
             repo,
             number,
             head,
             Dequeues(since),
         )
+        self._since = since
 
     @classmethod
     def add_arguments(cls, parser: argparse.ArgumentParser) -> None:
@@ -390,7 +392,7 @@ class GithubPrSource(CachedRest):
             and not pull.get("draft")
             and pull.get("review_comments")
             and thread_resolution_required(self._rules(pull))
-            and open_threads(self._repo, self._number)[1]
+            and PROBE.open_threads(self._repo, self._number)
         )
 
     def _ci_state(
@@ -468,7 +470,12 @@ class GithubPrSource(CachedRest):
         )
 
     def poll(self) -> Fields:
-        """Return the pull request's current fields."""
+        """Return the pull request's current fields, polling in full only on change."""
+        return PROBE.gated(
+            self._repo, self._number, self._poll, f"{self._head}|{self._since}"
+        )
+
+    def _poll(self) -> Fields:
         pulls = f"repos/{self._repo}/pulls/{self._number}"
         pull, _ = self._get(pulls)
         sha = pull["head"]["sha"]
