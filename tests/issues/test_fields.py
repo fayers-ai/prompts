@@ -53,10 +53,19 @@ def _org_nodes(
     return [node for node in nodes if node["name"] != skip]
 
 
+def _org(nodes: list[dict[str, Any]]) -> dict[str, Any]:
+    return {
+        "repositoryOwner": {
+            "__typename": "Organization",
+            "issueFields": {"nodes": nodes},
+        }
+    }
+
+
 def _serve(monkeypatch: pytest.MonkeyPatch, nodes: list[dict[str, Any]]) -> None:
     def graphql(query: str, variables: dict[str, Any]) -> object:
         assert "issueFields" in query
-        return {"organization": {"issueFields": {"nodes": nodes}}}
+        return _org(nodes)
 
     monkeypatch.setattr(api, "graphql", graphql)
 
@@ -83,6 +92,14 @@ def test_missing_field_fails_naming_it(
     _serve(monkeypatch, _org_nodes(skip=missing))
     with pytest.raises(fields.FieldError, match=f"acme has no issue field `{missing}`"):
         fields.org_fields("acme")
+
+
+def test_org_without_issue_fields_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    _serve(monkeypatch, [])
+    with pytest.raises(fields.FieldError, match="acme has no issue field"):
+        fields.create_issue(
+            "acme/repo", fields.NewIssue("T", "B", None, [], frozenset(), None)
+        )
 
 
 def test_extra_option_is_ignored_and_logged(
@@ -217,7 +234,7 @@ class _Github:
 
     def graphql(self, query: str, variables: dict[str, Any]) -> object:
         if "issueFields(first" in query:
-            return {"organization": {"issueFields": {"nodes": _org_nodes()}}}
+            return _org(_org_nodes())
         if "mutation" in query:
             self.mutations.append((query, variables))
             return {"createIssue": {"issue": {"number": 9, "url": "https://x/9"}}}
@@ -413,3 +430,25 @@ def test_create_issue_sends_issue_fields_type_and_labels(
         {"fieldId": "f-flags", "multiSelectOptionIds": ["opt-Harm"]},
         {"fieldId": "f-lines", "numberValue": 50},
     ]
+
+
+def test_create_issue_skips_org_fields_for_a_user_owner(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    github = _Github(monkeypatch)
+    org_graphql = github.graphql
+
+    def graphql(query: str, variables: dict[str, Any]) -> object:
+        if "issueFields(first" in query:
+            return {"repositoryOwner": {"__typename": "User"}}
+        return org_graphql(query, variables)
+
+    monkeypatch.setattr(api, "graphql", graphql)
+    url = fields.create_issue(
+        "me/repo",
+        fields.NewIssue("Title", "Body", "Bug", ["idea"], frozenset({"Harm"}), None),
+    )
+    assert url == "https://x/9"
+    sent = github.mutations[0][1]["input"]
+    assert (sent["issueTypeId"], sent["labelIds"]) == ("T_bug", ["L_a"])
+    assert sent["issueFields"] == []

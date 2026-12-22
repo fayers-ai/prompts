@@ -23,7 +23,12 @@ def test_the_org_fields_are_queried_once_per_owner(
 
     def graphql(query: str, variables: dict[str, Any]) -> dict[str, Any]:
         queried.append(variables["o"])
-        return {"organization": {"issueFields": {"nodes": NODES}}}
+        return {
+            "repositoryOwner": {
+                "__typename": "Organization",
+                "issueFields": {"nodes": NODES},
+            }
+        }
 
     monkeypatch.setattr(api, "graphql", graphql)
     assert fields.has_priority_fields("acme")

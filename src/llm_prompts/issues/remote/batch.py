@@ -189,7 +189,7 @@ class Writer:
     """Collects the field values of an issue that differ from the stored ones."""
 
     def __init__(self, owner: str) -> None:
-        nodes = org_nodes.issue_field_nodes(owner)
+        nodes = org_nodes.issue_field_nodes(owner) or []
         self.owner = owner
         self.nodes = {node["name"]: node for node in nodes}
         self.logged: set[str] = set()

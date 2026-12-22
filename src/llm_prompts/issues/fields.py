@@ -163,13 +163,13 @@ def has_priority_fields(owner: str) -> bool:
     Returns:
         True where the org has it.
     """
-    nodes = issue_field_nodes(owner)
+    nodes = issue_field_nodes(owner) or []
     return any(node.get("name") == PRIORITY_FIELD for node in nodes)
 
 
 def org_fields(owner: str) -> OrgFields:
     """Return the org's score fields. Raise FieldError where one is missing or renamed."""
-    nodes = issue_field_nodes(owner)
+    nodes = issue_field_nodes(owner) or []
     flags = _find(
         nodes,
         owner,
@@ -455,7 +455,7 @@ def create_issue(repo: str, issue: NewIssue) -> str:
         The URL of the new issue.
     """
     owner, _, name = repo.partition("/")
-    org = org_fields(owner)
+    org = None if issue_field_nodes(owner) is None else org_fields(owner)
     facts = score.Facts(
         flags=issue.flags,
         times_seen=issue.times_seen or 1,
@@ -469,7 +469,9 @@ def create_issue(repo: str, issue: NewIssue) -> str:
         "body": issue.body,
         "labelIds": _named_ids(repository["labels"]["nodes"], issue.labels, "label"),
         "issueFields": _input_values(org, facts, None, issue.times_seen is not None)
-        + _effort_values(org, facts, None, None),
+        + _effort_values(org, facts, None, None)
+        if org
+        else [],
     }
     if issue.type_name:
         payload["issueTypeId"] = _named_ids(
