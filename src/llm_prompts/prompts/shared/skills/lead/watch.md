@@ -3,7 +3,7 @@
 - To wait for an external event (PR or command output), MUST run `fai-prompts watch <source> <target> --until <alias|field=value|changed:field|label=glob>`.
 - Kinds and `--until` aliases: `cmd` ok, update. `gh-issue` closed, comments, update, labels. `gh-triage` update, issue.
   `gh-pr` merged, ci, ci=failure, ready, approval, stuck, update, comments, conflicts, blocked, merge_blocked, stalled, missing_checks, unqueued, dequeued, queue_failed, idle.
-  `queue_failed`: a queued PR's merge-group checks failed. `idle`: a queued or auto-merge PR has had no commit, check, review or queue move for a day.
+  `queue_failed`: a queued PR's merge-group checks failed and its queue entry is UNMERGEABLE or gone. `idle`: a queued or auto-merge PR has had no commit, check, review or queue move for a day.
   `autoMergeRequest` is null while a PR is queued: read `mergeQueueEntry.state`.
 - The root session runs it {% if has(FrontendCapability.PROCESS_TOOL) %}with `process start`{%
   elif has(FrontendCapability.BACKGROUND_PROCESSES) %}with Bash `run_in_background`{% else %}in the foreground with

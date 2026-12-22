@@ -5,7 +5,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 import pytest
-from test_github_pr import FakeGithub
+from test_github_pr import FakeGithub, queue_entry
+from test_github_pr_dequeued import MergeOnEventsRead
 
 from llm_prompts.watch.sources.github_pr import GithubPrSource
 from llm_prompts.watch.sources.rest import now
@@ -34,6 +35,7 @@ def run(
 
 @pytest.fixture
 def github(fake_subprocess: FakeSubprocess) -> FakeGithub:
+    queue_entry(fake_subprocess, None)
     github = FakeGithub(fake_subprocess)
     github.pr([{"status": "completed", "conclusion": "success"}])
     return github
@@ -67,6 +69,38 @@ def test_queue_failed_is_true_for_a_queued_pr_whose_latest_merge_group_run_faile
     queue(github, *runs, queued=queued)
 
     assert GithubPrSource("o/r", 7, None).poll()["queue_failed"] == queue_failed
+
+
+@pytest.mark.parametrize(
+    ("entry", "queue_failed"),
+    [
+        ({"id": "q", "state": "AWAITING_CHECKS"}, "false"),
+        ({"id": "q", "state": "QUEUED"}, "false"),
+        ({"id": "q", "state": "MERGEABLE"}, "false"),
+        ({"id": "q", "state": "LOCKED"}, "false"),
+        ({"id": "q", "state": "UNMERGEABLE"}, "true"),
+        (None, "true"),
+    ],
+)
+def test_queue_failed_depends_on_the_merge_queue_entry_state(
+    github: FakeGithub,
+    fake_subprocess: FakeSubprocess,
+    entry: dict[str, str] | None,
+    queue_failed: str,
+) -> None:
+    queue(github, run("failure"))
+    queue_entry(fake_subprocess, entry)
+
+    assert GithubPrSource("o/r", 7, None).poll()["queue_failed"] == queue_failed
+
+
+def test_queue_failed_is_false_when_the_pr_merged_after_the_events_read(
+    github: FakeGithub,
+) -> None:
+    queue(github, run("failure"))
+    github.bodies = MergeOnEventsRead(github.bodies)  # type: ignore[assignment]
+
+    assert GithubPrSource("o/r", 7, None).poll()["queue_failed"] == "false"
 
 
 def test_queue_failed_ignores_runs_that_ended_before_the_latest_enqueue(

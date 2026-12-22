@@ -4,24 +4,27 @@ from __future__ import annotations
 
 import json
 from operator import itemgetter
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from llm_prompts.watch.sources.github_triage import _gh
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 IDLE_SECONDS = 86400
 FAILED = frozenset({"failure", "timed_out", "startup_failure"})
 
 _ENTRY_QUERY = (
     "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,"
-    "name:$name){pullRequest(number:$number){mergeQueueEntry{id}}}}"
+    "name:$name){pullRequest(number:$number){mergeQueueEntry{id state}}}}"
 )
 
 
-def in_queue(slug: str, number: int) -> bool:
-    """Tell whether GitHub holds a merge queue entry for the pull request.
+def entry_state(slug: str, number: int) -> str | None:
+    """Read the state of the merge queue entry GitHub holds for the pull request.
 
     Returns:
-        True when the pull request has a ``mergeQueueEntry``.
+        The ``mergeQueueEntry`` state, or None when there is no entry.
     """
     owner, name = slug.split("/", 1)
     pull = json.loads(
@@ -39,7 +42,28 @@ def in_queue(slug: str, number: int) -> bool:
         )
         or "{}"
     )["data"]["repository"]["pullRequest"]
-    return bool(pull and pull.get("mergeQueueEntry"))
+    entry = (pull or {}).get("mergeQueueEntry")
+    return (entry.get("state") or "") if entry else None
+
+
+def in_queue(slug: str, number: int) -> bool:
+    """Tell whether GitHub holds a merge queue entry for the pull request.
+
+    Returns:
+        True when the pull request has a ``mergeQueueEntry``.
+    """
+    return entry_state(slug, number) is not None
+
+
+def queue_stuck(slug: str, number: int, merged: Callable[[], bool]) -> bool:
+    """Tell whether the merge queue entry is gone or cannot merge.
+
+    Returns:
+        True when its state is ``UNMERGEABLE``, or there is no entry and the
+        pull request is not merged.
+    """
+    state = entry_state(slug, number)
+    return state == "UNMERGEABLE" or (state is None and not merged())
 
 
 def queue_failed(runs: list[dict[str, Any]], number: int, since: str = "") -> bool:

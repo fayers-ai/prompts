@@ -136,6 +136,16 @@ class FakeGithub:
         }
 
 
+def queue_entry(fake_subprocess: FakeSubprocess, entry: object) -> None:
+    pull = {"mergeQueueEntry": entry}
+    fake_subprocess.on(
+        "gh",
+        "api",
+        "graphql",
+        stdout=json.dumps({"data": {"repository": {"pullRequest": pull}}}),
+    )
+
+
 @pytest.fixture
 def github(fake_subprocess: FakeSubprocess) -> FakeGithub:
     return FakeGithub(fake_subprocess)

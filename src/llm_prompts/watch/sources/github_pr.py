@@ -24,7 +24,13 @@ from .pr.reviews import (
     review_required,
     thread_resolution_required,
 )
-from .pr.mq.queue import IDLE_SECONDS, in_queue, last_activity, queue_failed
+from .pr.mq.queue import (
+    IDLE_SECONDS,
+    in_queue,
+    last_activity,
+    queue_failed,
+    queue_stuck,
+)
 from .pr.reactions import react
 from .pr.jobs import ADVISORY_JOBS, advisory_job, ignored_statuses, workflow_run_id
 from .pr.runs import current_runs, latest_by_name
@@ -563,6 +569,9 @@ class GithubPrSource(CachedRest):
                     ),
                     self._number,
                     queue_events[-1].get("created_at") or "",
+                )
+                and queue_stuck(
+                    self._repo, self._number, lambda: self._get(pulls)[0]["merged"]
                 )
             ).lower(),
             "idle": str(
