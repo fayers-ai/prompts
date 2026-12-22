@@ -53,6 +53,8 @@ export type Child = {
 	usage?: ContextUsage;
 	/** Cost before this time belongs to another session, as in a fork's seed. */
 	since?: number;
+	/** The run's latest start, which a resume moves. */
+	startedAt?: number;
 };
 
 export type Scan = {
@@ -250,7 +252,7 @@ function forkSessionFiles({ files = "", model, name, id }: Run): string[] {
 const membersOfTeam = (team: Run, sampled: Set<string>): Run[] =>
 	fs.existsSync(team.files ?? "") ? membersOf(team.files ?? "") : [...savedRuns(forkSessionFiles(team).flatMap((file) => cachedRunEntries(file, sampled)), RUN_TYPE, new RunSaves(), (run) => run.owner === team.id).values()];
 
-/** Records each fork run and team member that is not queued as a child of the root, a finished one with its last sampled context. A member of a team that is no longer live counts as finished, and an ended team's members are read only on the first sample that finds it ended. Session files this sample did not ask for are dropped from the run record cache. */
+/** Records each fork run and team member that is not queued as a child of the root, a finished one with its last sampled context. A member of a team that is no longer live counts as finished, and an ended team's members are read only on the first sample that finds it ended. A run already tracked as finished keeps its session paths until a resume moves its start time, so the sample does not list its files again. Session files this sample did not ask for are dropped from the run record cache. */
 export function addForkChildren(root: Scan, scans: Map<string, Scan>, runs: Run[]): void {
 	const sampled = new Set<string>();
 	const members = runs.flatMap((run) => (run.role === "team" && run.files && !root.children.get(run.id)?.done ? membersOfTeam(run, sampled).map((member) => (isLive(run) ? member : { ...member, state: "done" as const })) : []));
@@ -258,7 +260,7 @@ export function addForkChildren(root: Scan, scans: Map<string, Scan>, runs: Run[
 	for (const run of [...runs, ...members].filter((candidate) => !candidate.queued)) {
 		const done = !isLive(run);
 		const tracked = root.children.get(run.id);
-		const [sessionPath, ...earlierPaths] = tracked && !fs.existsSync(run.files ?? "") ? [tracked.sessionPath, ...(tracked.earlierPaths ?? [])] : forkSessionFiles(run).reverse();
+		const [sessionPath, ...earlierPaths] = tracked && ((tracked.done && done && tracked.startedAt === run.startedAt) || !fs.existsSync(run.files ?? "")) ? [tracked.sessionPath, ...(tracked.earlierPaths ?? [])] : forkSessionFiles(run).reverse();
 		const scan = scans.get(sessionPath);
 		root.children.set(run.id, {
 			sessionId: run.id,
@@ -269,6 +271,7 @@ export function addForkChildren(root: Scan, scans: Map<string, Scan>, runs: Run[
 			done,
 			usage: done ? { tokens: scan ? scanTokens(scan) : null, contextWindow: 0, percent: null } : undefined,
 			since: run.firstStartedAt ?? run.startedAt,
+			startedAt: run.startedAt,
 		});
 	}
 }
