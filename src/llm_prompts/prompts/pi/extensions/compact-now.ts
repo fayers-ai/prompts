@@ -11,7 +11,7 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { CONTINUE_MESSAGE as CD_CONTINUE } from "./llm-prompts/cd.ts";
-import { COMPACT_FAILED, CONTINUE_PREFIX, INSTRUCTIONS_DESCRIPTION, LONG_SESSION, noteText } from "./core/session/compact.js";
+import { COMPACT_FAILED, CONTINUE_PREFIX, failedMessage, INSTRUCTIONS_DESCRIPTION, LONG_SESSION, noteText } from "./core/session/compact.js";
 import { chatDigest, DIGEST_HEADING, DIGEST_NOTE, DIGEST_TYPE, withDigest } from "./pi-context/compact/digest.ts";
 import { firstOwnEntryId, isWarmFork, NOT_WARM } from "./pi-context/compact/inherited.ts";
 import { branchOf } from "./pi-context/branch.ts";
@@ -125,7 +125,7 @@ export function compactAndContinue(pi: Pick<ExtensionAPI, "sendMessage">, ctx: E
 	const branch = branchOf(ctx.sessionManager) as unknown as Entry[];
 	startCompact(ctx, {
 		onComplete: () => sendContinue(pi, continueMessage(unansweredText(branch)?.text, doneActions(branch))),
-		onError: (error) => sendContinue(pi, `${COMPACT_FAILED}${error.message}. Continue the task.`),
+		onError: (error) => sendContinue(pi, failedMessage(error.message)),
 	});
 }
 
@@ -234,7 +234,7 @@ export default function (pi: ExtensionAPI) {
 				pendingScope = undefined;
 				whileLive(() => {
 					notify(ctx, `Compaction failed: ${error.message}`, "error");
-					sendContinue(pi, `${COMPACT_FAILED}${error.message}. Continue the task.`);
+					sendContinue(pi, failedMessage(error.message));
 				});
 			},
 		});

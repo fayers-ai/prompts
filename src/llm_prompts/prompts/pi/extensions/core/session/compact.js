@@ -9,6 +9,8 @@ export const CONTINUE_PREFIX =
 	"Compaction finished. Before acting, re-read each in-progress memory `task/` entity the summary names, in the memory project the summary names for it. Then continue the task from the summary. If nothing is open, ";
 export const CONTINUE_MESSAGE = `${CONTINUE_PREFIX}end the turn with no reply text.`;
 export const COMPACT_FAILED = "Compaction failed: ";
+/** @param {string} reason */
+export const failedMessage = (reason) => `${COMPACT_FAILED}${reason}. Continue the task.`;
 export const LONG_SESSION = "[session] This session has run";
 
 /**
