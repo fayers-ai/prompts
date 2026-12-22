@@ -170,7 +170,7 @@ def _locked_pid(
     )
     monkeypatch.setattr(checkout_lock, "agent_pid", lambda: 4242)
 
-    checkout_lock._claim([str(tmp_path / "a.txt")], "s1")
+    checkout_lock._claim([([str(tmp_path / "a.txt")], False)], "s1", take=True)
 
     (lock,) = json.loads(checkout_lock._locks_path().read_text())
     pid: int | None = lock["pid"]
