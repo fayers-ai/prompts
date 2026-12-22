@@ -152,6 +152,7 @@ jobs:
       macos-paths: |
         .github/workflows/ci.yml
         src/llm_prompts/telemetry_core.py
+        src/llm_prompts/tools/unit/stale.py
         src/llm_prompts/tools/services.py
         src/llm_prompts/install/__init__.py
         src/llm_prompts/benchmark/guard/claude.py

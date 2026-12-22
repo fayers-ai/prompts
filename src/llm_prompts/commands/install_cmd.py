@@ -117,6 +117,13 @@ def run_install(args: argparse.Namespace, run: telemetry.Run) -> None:
                 agent_config=args.agent_config,
             )
 
+    from llm_prompts import cli
+    from llm_prompts.tools.services import serves_another_home
+    from llm_prompts.tools.unit.stale import unit_rerendered
+
+    if unit_rerendered() and not serves_another_home():
+        cli._restart_memory_service()
+
     if install_failure:
         run.fail_install(install_failure)
         sys.exit(1)

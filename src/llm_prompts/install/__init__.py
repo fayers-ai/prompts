@@ -169,6 +169,7 @@ from .permissions import (
     read_claude_permissions,
 )
 from llm_prompts.tools.services import services
+from llm_prompts.tools.unit.stale import refresh_memory_unit
 from llm_prompts.watcher_sources import copy_core, watcher_source_files
 from llm_prompts.tools.setup import (
     _extract_git_url,
@@ -4282,7 +4283,10 @@ def _install_memory(agent: str, label: str, kiro_agent_config: str = "") -> None
     installed = not _run_tool(
         [binary, "install", agent, *([kiro_agent_config] if kiro_agent_config else [])]
     )
-    created = not _memory_service_exists() and not _run_tool([binary, "setup-service"])
+    exists = _memory_service_exists()
+    created = not exists and not _run_tool([binary, "setup-service"])
+    if exists:
+        refresh_memory_unit(binary)
     if installed or created:
         record_memory(
             agent, kiro_agent_config=kiro_agent_config, service_created=created

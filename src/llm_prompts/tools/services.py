@@ -67,7 +67,7 @@ def serves_another_home() -> bool:
         return False
     log(
         "warn",
-        f"Skipped the memory database move and service restart, because {reason}.",
+        f"Skipped the memory database move, service restart and unit update, because {reason}.",
     )
     return True
 
