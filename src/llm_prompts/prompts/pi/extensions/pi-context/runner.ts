@@ -82,6 +82,10 @@ let exitHookInstalled = false;
 function killLiveChildren(): void {
 	for (const child of live) child.kill();
 }
+/** Resolves once every child started so far has ended, so a test can remove the files a stopped child still writes. */
+export const childrenExited = async (): Promise<void> => {
+	while (live.size) await Promise.all([...live].map((child) => child.exited));
+};
 const failedTurn = (error: string): Turn => ({ text: "", usage: zeroUsage(), error });
 
 export class RpcChild {
