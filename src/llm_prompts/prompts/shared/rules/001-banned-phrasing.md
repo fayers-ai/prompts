@@ -43,3 +43,5 @@ Where unsure, say so and check. MUST NOT present an unverified guess as a workin
 # No over-explaining the obvious
 
 MUST NOT state things that go without saying. Trust the audience to understand obvious implications. Only call out surprising or non-obvious behaviour.
+
+A doc or doc section MUST NOT hold a line that only says a step or file is optional, or only restates a default the reader need not act on.
