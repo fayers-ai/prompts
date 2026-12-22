@@ -28,7 +28,7 @@ pi_load_when: cwd:{{ setting("maintenance.dir") }}
   Create a `task/` entity for it in the project of the repo that owns the behaviour, and search that repo's issues for a duplicate.
   Where none exists, file an issue per the `file-issue` skill within the limit above, and MUST tell the user afterwards.
 - MUST investigate odd delegate behaviour, such as a permission denial, a tool its role should not need, an edit outside its worktree, unexpected git state or an ignored instruction.
-  Without waiting for the user, start an investigation delegate{% if has(FrontendCapability.ROLE_BUNDLES) %}, `work add` it
+  Without waiting for the user, start an investigation delegate{% if has_work_tool() %}, `work add` it
   (type research where it has no issue),{% endif %} and track it to a fix. Do not only relay it or steer the delegate.
 {% if has(FrontendCapability.ROLE_BUNDLES) %}
 - MUST investigate each new class of failed tool call the failure note lists, such as a codemode script error, an MCP validation failure or a harness error.

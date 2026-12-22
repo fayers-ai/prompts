@@ -16,7 +16,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from cline_hooks.plugins.file_structure import MAX_FILES_PER_FOLDER
-from fai_core import FrontendCapability, InstallKind, ToolRole
+from fai_core import FaiTool, FrontendCapability, InstallKind, ToolRole
+from fai_core.definitions.ai.fai_tools.context.compact_now import CompactNow
 from fai_core.definitions.ai.fai_tools.work import Work
 from jinja2 import (
     BaseLoader,
@@ -323,6 +324,42 @@ def _has(context: Context, feature: FrontendCapability | InstallKind) -> bool:
     return current_frontend(context).supports(feature)
 
 
+def _tool_registered(context: Context, tool: type[FaiTool]) -> bool:
+    """Report whether the ``tool`` is registered in the session being rendered for.
+
+    A frontend with role bundles (pi) ships its tools itself. Claude Code only gets
+    them from the ``fai`` mod, which the ``claude.mods`` setting installs, so
+    declaring the tool is not enough there while the setting is off.
+
+    Args:
+        context: Render context, whose ``AGENT`` names the frontend.
+        tool: The tool class to check.
+
+    Returns:
+        True when the frontend declares the tool and something registers it.
+    """
+    frontend = frontends.get(str(context["AGENT"]))
+    if not frontend.has_tool(tool):
+        return False
+    return frontend.has(FrontendCapability.ROLE_BUNDLES) or bool(
+        _setting("claude.mods")
+    )
+
+
+@pass_context
+def _has_tool(context: Context, tool: type[FaiTool]) -> bool:
+    """Report whether the session being rendered for has the fai ``tool``.
+
+    Args:
+        context: Render context, whose ``AGENT`` names the frontend.
+        tool: A tool class exposed as a template global, such as ``CompactNow``.
+
+    Returns:
+        True when the frontend declares the tool and the tool is registered.
+    """
+    return _tool_registered(context, tool)
+
+
 @pass_context
 def _has_work_tool(context: Context) -> bool:
     """Report whether the session being rendered for has the ``work`` tool.
@@ -331,15 +368,9 @@ def _has_work_tool(context: Context) -> bool:
         context: Render context, whose ``AGENT`` names the frontend.
 
     Returns:
-        True for a frontend with role bundles (pi ships the tool) and for Claude Code
-        while the ``claude.mods`` setting installs the ``fai`` mod that registers it.
+        True when the frontend declares ``Work`` and the tool is registered.
     """
-    frontend = frontends.get(str(context["AGENT"]))
-    if not frontend.has_tool(Work):
-        return False
-    return frontend.has(FrontendCapability.ROLE_BUNDLES) or bool(
-        _setting("claude.mods")
-    )
+    return _tool_registered(context, Work)
 
 
 @pass_context
@@ -377,6 +408,8 @@ _JINJA_ENV.globals.update(
     has=_has,
     guards_active=_guards_active,
     has_work_tool=_has_work_tool,
+    has_tool=_has_tool,
+    CompactNow=CompactNow,
     code_mode=_code_mode,
     tool_name=tool_name,
     FrontendCapability=FrontendCapability,
