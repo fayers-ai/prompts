@@ -26,8 +26,9 @@ _UNASKED_QUESTION_NUDGE = (
 _TRAILING_MARKUP = " \t\r\n*_"
 
 _DELEGATES_STOPPED_NUDGE = (
-    "DELEGATES STOPPED: No subagent is running any more, though some were when an earlier turn of yours ended. "
-    "MUST check that each one reported back and finished its task, and restart any that stopped early."
+    "DELEGATES STOPPED: A subagent that was running when an earlier turn of yours ended went silent without finishing. "
+    "MUST check that it reported back and finished its task, and restart it if it stopped early. "
+    "If it reported, end the turn with no text."
 )
 
 _LATE_NIGHT_START = 22
