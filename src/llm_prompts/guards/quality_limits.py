@@ -251,9 +251,13 @@ def _block(message: list[str], texts: dict[str, str], python: list[str]) -> list
 
 
 def limit_findings(
-    cwd: str | Path, only: str | Path | None = None, base: str = "HEAD"
+    cwd: str | Path,
+    only: str | Path | None = None,
+    base: str = "HEAD",
+    *,
+    duplicates: bool = True,
 ) -> list[str]:
-    """Return one line per size, folder or duplication finding in the changed code of the repo at ``cwd``, or in ``only``.
+    """Return one line per size, folder or, with ``duplicates``, duplication finding in the changed code of the repo at ``cwd``, or in ``only``.
 
     Empty when the repo is not opted in or nothing changed.
     """
@@ -263,5 +267,5 @@ def limit_findings(
     return [
         *_long_files(repo, files, base),
         *_crowded_folders(repo, files, base),
-        *_duplicates(repo, files, base),
+        *(_duplicates(repo, files, base) if duplicates else []),
     ]
