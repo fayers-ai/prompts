@@ -10,6 +10,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from unittest.mock import patch
@@ -21,6 +22,7 @@ from conftest import run_capturing_exit
 from llm_prompts import cli
 from llm_prompts.git.main_sync import KEPT_STASH, saved_conflicts
 from llm_prompts.guards import commit_guard
+from llm_prompts.guards.commit.gates import uncounted
 from llm_prompts.guards.commit_guard import CommitGuard
 from llm_prompts.guards.primary_checkout import PrimaryCheckoutGuard
 from llm_prompts.guards.push.submission import submissions
@@ -514,6 +516,54 @@ class TestCommitGuard:
         blocked = tested()
         assert blocked is not None and blocked.block is not None
         assert f"`{line}` did not count: it was {reason}" in blocked.block
+
+    def test_a_push_beside_a_running_test_call_does_not_cite_an_older_piped_call(
+        self, tested: Tested, hook: RunHook
+    ) -> None:
+        ran(hook, "just | tail")
+        hook("PreShell", command="just")
+        blocked = tested()
+        assert blocked is not None and blocked.block is not None
+        assert "did not count" not in blocked.block
+        assert "still running" in blocked.block
+
+    def test_a_failed_test_call_is_not_reported_as_still_running(
+        self, tested: Tested, hook: RunHook
+    ) -> None:
+        ran(hook, "just", success=False)
+        blocked = tested()
+        assert blocked is not None and blocked.block is not None
+        assert "still running" not in blocked.block
+
+    def test_a_different_recipe_running_is_not_a_running_test_call(
+        self, tested: Tested, hook: RunHook
+    ) -> None:
+        hook("PreShell", command="just lint")
+        blocked = tested()
+        assert blocked is not None and blocked.block is not None
+        assert "still running" not in blocked.block
+
+    def test_a_test_call_with_no_finish_event_stops_counting_as_running(
+        self, tested: Tested, hook: RunHook
+    ) -> None:
+        hook("PreShell", command="just")
+        with patch.object(uncounted, "_clock", return_value=time.time() + 3600):
+            blocked = tested()
+        assert blocked is not None and blocked.block is not None
+        assert "still running" not in blocked.block
+
+    def test_an_uncounted_call_keeps_the_mark_of_a_concurrent_real_run(
+        self, tested: Tested, hook: RunHook
+    ) -> None:
+        hook("PreShell", command="just")
+        ran(hook, "just | tail")
+        hook(
+            "PostToolUse",
+            tool_name="execute_command",
+            parameters={"command": "just"},
+            success=True,
+        )
+        assert tested() is None
 
     @pytest.mark.parametrize(
         ("line", "reason"),
