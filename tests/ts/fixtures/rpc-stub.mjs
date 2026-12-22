@@ -29,6 +29,11 @@ function onPrompt(cmd) {
 	respond(cmd, { disposition: text === "handled" ? "handled" : "started" });
 	if (text === "handled") lastText = "stale";
 	if (text === "handled" || text === "hang") return;
+	if (text === "api-error") {
+		out({ type: "message_end", message: { role: "assistant", stopReason: "error", errorMessage: "400 Invalid signature" } });
+		out({ type: "agent_settled", aborted: false });
+		return;
+	}
 	if (text === "leftover") leftover = "stale notice";
 	if (text === "garbage") {
 		process.stdout.write("not json\n{\"type\":\n");

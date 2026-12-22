@@ -123,6 +123,12 @@ describe("RpcChild.prompt", { timeout: 10_000 }, () => {
 		assert.equal(turn.text, "");
 		assert.equal(turn.error, undefined);
 	});
+
+	test("a turn whose last request failed ends with the API error, not the last good text", async () => {
+		const child = start();
+		await child.prompt("hello");
+		assert.equal((await child.prompt("api-error")).error, "400 Invalid signature");
+	});
 });
 
 describe("RpcChild shutdown", { timeout: 10_000 }, () => {

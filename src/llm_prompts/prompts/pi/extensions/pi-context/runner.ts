@@ -231,6 +231,7 @@ export class RpcChild {
 		let firstUsage: Usage | undefined;
 		let reply: Reply | undefined;
 		let aborted = false;
+		let failed: string | undefined;
 		let compacting = false;
 		const settled = new Promise<void>((resolve) => {
 			this.onRecord = (record) => {
@@ -238,6 +239,7 @@ export class RpcChild {
 					const requestUsage = pickUsage(record.message.usage);
 					firstUsage ??= requestUsage;
 					addUsage(usage, requestUsage);
+					failed = record.message.stopReason === "error" ? (record.message.errorMessage ?? "error") : undefined;
 				} else if (record.type === "tool_execution_end" && record.toolName === "reply" && !record.isError) {
 					reply = record.result?.details;
 				} else if (record.type === "tool_execution_end" && record.toolName === "compact_now" && !record.isError) {
@@ -262,7 +264,7 @@ export class RpcChild {
 		await Promise.race([settled, this.exited]);
 		if (this.ended) return failedTurn(this.endReason());
 		const last = await this.request({ type: "get_last_assistant_text" });
-		return { text: last.data?.text ?? "", usage, firstUsage, reply, error: aborted ? "aborted" : undefined };
+		return { text: last.data?.text ?? "", usage, firstUsage, reply, error: aborted ? "aborted" : failed };
 	}
 
 	private end(resolve: (exit: Exit) => void, exit: Exit): void {

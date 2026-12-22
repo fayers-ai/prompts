@@ -1,5 +1,5 @@
 // Replaces the output of a test or build run with a short summary once a later tool call has acted on it, keeping the full text fetchable with result_fetch. Env: TEST_OUTPUT_FOLD (off to fold nothing; default on).
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ContextEditableContent, ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { HANDOFF_LINE } from "../result-cap.ts";
 import { branchOf } from "../pi-context/branch.ts";
 
@@ -55,6 +55,7 @@ export default function (pi: ExtensionAPI) {
 		const entries = event.context.contextEntries as unknown as Projected[];
 		const branch = branchOf(ctx.sessionManager) as unknown as Entry[];
 		const drafts: typeof event.entries = [];
+		let first = -1;
 		for (const [index, { sourceEntry, messages }] of entries.entries()) {
 			const [message] = messages;
 			const command = runs.get(message?.toolCallId ?? "");
@@ -66,6 +67,14 @@ export default function (pi: ExtensionAPI) {
 			if (full.length < MIN_OUTPUT_CHARS || HANDOFF_LINE.test(full)) continue;
 			if (!stored) drafts.push({ type: "custom", customType: "result-cap", data: { ref, text: full } });
 			drafts.push({ type: "context_edit", targetId: sourceEntry.id, replacement: { content: [{ type: "text", text: summarize(command, full, ref, Boolean(message.isError)) }] } });
+			if (first < 0) first = index;
+		}
+		for (const { sourceEntry, messages } of first < 0 ? [] : entries.slice(first)) {
+			const [message] = messages;
+			if (message?.role !== "assistant") continue;
+			const kept = blocks(message).filter((block) => block.type !== "thinking");
+			if (kept.length === blocks(message).length) continue;
+			drafts.push({ type: "context_edit", targetId: sourceEntry.id, replacement: kept.length ? { content: kept as unknown as ContextEditableContent } : null });
 		}
 		return drafts.length ? { entries: [...event.entries, ...drafts] } : undefined;
 	});
