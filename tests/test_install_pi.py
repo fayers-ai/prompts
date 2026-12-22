@@ -2266,7 +2266,7 @@ class TestHerdsmanAgents:
         assert "process" not in surveyor["excludeTools"]
         assert "NotebookEdit" not in surveyor["excludeTools"]
         reviewer = _frontmatter(agents / "reviewer.md")
-        assert reviewer["skills"] == ["git-usage"]
+        assert reviewer["skills"] == ["git-usage", "pr-review"]
         assert reviewer["excludeTools"][:3] == ["agent", "write", "edit"]
         assert "process" not in reviewer["excludeTools"]
 

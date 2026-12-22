@@ -1302,7 +1302,7 @@ _KEPT_EXTENSIONS = {
 }
 _KEPT_CORE = {
     **_KEPT_EXTENSIONS,
-    "shared/skills": ("tdd", "git-usage", "pickup", "todos"),
+    "shared/skills": ("tdd", "git-usage", "pickup", "todos", "pr-review"),
     "shared/rules": (
         "000-context-window-canary.md",
         "agent-teams.md",

@@ -5,7 +5,8 @@
       "source_check"
     ],
     "pi_skills": [
-      "git-usage"
+      "git-usage",
+      "pr-review"
     ]
   },
   "surveyor": {
