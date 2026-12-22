@@ -13,6 +13,7 @@ from llm_prompts.guards.shell.rules.bare_print import is_bare_print
 from llm_prompts.guards.shell.rules.command_checks import (
     _is_standalone,
     build_logs_read as build_logs_read,
+    pipes_side_effect_output,
     read_instead as read_instead,
     reads_piped_build_output as reads_piped_build_output,
     validate_git_commit_ai_tell,
@@ -119,6 +120,17 @@ class CommandRulesPlugin(ShellGuard):
                     validator=_parses_stdin_json_inline,
                 )
                 for command in (*_INLINE_SCRIPT_FLAGS, "uv")
+            ),
+            *(
+                CommandRule(
+                    command=command,
+                    message=(
+                        "MUST NOT pipe a command with side effects (upload, submit, publish, push) "
+                        f"into `| {command}`. Redirect it to a `mktemp` path and read that."
+                    ),
+                    validator=pipes_side_effect_output,
+                )
+                for command in ("head", "tail", "grep")
             ),
             CommandRule(
                 command="true",
