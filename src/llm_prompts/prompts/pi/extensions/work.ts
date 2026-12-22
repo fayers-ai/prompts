@@ -430,7 +430,10 @@ export default function (pi: ExtensionAPI) {
 					const status = params.action === "start" && active(rows) < cap ? "doing" : "queued";
 					row = { ...adopted, closeout: undefined, status, ...(params.action === "start" ? { at: Date.now() } : {}) };
 					rows.push(row);
-					if (params.action === "done" || params.action === "drop") drop();
+					if (params.action === "done" || params.action === "drop") {
+						save();
+						drop();
+					}
 					else {
 						claimIssue(file, adopted.links ?? [], () => {
 							save();
