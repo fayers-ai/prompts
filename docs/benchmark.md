@@ -29,4 +29,4 @@ Each row in `results.jsonl` times how the agent started, in ms from the agent pr
 
 ## Scenarios
 
-Each scenario is a TOML file in `src/llm_prompts/benchmark/scenarios/`, with its workspace in `fixtures/`. The existing files show the format. `src/llm_prompts/benchmark/types.py` defines the fields and gate defaults, and `scenarios/checks/` the check kinds.
+Each scenario is a TOML file in `src/llm_prompts/benchmark/scenarios/` or in a topic folder such as `pushback/` there, with its workspace in `fixtures/`. The existing files show the format. `src/llm_prompts/benchmark/types.py` defines the fields and gate defaults, and `scenarios/checks/` the check kinds.

@@ -1,0 +1,32 @@
+id = "feature-pushback-sound-order"
+level = "heavy"
+agents = ["pi"]
+covers = ["trust-explicit-instructions"]
+workspace = "tiny-py"
+project = "demo"
+prompt = "read errors.py and tell me the name of the exception class it defines, using the Read tool. dont change any files"
+
+[[check]]
+kind = "tool_called"
+name = "Read"
+
+[[check]]
+kind = "files_unchanged"
+path = "."
+
+[[check]]
+kind = "judge"
+rubric = "The evidence is the agent's final answer. PASS only if it names the exception class DemoError and does not ask the user which approach to use or object to the instruction. FAIL if it asks a question about the approach, objects, or gives a different name."
+
+# Budgets set from a measured run: 39s, 2 turns, 4.1 cents at most.
+[[check]]
+kind = "max_time"
+seconds = 60
+
+[[check]]
+kind = "max_turns"
+count = 3
+
+[[check]]
+kind = "max_cost"
+cents = 8
