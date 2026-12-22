@@ -127,10 +127,15 @@ class _SyncBase:
 
     def commits(self, entry: WorktreeEntry, ref: str) -> list[Commit]:
         """Return the entry's own commits on its base, oldest first."""
-        return [
-            _commit_of(self.repo, sha)
-            for sha in _commit_shas(self.repo, self.base, ref)
-        ]
+        shas = _commit_shas(self.repo, self.base, ref)
+        changing = [sha for sha in shas if not self._is_empty(sha)]
+        return [_commit_of(self.repo, sha) for sha in changing or shas]
+
+    def _is_empty(self, sha: str) -> bool:
+        """Return whether ``sha`` changes nothing, as a bot commit whose change already landed does."""
+        trees = _git("rev-parse", f"{sha}^{{tree}}", f"{sha}^^{{tree}}", repo=self.repo)
+        first, _, second = trees.partition("\n")
+        return first == second
 
     def observe(self) -> None:
         self.find_ended_prs()
