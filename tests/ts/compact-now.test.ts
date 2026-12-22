@@ -157,7 +157,7 @@ describe("compact_now", () => {
 		const branch = [msg("old", "o".repeat(9000)), msg("new", "n".repeat(9000)), entry("result", "message", "toolResult"), entry("kept")];
 		const { summary } = (await beforeCompact(ext, branch, "kept")).compaction;
 		assert.ok(summary.includes("n".repeat(9000)));
-		assert.ok(!summary.includes("oooo"));
+		assert.ok(summary.includes("oooo") && !summary.includes("o".repeat(2000)));
 	});
 
 	test("keeps every entry that arrived after the call when compaction runs much later", async () => {
@@ -323,7 +323,7 @@ describe("compact_now", () => {
 		const ext = await loadExtension("compact-now", { ctx: { sessionManager: { getBranch: () => branch }, compact: (options: unknown) => compacts.push(options) } });
 		await ext.callTool("compact_now", { instructions: "queued" });
 		await beforeCompact(ext, branch, "x");
-		await ext.fire("session_compact", {});
+		await ext.fire("session_compact", { compactionEntry: { summary: "s", firstKeptEntryId: "x" } });
 		await ext.fire("agent_end", { messages: [] });
 		assert.deepEqual(compacts, []);
 	});
