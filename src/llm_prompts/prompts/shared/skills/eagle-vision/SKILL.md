@@ -78,7 +78,9 @@ The current layer is the first empty `PLAN.md` section.
 {% endif %}
 - `<dir>/build.sh` overrides the `hooks.sh` hooks and settings. `ev_lint` MUST run each fast check in the repo's check recipe. `ev_format` MUST change only given files.
 - `focus.py reopen <dir> <node>` reopens a merged node unless a dependent started (`--force` overrides).
-- MUST fix each escalation (ask the user only what they decide), run `focus.py reset <dir> <node>`,
+- MUST fix each escalation (ask the user only what they decide).
+  For a failure on a landed node, commit the fix with `--fixup` on the target, or run `focus.py reopen <dir> <node>`.
+  Otherwise run `focus.py reset <dir> <node>`,
   then {% if has(FrontendCapability.ROLE_BUNDLES) %}`fork_resume` the fork{% else %}rerun{% endif %}.
 - On a `leadDue` stop, MUST ask the user, then run `focus.py lead <dir> <id> --run --stamp <stamp>` for each id.
 - While a wave runs, the lead MUST NOT change files or git state in a node worktree or the target branch.
