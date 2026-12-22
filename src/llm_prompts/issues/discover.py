@@ -1,4 +1,4 @@
-"""Find the user's open PRs in the own repos, for the pi work extension."""
+"""Find the user's open PRs and open issues in own repos, for the pi work extension."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ _PATTERN = re.compile(
 )
 _QUERY = (
     "query($q: String!) { search(query: $q, type: ISSUE, first: 50) { nodes { "
-    "... on PullRequest { number url title repository { nameWithOwner } "
+    "... on PullRequest { number url title updatedAt repository { nameWithOwner } "
     "mergeQueueEntry { id } } } } }"
 )
 
@@ -53,6 +53,7 @@ def own_prs(patterns: list[str]) -> list[dict[str, Any]]:
             "number": node["number"],
             "url": node["url"],
             "title": node["title"],
+            "updatedAt": node["updatedAt"],
         }
         for node in nodes
         if node and not node.get("mergeQueueEntry")
@@ -63,7 +64,7 @@ _MAX_PAGES = 5
 _ISSUE_QUERY = (
     "query($q: String!, $after: String) { search(query: $q, type: ISSUE, first: 100, "
     "after: $after) { pageInfo { hasNextPage endCursor } nodes { "
-    "... on Issue { number url title createdAt repository { nameWithOwner } "
+    "... on Issue { number url title createdAt updatedAt repository { nameWithOwner } "
     "closedByPullRequestsReferences(first: 1) { nodes { number } } %s } } } }"
 )
 
@@ -97,6 +98,7 @@ def own_issues(patterns: list[str]) -> list[dict[str, Any]]:
             "url": node["url"],
             "title": node["title"],
             "createdAt": node["createdAt"],
+            "updatedAt": node["updatedAt"],
             "score": float(
                 stored(
                     node.get("issueFieldValues", {}).get("nodes", []),

@@ -26,6 +26,7 @@ import { applyStates, pinnedFor, checkLink, closingIssue, firstUnread, issuesWai
 import { useWatched } from "./pi-context/work/watch/watched.ts";
 import { active, askOf, counted, type Fork, keysOf, ownForks, shownStatus, workGroups } from "./pi-context/work/rows.ts";
 import { addDiscovered } from "./pi-context/work/discover/add.ts";
+import { discoveredRef, dropSkip } from "./pi-context/work/discover/skip.ts";
 import { fileOf, readFile, writeFile, type WorkRow } from "./pi-context/work/store.ts";
 import { recordMainTools } from "./pi-context/registry.ts";
 import { staffEta, WORK_TYPES } from "./pi-context/eta/key.ts";
@@ -473,7 +474,7 @@ export default function (pi: ExtensionAPI) {
 				const refusal = params.action === "wait" && (params.on === "pr" ? !prsWaitable(row.links) && !issuesWaitable(row.links) && `${key} needs linked PRs or other change links that all read open or merged. \`work link ${key} <ref>\`, then \`work wait ${key} on pr\`, or unlink a closed one, first. Where another ask's change carries its fix, \`work drop\` it and give its goal to that ask's fork. Else ${keep}` : !openAsks(branchOf(ctx.sessionManager) as never).length && `${key}: no pinned ask is open. Pin the user's decision with the asks tool (action add) first, then call work wait. Never pin a placeholder ask for a decision the user cannot act on yet. Where the ask waits on another ask's fix, not the user, \`work link ${key} <owner/repo>#<n> pr\`, then \`work wait ${key} on pr\`, or \`work drop\` it and give its goal to that ask's fork. Else ${keep}`);
 				if (params.action === "done" && row.type !== "review" && openPrs(row.links).length) throw new Error(`${key} links open PR ${openPrs(row.links).join(", ")}: call work with action=wait, key=${key}, on=pr. The ask ends by itself when the PR merges. Use work drop only to abandon it.`);
 				if (refusal) throw new Error(refusal);
-				if (params.action === "drop" && dropped.add(key)) rows.splice(rows.indexOf(row), 1);
+				if (params.action === "drop" && dropped.add(key)) { rows.splice(rows.indexOf(row), 1); if (row.discovered) dropSkip(ctx.cwd, discoveredRef(row)); }
 				else if (params.action === "start") {
 					if (row.status === "waiting") row.closeout = true;
 					else if (row.status !== "doing" && active(rows) >= cap) {

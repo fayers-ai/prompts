@@ -28,7 +28,11 @@ def test_own_prs_drop_queued_prs(monkeypatch: pytest.MonkeyPatch) -> None:
 
     def fake(_query: str, variables: dict[str, Any]) -> dict[str, Any]:
         seen.append(variables)
-        node = {"repository": {"nameWithOwner": "acme/a"}, "title": "t"}
+        node = {
+            "repository": {"nameWithOwner": "acme/a"},
+            "title": "t",
+            "updatedAt": "2026-01-05",
+        }
         return {
             "search": {
                 "nodes": [
@@ -42,6 +46,7 @@ def test_own_prs_drop_queued_prs(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(api, "login", lambda: "me")
     prs = discover.own_prs(["github.com/acme/*"])
     assert [pr["number"] for pr in prs] == [1]
+    assert prs[0]["updatedAt"] == "2026-01-05"
     assert "author:me org:acme" in seen[0]["q"]
 
 
@@ -55,6 +60,7 @@ def _issue(
         "url": f"u{number}",
         "title": "t",
         "createdAt": created,
+        "updatedAt": "2026-02-01",
         "issueFieldValues": {"nodes": values},
         "closedByPullRequestsReferences": {"nodes": [{"number": 9}] * pulls},
     }
@@ -78,6 +84,7 @@ def test_own_issues_sorted_and_filtered(monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.setattr(discover, "has_priority_fields", lambda _owner: True)
     found = discover.own_issues(["github.com/acme/*"])
     assert [issue["number"] for issue in found] == [4, 3, 2, 1]
+    assert found[0]["updatedAt"] == "2026-02-01"
     assert "Priority score" not in seen[0]
 
 
