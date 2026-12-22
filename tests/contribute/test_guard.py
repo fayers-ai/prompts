@@ -301,3 +301,84 @@ def test_delegate_sync_apply_blocked_with_no_own_message(tmp_path: Path) -> None
     assert _blocked(_transcript(tmp_path, inherited=(GRANT_LINE,)))
     gone = _transcript(tmp_path, GRANT_LINE, inherited=("a",), boundary="gone")
     assert _blocked(gone)
+
+
+def _claude(
+    tmp_path: Path,
+    sub: list[dict[str, Any]] | None,
+    parent: str = "chat",
+) -> str:
+    main = tmp_path / "main.jsonl"
+    main.write_text(json.dumps(_claude_user(parent)) + "\n", encoding="utf-8")
+    if sub is not None:
+        folder = tmp_path / "main" / "subagents"
+        folder.mkdir(parents=True, exist_ok=True)
+        lines = "\n".join(map(json.dumps, sub)) + "\n"
+        (folder / "agent-a1.jsonl").write_text(lines, encoding="utf-8")
+    return str(main)
+
+
+def _claude_user(content: object) -> dict[str, Any]:
+    return {"type": "user", "message": {"role": "user", "content": content}}
+
+
+def _claude_blocked(transcript: str) -> bool:
+    result = ContributeGuard().on_hook(
+        "PreShell",
+        logger=logging.getLogger("test"),
+        command=SYNC_APPLY,
+        workspace_roots=["/work"],
+        agent_id="a1",
+        transcript_path=transcript,
+    )
+    return result is not None
+
+
+def test_claude_subagent_sync_apply_allowed_with_grant_in_its_task(
+    tmp_path: Path,
+) -> None:
+    task = _claude_user(f"{GRANT_LINE}\nDo the work.")
+    assert not _claude_blocked(_claude(tmp_path, [task]))
+    block = _claude_user([{"type": "text", "text": GRANT_LINE}])
+    assert not _claude_blocked(_claude(tmp_path, [block]))
+
+
+def test_claude_subagent_sync_apply_allowed_from_subagent_transcript_path(
+    tmp_path: Path,
+) -> None:
+    _claude(tmp_path, [_claude_user(GRANT_LINE)])
+    sub = tmp_path / "main" / "subagents" / "agent-a1.jsonl"
+    assert not _claude_blocked(str(sub))
+
+
+def test_claude_subagent_sync_apply_blocked_without_grant(tmp_path: Path) -> None:
+    assert _claude_blocked(_claude(tmp_path, [_claude_user("Report only.")]))
+
+
+def test_claude_subagent_sync_apply_blocked_for_grant_only_in_parent(
+    tmp_path: Path,
+) -> None:
+    sub = [_claude_user("Report only.")]
+    assert _claude_blocked(_claude(tmp_path, sub, parent=GRANT_LINE))
+
+
+def test_claude_subagent_sync_apply_blocked_for_later_or_tool_result_grant(
+    tmp_path: Path,
+) -> None:
+    result = _claude_user(
+        [{"type": "tool_result", "tool_use_id": "t", "content": GRANT_LINE}]
+    )
+    later = [_claude_user("Report only."), _claude_user(GRANT_LINE)]
+    assert _claude_blocked(_claude(tmp_path, later))
+    assert _claude_blocked(_claude(tmp_path, [result]))
+
+
+def test_claude_subagent_sync_apply_blocked_for_another_branch(tmp_path: Path) -> None:
+    task = _claude_user("GRANT contribute-sync-apply other/branch")
+    assert _claude_blocked(_claude(tmp_path, [task]))
+
+
+def test_claude_subagent_sync_apply_blocked_without_subagent_file(
+    tmp_path: Path,
+) -> None:
+    assert _claude_blocked(_claude(tmp_path, None, parent=GRANT_LINE))
