@@ -25,13 +25,15 @@ describe("rejected token state", () => {
 
 	test("the lead wakes once per outage, whatever ref the error names", () => {
 		const sent: string[] = [];
+		const shown: boolean[] = [];
 		const changes: number[] = [];
-		const tell = useTokenNote({ sendMessage: (message: { content: string }) => void sent.push(message.content) } as never, "test-note", () => void changes.push(1));
+		const tell = useTokenNote({ sendMessage: (message: { content: string; display: boolean }) => void (sent.push(message.content), shown.push(message.display)) } as never, "work-links", () => void changes.push(1));
 		setRejected("HTTP 401 for #5");
 		tell({} as never);
 		setRejected("HTTP 401 for #6");
 		tell({} as never);
 		assert.equal(sent.length, 1);
+		assert.deepEqual(shown, [true]);
 		assert.equal(changes.length, 1);
 	});
 });

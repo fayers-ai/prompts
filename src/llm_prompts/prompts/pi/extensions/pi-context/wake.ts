@@ -44,7 +44,7 @@ let resumer: ((resume: AutoResume) => Promise<unknown>) | undefined;
 export const setFlagResumer = (resume: typeof resumer) => { resumer = resume; };
 const resumedAt = new Map<string, number[]>();
 
-/** Steers a background note into main's session with `wakes` in its details: one that wakes starts a turn on an idle lead, any other waits for its next turn. A `work-links` flag on an ask one fork staffs resumes that fork instead, up to twice an hour per ask, and then does not wake main. */
+/** Steers a background note into main's session with `wakes` in its details (a `work-links` note shows in chat exactly when it wakes): one that wakes starts a turn on an idle lead, any other waits for its next turn. A `work-links` flag on an ask one fork staffs resumes that fork instead, up to twice an hour per ask, and then does not wake main. */
 export const sendNote = (pi: Pick<ExtensionAPI, "sendMessage">, note: Note, wakes: boolean) => {
 	let { content } = note;
 	if (note.customType === "work-links") {
@@ -56,7 +56,8 @@ export const sendNote = (pi: Pick<ExtensionAPI, "sendMessage">, note: Note, wake
 			wakes = wakes && plan.wakes;
 		} else content = withResumeHint(content, runs);
 	}
-	sendOrHold(pi, { ...note, content, details: { ...note.details, wakes } }, wakes ? { deliverAs: "steer", triggerTurn: true } : { deliverAs: "steer" });
+	const display = note.customType === "work-links" ? wakes : note.display;
+	sendOrHold(pi, { ...note, content, display, details: { ...note.details, wakes } }, wakes ? { deliverAs: "steer", triggerTurn: true } : { deliverAs: "steer" });
 };
 
 /** The lines of a reply main may keep, each marked whole when it is never cut: a reply call's verdict, findings, asks and denials, then its report quoted, or a text reply's ASK and DENIED lines. */

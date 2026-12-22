@@ -3,6 +3,7 @@
 // Env: PI_CONTEXT_CHILD (set in a delegate, which tracks no asks), PI_CONTEXT_WORK_FILE and PI_CONTEXT_WORK_KEY (set in a fork that staffs an ask: its work tool may link, unlink, wait on pr and done that one ask, under a lock file next to the ask file), PI_CONTEXT_STREAM_RETRY_MS (how long after a failed link stream it starts again, 30000 by default)
 // Keys: ctrl+shift+l expands or collapses the work list, collapsed by default to one line that names the asks waiting on approval and with failed CI.
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { Text } from "@earendil-works/pi-tui";
 import path from "node:path";
 import { Type } from "typebox";
 import { registerForkWork } from "./pi-context/work/fork/fork-work.ts";
@@ -183,6 +184,7 @@ export default function (pi: ExtensionAPI) {
 	useOpenLinks(pi, (ctx) => detach(refreshLinks)(ctx, { force: true }));
 	expanded = registerWorkCollapse(pi, refresh);
 	const dropWatched = useWatched(pi);
+	pi.registerMessageRenderer(LINKS_TYPE, (message, options, theme) => new Text(theme.fg("dim", options.expanded ? String(message.content) : String(message.content).split("\n", 1)[0]), 0, 0));
 	const tellRejected = useTokenNote(pi, LINKS_TYPE, refresh);
 	/** Shows the rejected token and tells the lead once. A read that hit it applies no state, so no link counts a miss. */
 	let offered = false, dropped = new Set<string>(); // dropped: the ask keys dropped this session

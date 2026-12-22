@@ -2,7 +2,7 @@ import "./helpers.ts";
 import assert from "node:assert/strict";
 import { describe, test } from "vitest";
 import { type Run } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/registry.ts";
-import { collapseDigest, digestLine, wakeReason, writerNote, writerPrs } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/wake.ts";
+import { collapseDigest, digestLine, sendNote, setFlagResumer, wakeReason, writerNote, writerPrs } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/wake.ts";
 import { autoResume, withResumeHint } from "../../src/llm_prompts/prompts/pi/extensions/pi-context/work/resume-hint.ts";
 
 const run = (patch: Partial<Run> = {}): Run => ({ id: "a", name: "scan", role: "reader", state: "done", task: "t", outcome: "done", ref: "rc-fork-scan", startedAt: 1, ...patch });
@@ -181,5 +181,40 @@ describe("autoResume", () => {
 		const result = autoResume("work: ASK-2: ci failed.", runs, new Map(), 0);
 		assert.deepEqual(result.resumes, []);
 		assert.equal(result.wakes, true);
+	});
+});
+
+describe("sendNote display", () => {
+	const send = (customType: string, wakes: boolean, display = false) => {
+		const sent: any[] = [];
+		sendNote({ sendMessage: (...args: unknown[]) => void sent.push(args) } as never, { customType, content: "work: ASK-1: o/r#1 failed CI.", display }, wakes);
+		return sent;
+	};
+
+	test("a work note that wakes shows in chat and one that does not stays context-only", () => {
+		const [[shown, shownOptions]] = send("work-links", true);
+		assert.equal(shown.display, true);
+		assert.equal(shownOptions.triggerTurn, true);
+		const [[hidden, hiddenOptions]] = send("work-links", false);
+		assert.equal(hidden.display, false);
+		assert.equal(hiddenOptions.triggerTurn, undefined);
+	});
+
+	test("a note of another type keeps its display", () => {
+		assert.equal(send("other", true)[0][0].display, false);
+	});
+
+	test("a work note that auto-resume stops from waking stays hidden", () => {
+		const registry = Symbol.for("pi-context.registry");
+		(globalThis as any)[registry] = { all: () => [run({ name: "fixer", work: "ASK-1" })], live: () => [] };
+		setFlagResumer(async () => undefined);
+		try {
+			const [[message, options]] = send("work-links", true, true);
+			assert.equal(message.display, false);
+			assert.equal(options.triggerTurn, undefined);
+		} finally {
+			setFlagResumer(undefined);
+			delete (globalThis as any)[registry];
+		}
 	});
 });
