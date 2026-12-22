@@ -122,3 +122,17 @@ def test_os_environ_is_not_mutated() -> None:
     isolated_env(HOME, VENV)
 
     assert dict(os.environ) == before
+
+
+def test_fork_scratch_tmpdir_is_not_inherited(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("TMPDIR", "/workplace/me/tmp/pi-tmp-abc123")
+
+    assert "TMPDIR" not in isolated_env(HOME, VENV)
+
+
+def test_plain_tmpdir_is_kept(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TMPDIR", "/var/scratch")
+
+    assert isolated_env(HOME, VENV)["TMPDIR"] == "/var/scratch"
