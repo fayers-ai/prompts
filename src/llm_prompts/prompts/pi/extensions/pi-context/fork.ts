@@ -22,7 +22,7 @@ import { awaitStub, lockStub, stubQueued, unlockStub } from "./forks/cache/stub-
 import { publishFirstWorker } from "./forks/cache/first-worker.ts";
 import { forkName, stubWaiters } from "./forks/cache/stub-waiters.ts";
 import { warmMark } from "./forks/cache/cache-life.ts";
-import { keepFailedStart, takeRetry } from "./forks/retry.ts";
+import { clearRetry, keepFailedStart, takeRetry } from "./forks/retry.ts";
 import { continueTree } from "./resume/tree.ts";
 import { createWorktree, dropIfClean, land, type Landing, type Worktree, workspaceProvider } from "./merge.ts";
 import { declaredRole, expandHome, forwardCall, isTeam, type Role, ROLES } from "./roles.ts";
@@ -189,6 +189,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 					fs.writeFileSync(path.join(files, SUMMARY_USAGE_FILE), JSON.stringify(summaryUsage), { mode: 0o600 });
 				}
 				const placed = { worktree: tree?.path ?? workspace?.path, branch: tree?.branch, tree };
+				clearRetry(name);
 				if (tooLarge) registry.update(runId, placed);
 				else registry.start({ id: runId, name, role: role.name, cacheRetention: cacheRetentionOf(role.name), held: background.takeWaiting(name), ...(source && { from: source.from ?? source.name, cacheKey: cacheKeyOf(files) }), agent: agentOf(params), model, eta, ...((params.branch || params.base) && { own: { branch: params.branch, base: params.base } }), state: "running", task: params.task, work: params.work, turnLimit: startTurns(role.name, params.turns), priority: params.priority, ...placed, target, cwd: ctx.cwd, startedAt: Date.now() });
 				const message = `${worktreeLine(tree, role.writes ? (workspace?.path ?? home) : undefined, params.task, role.name === "team")}${summary ? `Summary of the session you fork from:\n${summary}\n\n` : ""}Task: ${withNamedRefs(branchOf(ctx.sessionManager), params.task, source || tooLarge || params.model ? [] : entries)}`;
@@ -199,6 +200,7 @@ export function registerFork(pi: ExtensionAPI, command?: string[], background = 
 			if (tooLarge) {
 				signal?.throwIfAborted();
 				busy = slotsOf(role).full(role.name === "team", params.priority);
+				clearRetry(name);
 				registry.start({ id: runId, name, role: role.name, cacheRetention: cacheRetentionOf(role.name), model, eta, files, ...((params.branch || params.base) && { own: { branch: params.branch, base: params.base } }), state: "running", held: background.takeWaiting(name), task: params.task, work: params.work, turnLimit: startTurns(role.name, params.turns), priority: params.priority, target, cwd: ctx.cwd, startedAt: Date.now() });
 				const cancelled = background.track(runId);
 				const onFail = (error: unknown) => !cancelled.aborted && background.finish(ctx, runId, { state: "failed" }, errorMessage(error));
