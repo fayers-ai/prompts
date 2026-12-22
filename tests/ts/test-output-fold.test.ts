@@ -66,6 +66,18 @@ describe("turn_end", () => {
 		}
 	});
 
+	test("a fold drops the thinking from the assistant messages after the run, whose signatures bind the old text", async () => {
+		const ext = await loadExtension("llm-prompts/test-output-fold");
+		const ctx = ext.makeCtx({ sessionManager: { getBranch: () => [] } as any });
+		const think = (message: ReturnType<typeof call>) => ({ ...message, content: [{ type: "thinking", thinking: "t", thinkingSignature: "sig" }, ...message.content] });
+		const entries = [think(call("c1", "just")), result("c1", FAILING, true), think(call("c2", "ls"))].map((message, index) => ({ sourceEntry: { id: `e${index}` }, messages: [message] }));
+		await ext.fire("tool_result", { toolCallId: "c1", toolName: "bash", input: { command: "just" }, content: [], isError: true }, ctx);
+		const out = await ext.fire("turn_end", { outcome: "completed", entries: [], context: { contextEntries: entries } }, ctx);
+		const edits = out.entries.filter((draft: any) => draft.type === "context_edit");
+		assert.deepEqual(edits.map((draft: any) => draft.targetId), ["e1", "e2"]);
+		assert.deepEqual(edits[1].replacement.content, call("c2", "ls").content);
+	});
+
 	test("a run already summarized is not summarized again", async () => {
 		const ext = await loadExtension("llm-prompts/test-output-fold");
 		const ctx = ext.makeCtx({ sessionManager: { getBranch: () => [] } as any });
