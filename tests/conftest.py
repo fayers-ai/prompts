@@ -1479,3 +1479,16 @@ def agent_comment_prefix() -> None:
 
     config_path().parent.mkdir(parents=True, exist_ok=True)
     config_path().write_text('[work]\ncomment_prefix = "[LLM]"\n', encoding="utf-8")
+
+
+@pytest.fixture(autouse=True)
+def unreachable_probe(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Give each test a watch probe whose GraphQL read fails, so watches poll in full."""
+    from llm_prompts.watch.sources import github_pr
+    from llm_prompts.watch.sources.gql import probe
+
+    def fail(_query: str, _variables: dict[str, Any]) -> Any:
+        raise subprocess.CalledProcessError(1, ["POST"], stderr="no network")
+
+    monkeypatch.setattr(probe, "graphql_partial", fail)
+    monkeypatch.setattr(github_pr, "PROBE", probe.Probe())

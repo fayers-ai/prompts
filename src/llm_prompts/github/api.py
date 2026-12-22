@@ -12,7 +12,7 @@ from collections.abc import Collection, Mapping, Sequence
 from functools import cache, partial
 from http import HTTPStatus
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -164,8 +164,20 @@ def graphql(query: str, variables: dict[str, Any]) -> Any:
     return retry_rate_limit(lambda: _graphql(query, variables))
 
 
-def _graphql(query: str, variables: dict[str, Any]) -> Any:
+def graphql_partial(
+    query: str, variables: dict[str, Any]
+) -> tuple[Any, list[dict[str, Any]]]:
+    """Run a read query and return its ``data`` with its ``errors``, keeping data that came back beside errors."""
+    return cast(
+        "tuple[Any, list[dict[str, Any]]]",
+        retry_rate_limit(lambda: _graphql(query, variables, partial=True)),
+    )
+
+
+def _graphql(query: str, variables: dict[str, Any], *, partial: bool = False) -> Any:
     response = _request("POST", "/graphql", {"query": query, "variables": variables})
+    if partial and response.get("data") and response.get("errors"):
+        return response["data"], response["errors"]
     if response.get("errors"):
         message = str(response["errors"][0]["message"])
         if "rate limit" in message.lower():
@@ -173,7 +185,7 @@ def _graphql(query: str, variables: dict[str, Any]) -> Any:
         raise subprocess.CalledProcessError(
             1, ["POST", "/graphql"], stderr=f"GraphQL: {message}"
         )
-    return response["data"]
+    return (response["data"], []) if partial else response["data"]
 
 
 def _reset_note() -> str:
