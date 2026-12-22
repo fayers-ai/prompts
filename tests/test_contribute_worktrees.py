@@ -1168,7 +1168,10 @@ def test_update_warns_about_unrecorded_branches_with_work_not_on_origin_main(
         (
             "[tool] warning: 3 local branch(es) with commits not on origin/main"
             " are not recorded: feat/new, feat/s, feat/b."
-            " Run `fai-prompts contribute prune-unrecorded` to list the ones safe to delete."
+            " To copy a checked-out one into main, record it with"
+            " `fai-prompts contribute sync --tool tool --branch BRANCH`."
+            " To delete one that no worktree has checked out, discarding its unlanded commits, run"
+            " `fai-prompts contribute prune-unrecorded --tool tool --drop BRANCH`."
         )
     ]
 
@@ -5364,7 +5367,7 @@ def test_unrecorded_check_caps_its_worker_threads(
         return real(max_workers)
 
     with patch("llm_prompts.github.contribute.landed.ThreadPoolExecutor", spy):
-        contribute.unrecorded_warning(project.repo, [])
+        contribute.unrecorded_warning(project.repo, [], "tool")
     assert sizes == [8]
 
 
@@ -5372,33 +5375,35 @@ def test_unrecorded_check_skips_a_branch_tip_it_already_found_landed(
     project: Project,
 ) -> None:
     _landed_branch(project)
-    assert contribute.unrecorded_warning(project.repo, []) is None
+    assert contribute.unrecorded_warning(project.repo, [], "tool") is None
 
     with patch_contribute("_landed", side_effect=AssertionError):
-        assert contribute.unrecorded_warning(project.repo, []) is None
+        assert contribute.unrecorded_warning(project.repo, [], "tool") is None
 
 
 def test_unrecorded_check_skips_a_branch_tip_it_already_found_not_landed(
     project: Project,
 ) -> None:
     project.worktree("feat/a", "feat: a")
-    assert "feat/a" in (contribute.unrecorded_warning(project.repo, []) or "")
+    assert "feat/a" in (contribute.unrecorded_warning(project.repo, [], "tool") or "")
 
     with patch_contribute("_landed", side_effect=AssertionError):
-        assert "feat/a" in (contribute.unrecorded_warning(project.repo, []) or "")
+        assert "feat/a" in (
+            contribute.unrecorded_warning(project.repo, [], "tool") or ""
+        )
 
 
 def test_unrecorded_check_rechecks_not_landed_tips_when_the_rules_change(
     project: Project,
 ) -> None:
     project.worktree("feat/a", "feat: a")
-    assert contribute.unrecorded_warning(project.repo, []) is not None
+    assert contribute.unrecorded_warning(project.repo, [], "tool") is not None
 
     with (
         patch_contribute("LANDED_RULES", "changed"),
         patch_contribute("_landed", return_value=True),
     ):
-        assert contribute.unrecorded_warning(project.repo, []) is None
+        assert contribute.unrecorded_warning(project.repo, [], "tool") is None
 
 
 def test_unrecorded_check_rechecks_landed_tips_when_the_base_is_rewritten(
@@ -5406,18 +5411,18 @@ def test_unrecorded_check_rechecks_landed_tips_when_the_base_is_rewritten(
 ) -> None:
     before = git(project.repo, "rev-parse", "origin/main")
     _landed_branch(project)
-    assert contribute.unrecorded_warning(project.repo, []) is None
+    assert contribute.unrecorded_warning(project.repo, [], "tool") is None
 
     git(project.repo, "update-ref", "refs/remotes/origin/main", before)
 
-    assert "feat/c" in (contribute.unrecorded_warning(project.repo, []) or "")
+    assert "feat/c" in (contribute.unrecorded_warning(project.repo, [], "tool") or "")
 
 
 def test_unrecorded_check_skips_a_branch_with_an_open_pr(project: Project) -> None:
     project.worktree("feat/a", "feat: a")
     project.add_pr(5, "feat/a")
 
-    assert contribute.unrecorded_warning(project.repo, []) is None
+    assert contribute.unrecorded_warning(project.repo, [], "tool") is None
 
 
 def test_unrecorded_check_follows_the_remote_default_branch(project: Project) -> None:
@@ -5431,7 +5436,7 @@ def test_unrecorded_check_follows_the_remote_default_branch(project: Project) ->
     )
     project.worktree("feat/a", "feat: a")
 
-    warning = contribute.unrecorded_warning(project.repo, [])
+    warning = contribute.unrecorded_warning(project.repo, [], "tool")
 
     assert warning is not None
     assert "not on origin/mainline" in warning
@@ -5446,7 +5451,7 @@ def test_unrecorded_check_follows_the_tracked_branch_without_remote_head(
     git(project.repo, "checkout", "-q", "-b", "mainline", "origin/mainline")
     project.worktree("feat/a", "feat: a")
 
-    warning = contribute.unrecorded_warning(project.repo, [])
+    warning = contribute.unrecorded_warning(project.repo, [], "tool")
 
     assert warning is not None
     assert "not on origin/mainline" in warning
@@ -5460,7 +5465,7 @@ def test_unrecorded_check_ignores_a_differently_named_tracked_branch(
     git(project.repo, "checkout", "-q", "-b", "bar", "origin/foo")
     project.worktree("feat/a", "feat: a")
 
-    warning = contribute.unrecorded_warning(project.repo, [])
+    warning = contribute.unrecorded_warning(project.repo, [], "tool")
 
     assert warning is not None
     assert "not on origin/main" in warning
@@ -5470,7 +5475,7 @@ def test_unrecorded_check_skips_a_repo_without_a_remote(project: Project) -> Non
     project.worktree("feat/a", "feat: a")
     git(project.repo, "remote", "remove", "origin")
 
-    assert contribute.unrecorded_warning(project.repo, []) is None
+    assert contribute.unrecorded_warning(project.repo, [], "tool") is None
 
 
 def _local_branches(project: Project) -> list[str]:
@@ -6001,11 +6006,16 @@ def test_prune_unrecorded_drop_removes_a_named_unlanded_branch_only(
     assert {"feat/other", "feat/checked-out", "main"} <= _branches(project)
 
 
-def test_unrecorded_warning_names_the_prune_command(project: Project) -> None:
+def test_unrecorded_warning_names_the_commands_that_act_on_the_named_branches(
+    project: Project,
+) -> None:
     project.worktree("feat/a", "feat: a")
 
-    assert "fai-prompts contribute prune-unrecorded" in (
-        contribute.unrecorded_warning(project.repo, []) or ""
+    warning = contribute.unrecorded_warning(project.repo, [], "tool") or ""
+
+    assert "`fai-prompts contribute sync --tool tool --branch BRANCH`" in warning
+    assert (
+        "`fai-prompts contribute prune-unrecorded --tool tool --drop BRANCH`" in warning
     )
 
 
