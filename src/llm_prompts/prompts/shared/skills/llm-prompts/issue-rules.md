@@ -60,11 +60,6 @@ Numeric id: `gh api repos/<owner>/<repo>/issues/<n> --jq .id`. Node id: same cal
   or where an open PR links it. Our own linked PR sets `In progress`, so MUST check before opening it.
 {% if has_work_tool() %}
 - On starting, MUST run `work link <key> <owner>/<repo>#<n> issue`. If refused, pick another.
-  With no `work` tool or ask, MUST `gh issue comment <n> -R <owner>/<repo> --body "claim: <session>"`,
-  then read `gh api repos/<owner>/<repo>/issues/<n>/comments`. First claim wins, else pick another.
-{% else %}
-- On starting, MUST claim in the same step: `gh issue comment <n> -R <owner>/<repo> --body "claim: <session>"`,
-  then read `gh api repos/<owner>/<repo>/issues/<n>/comments`. First claim wins, else pick another.
 {% endif %}
 - MUST rerun this check before each push or PR creation for the issue. List its open linked PRs with
   `gh api repos/<owner>/<repo>/issues/<n>/timeline --paginate --jq '.[] | select(.event == "cross-referenced") | .source.issue | select(.pull_request and .state == "open") | .html_url'`.
