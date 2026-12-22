@@ -4,14 +4,20 @@ import os
 from pathlib import Path
 import shlex
 import time
-from typing import TYPE_CHECKING, TypedDict
+from typing import TYPE_CHECKING
 
 from cline_hooks.core.hook.hook_kwargs import PreShellKwargs, PreToolUseKwargs
-from cline_hooks.core.host.git import run_git
 from cline_hooks.core.host.install import binary_names
 from cline_hooks.core.parameters import FileEditParameters, parameters_for
 from cline_hooks.core.plugin import HookResult, HooksPlugin
 from cline_hooks.core.protocol import get_protocol
+from cline_hooks.core.shared.checkout_locks import (
+    _TREE,
+    _git_dir_of as _git_dir_of,
+    _Lock,
+    _locks_path as _locks_path,
+    release as release,
+)
 from cline_hooks.core.vocabulary import FILE_EDIT_TOOLS, CanonicalHook, PluginScope
 from cline_hooks.handlers.commands import (
     extract_commands,
@@ -23,7 +29,6 @@ from cline_hooks.handlers.commands import (
 from cline_hooks.handlers.search_scope import effective_cwd
 from cline_hooks.server import agent_pid
 from cline_hooks.state.files.jsonfile import updated_json
-from cline_hooks.state.paths import get_data_dir
 from fai_core import FrontendCapability
 
 from llm_prompts import frontends
@@ -39,46 +44,11 @@ TREE_NEUTRAL_GIT = frozenset(
 )
 
 
-def _locks_path() -> Path:
-    return get_data_dir() / "checkout-locks.json"
-
-
-_TREE = ""
 _clock = time.time
-_OPERATION_MARKERS = (
-    "rebase-merge",
-    "rebase-apply",
-    "MERGE_HEAD",
-    "CHERRY_PICK_HEAD",
-    "BISECT_LOG",
-)
-
-
-class _Lock(TypedDict):
-    git_dir: str
-    name: str  # a file's resolved path, or _TREE for the whole working tree
-    session: str
-    at: float
-    pid: int | None
 
 
 def _base(workspace_roots: list[str]) -> str:
     return workspace_roots[0] if workspace_roots else os.getcwd()  # ruff: ignore[os-getcwd]
-
-
-def _git_dir_of(path: str) -> str | None:
-    """Return the git directory of the working tree holding the path, or None outside any repo."""
-    absolute = Path(path).absolute()
-    directory = next(
-        candidate for candidate in (absolute, *absolute.parents) if candidate.is_dir()
-    )
-    state = run_git(
-        directory, "rev-parse", "--absolute-git-dir", "--is-bare-repository"
-    )
-    if state is None:
-        return None
-    git_dir, bare = state.splitlines()
-    return None if bare == "true" else git_dir
 
 
 def _alive(lock: _Lock, now: float) -> bool:
@@ -143,27 +113,6 @@ def _claim(paths: list[str | None], session: str, *, tree: bool = False) -> str 
 def _conflicts(lock: _Lock, git_dir: str, name: str, session: str) -> bool:
     same_name = lock["name"] == name or _TREE in {lock["name"], name}
     return lock["git_dir"] == git_dir and lock["session"] != session and same_name
-
-
-def _mid_operation(lock: _Lock) -> bool:
-    return lock["name"] == _TREE and any(
-        (Path(lock["git_dir"]) / marker).exists() for marker in _OPERATION_MARKERS
-    )
-
-
-def release(session: str, path: str | None = None, *, idle: bool = False) -> None:
-    """Drop the session's locks, or only the one on `path`; `idle` keeps a tree lock while a git operation runs."""
-    with updated_json(_locks_path(), list[_Lock]()) as locks:
-        if path is None:
-            locks[:] = [
-                lock
-                for lock in locks
-                if lock["session"] != session or (idle and _mid_operation(lock))
-            ]
-        else:
-            locks[:] = [
-                lock for lock in locks if lock["name"] != str(Path(path).resolve())
-            ]
 
 
 def _git_target(words: list[str], base: str) -> tuple[str | None, str | None]:

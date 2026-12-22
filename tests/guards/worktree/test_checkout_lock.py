@@ -62,6 +62,9 @@ def primary(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(
         "llm_prompts.guards.worktree.checkout_lock._git_dir_of", git_dir_of
     )
+    monkeypatch.setattr(
+        "cline_hooks.core.shared.checkout_locks._git_dir_of", git_dir_of
+    )
     return trees[0]
 
 
@@ -161,9 +164,21 @@ def test_lock_is_free_after_the_ttl(primary: Path) -> None:
         assert _edit(primary, "s2", "a.txt") is None
 
 
+def _unlock(
+    primary: Path, monkeypatch: pytest.MonkeyPatch, session: str, args: str
+) -> None:
+    rewritten = _shell(primary, session, f"{binary_names()[0]} unlock {args}".rstrip())
+    assert rewritten is not None
+    assert rewritten.updated_input is not None
+    assert rewritten.updated_input["timeout"] == 5
+    monkeypatch.chdir(primary)
+    monkeypatch.setattr("sys.argv", shlex.split(rewritten.updated_input["command"]))
+    with pytest.raises(SystemExit):
+        main()
+
+
 @pytest.mark.parametrize(
-    ("args", "freed", "kept"),
-    [("unlock a.txt", "a.txt", "b.txt"), ("unlock", "b.txt", None)],
+    ("args", "freed", "kept"), [("a.txt", "a.txt", "b.txt"), ("", "b.txt", None)]
 )
 def test_unlock_drops_the_sessions_locks(
     primary: Path,
@@ -174,16 +189,32 @@ def test_unlock_drops_the_sessions_locks(
 ) -> None:
     _edit(primary, "s1", "a.txt")
     _edit(primary, "s1", "b.txt")
-    rewritten = _shell(primary, "s1", f"{binary_names()[0]} {args}")
-    assert rewritten is not None
-    assert rewritten.updated_input is not None
-    assert rewritten.updated_input["timeout"] == 5
-    monkeypatch.chdir(primary)
-    monkeypatch.setattr("sys.argv", shlex.split(rewritten.updated_input["command"]))
-    with pytest.raises(SystemExit):
-        main()
+    _unlock(primary, monkeypatch, "s1", args)
     assert _edit(primary, "s2", freed) is None
     assert kept is None or _edit(primary, "s2", kept) is not None
+
+
+def test_unlock_never_drops_another_sessions_lock(
+    primary: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    linked = primary.with_name("linked")
+    (linked / ".git").touch()
+    _edit(primary, "s1", "a.txt")
+    _shell(primary, "s1", f"cd {linked} && {COMMIT}")
+    _unlock(primary, monkeypatch, "s2", "a.txt")
+    _unlock(primary, monkeypatch, "s2", str(linked))
+    assert _edit(primary, "s2", "a.txt") is not None
+    assert _shell(primary, "s2", f"cd {linked} && {COMMIT}") is not None
+
+
+def test_unlock_of_a_worktree_drops_the_sessions_whole_tree_lock(
+    primary: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    linked = primary.with_name("linked")
+    (linked / ".git").touch()
+    _shell(primary, "s1", f"cd {linked} && {COMMIT}")
+    _unlock(primary, monkeypatch, "s1", str(linked))
+    assert _shell(primary, "s2", f"cd {linked} && {COMMIT}") is None
 
 
 def _hook(frontend: str, session: str, cwd: Path, event: str, command: str = "") -> int:
