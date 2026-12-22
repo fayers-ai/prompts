@@ -181,6 +181,25 @@ class TestOversizedSearchGuard:
         assert "MUST narrow" in result.block
         assert "rg <pattern> <directory>" in result.block
 
+    @pytest.mark.parametrize(
+        ("command", "hint_shown"),
+        [("rg foo", True), ("rg --max-depth 2 foo", False)],
+    )
+    def test_depth_hint_only_when_search_has_no_depth_bound(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        command: str,
+        hint_shown: bool,
+    ) -> None:
+        for index in range(3):
+            (tmp_path / f"f{index}.txt").touch()
+        monkeypatch.setattr(search_scope_module, "MAX_SCAN_ENTRIES", 3)
+        result = _pre_shell(command, [str(tmp_path)])
+        assert result is not None
+        assert result.block is not None
+        assert ("or bound the depth" in result.block) is hint_shown
+
     def test_names_the_blocked_search_step_in_a_chain(self, fake_home: Path) -> None:
         result = _pre_shell("ls && rg foo ~", [])
         assert result is not None

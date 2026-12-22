@@ -23,7 +23,9 @@ _MESSAGE = (
     "MUST NOT file or change an issue, PR, review or comment in {repo}: "
     "it is outside `work.own_repos`. "
     "MUST ask the user to say so for that item, "
-    "or tell the user what you would file and stop."
+    "or tell the user what you would file and stop. "
+    "MUST NOT retry it with a changed command, a variable or a script: "
+    "the guard checks every step of a compound command."
 )
 _UNRESOLVED_MESSAGE = (
     "MUST NOT run a GraphQL mutation whose target repo the guard cannot resolve. "

@@ -118,6 +118,20 @@ def _shared_stash(commands: list[ParsedCommand], session_cwd: str) -> bool:
     return False
 
 
+def _depth_hint(scope: SearchScope) -> str:
+    """Suggest a depth bound only where the search has none.
+
+    Args:
+        scope: The oversized search being blocked.
+
+    Returns:
+        The hint text, or an empty string where the search already has a bound.
+    """
+    if scope.max_depth is not None:
+        return ""
+    return " or bound the depth (e.g. `find -maxdepth 2`, `rg --max-depth 2`)"
+
+
 def _pre_shell_guard(logger: logging.Logger, **kwargs: object) -> HookResult | None:
     """Block a git push, a shared git stash, a worktree removal, a truncated gh post, or an oversized search.
 
@@ -207,8 +221,7 @@ def _pre_shell_guard(logger: logging.Logger, **kwargs: object) -> HookResult | N
                 f"`{scope.tool}` would recursively search `{', '.join(scope.roots)}`, which is the "
                 f"filesystem root, the home directory, or a tree over {MAX_SCAN_ENTRIES:,} entries or "
                 f"{MAX_SCAN_SECONDS}s to list. MUST narrow the search path to the specific repo or "
-                f"package directory you need, or bound the depth (e.g. `find -maxdepth 2`, "
-                f"`rg --max-depth 2`). MUST run `{search_instead}`."
+                f"package directory you need{_depth_hint(scope)}. MUST run `{search_instead}`."
                 f"{f' The repo has these source directories: {sources}.' if sources else ''}"
                 f"{f' These directories are small enough to search: {fallback}.' if fallback else ''}"
             )

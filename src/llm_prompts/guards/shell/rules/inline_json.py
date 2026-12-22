@@ -11,7 +11,9 @@ if TYPE_CHECKING:
 
 INLINE_JSON_MESSAGE = (
     "MUST parse JSON in the shell with jq, not an inline python -c or node -e script "
-    "(e.g. `curl -s URL | jq '.field'`)."
+    "(e.g. `curl -s URL | jq '.field'`). "
+    "MUST NOT retry it as `python -c` or `node -e`. "
+    "Where jq cannot do it, write a script file and run that."
 )
 _INLINE_SCRIPT_FLAGS = {
     "python": frozenset({"-c"}),
