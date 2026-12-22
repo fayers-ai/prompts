@@ -7,7 +7,7 @@ from datetime import date
 import re
 import subprocess
 import threading
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -212,6 +212,47 @@ def test_sub_issues_are_read_only_for_issues_that_have_some(
         1: [CHILD],
         2: [],
     }
+
+
+def _serve_nested(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    """Serve one open sub-issue, id9, that has an open sub-issue of its own."""
+    leaf = {**_node(10, []), "state": "OPEN"}
+    middle = {**CHILD, "subIssues": {"totalCount": 1}}
+    served = api.graphql
+
+    def graphql(query: str, variables: dict[str, Any]) -> dict[str, Any]:
+        if query == batch.SUB_ISSUES:
+            below = {"id9": [leaf]}.get(variables["id"], [middle])
+            return {"node": {"subIssues": {"nodes": below}}}
+        return cast("dict[str, Any]", served(query, variables))
+
+    monkeypatch.setattr(api, "graphql", graphql)
+    return leaf
+
+
+def test_read_repo_loads_the_sub_issues_of_sub_issues(
+    calls: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    parent = _node(1, [])
+    parent["subIssues"] = {"totalCount": 1}
+    calls["issues"]["OPEN"].append(parent)
+    leaf = _serve_nested(monkeypatch)
+    items, _ = batch.read_repo("acme/app")
+    middle = items[0].node["subIssues"]["nodes"][0]
+    assert middle["subIssues"]["nodes"] == [leaf]
+
+
+def test_single_issue_read_loads_the_sub_issues_of_sub_issues(
+    calls: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    middle = {**CHILD, "subIssues": {"totalCount": 1}}
+    parent = _node(1, [])
+    parent["subIssues"] = {"nodes": [middle]}
+    calls["issues"]["OPEN"].append(parent)
+    leaf = _serve_nested(monkeypatch)
+    item, _ = single.read_one("acme/app", 1)
+    assert item is not None
+    assert middle["subIssues"]["nodes"] == [leaf]
 
 
 def test_issue_with_no_sub_issues_scores_from_the_list_page_count(

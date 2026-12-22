@@ -129,6 +129,7 @@ def read_one(repo: str, number: int) -> tuple[Item | None, set[str]]:
     labels = {label["name"] for label in data["labels"]["nodes"]}
     if not scored_author(node["author"]):
         return None, labels
+    fields.expand_sub_issues(node["subIssues"]["nodes"])
     return _item(repo, node), labels
 
 
