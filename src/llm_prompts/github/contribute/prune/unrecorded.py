@@ -16,14 +16,98 @@ from ..models import Target
 from ..record import _repo_key
 
 
-def _checked_out(repo: Path) -> set[str]:
-    """Return the branches checked out in any worktree of ``repo``, the primary one included."""
-    prefix = "branch refs/heads/"
-    return {
-        line.removeprefix(prefix)
-        for line in _git("worktree", "list", "--porcelain", repo=repo).splitlines()
-        if line.startswith(prefix)
-    }
+def _operation_branch(path: Path) -> str | None:
+    """Return the branch a detached worktree at ``path`` is rebasing or bisecting, if any."""
+    try:
+        gitdir = Path(_git("rev-parse", "--absolute-git-dir", repo=path))
+    except (subprocess.CalledProcessError, OSError):
+        return None
+    for name in ("rebase-merge/head-name", "rebase-apply/head-name", "BISECT_START"):
+        try:
+            value = (gitdir / name).read_text(encoding="utf-8").strip()
+        except OSError:
+            continue
+        if value:
+            return value.removeprefix("refs/heads/")
+    return None
+
+
+def _worktree_paths(repo: Path) -> tuple[Path, dict[str, Path], set[str]]:
+    """Return the primary worktree path, the path of each branch's worktree and the branches detached worktrees are working on.
+
+    A branch checked out in several worktrees counts as busy, as only one path is kept for it.
+    """
+    paths: dict[str, Path] = {}
+    busy: set[str] = set()
+    current: Path | None = None
+    primary: Path | None = None
+    for line in _git("worktree", "list", "--porcelain", repo=repo).splitlines():
+        if line.startswith("worktree "):
+            current = Path(line.removeprefix("worktree "))
+            primary = primary or current
+        elif line.startswith("branch refs/heads/") and current is not None:
+            name = line.removeprefix("branch refs/heads/")
+            if name in paths:
+                busy.add(name)
+            paths[name] = current
+        elif (
+            line == "detached"
+            and current is not None
+            and (branch := _operation_branch(current))
+        ):
+            busy.add(branch)
+    return primary or repo, paths, busy
+
+
+def _inside(path: Path, other: Path) -> bool:
+    """Whether ``other`` is ``path`` or below it."""
+    return (
+        path.resolve() == other.resolve() or path.resolve() in other.resolve().parents
+    )
+
+
+def _clean(path: Path) -> bool:
+    """Whether the worktree at ``path`` exists and has no uncommitted, untracked, ignored or hidden-edit files."""
+    if not path.is_dir():
+        return False
+    try:
+        if _git("status", "--porcelain", "--ignored", repo=path).strip():
+            return False
+        listing = _git("ls-files", "-v", repo=path).splitlines()
+        return not any(line[:1] in ("h", "S", "s") for line in listing)
+    except subprocess.CalledProcessError:
+        return False
+
+
+def _release(repo: Path, branch: str, tip: str, path: Path) -> str | None:
+    """Save ``tip`` under ``backup/<branch>`` and remove the worktree at ``path``, and return the failure or None."""
+    ref = f"refs/heads/backup/{branch}"
+    try:
+        _git("update-ref", ref, tip, "0" * len(tip), repo=repo)
+    except subprocess.CalledProcessError as error:
+        held = subprocess.run(
+            ["git", "-C", str(repo), "rev-parse", "--verify", "-q", ref],
+            capture_output=True,
+            text=True,
+            check=False,
+        ).stdout.strip()
+        if not held:
+            return f"could not save backup/{branch} ({(error.stderr or '').strip()})"
+        if held != tip:
+            return f"backup/{branch} already holds other work"
+        return _remove(repo, path, None)
+    return _remove(repo, path, (ref, tip))
+
+
+def _remove(repo: Path, path: Path, undo: tuple[str, str] | None) -> str | None:
+    """Remove the worktree at ``path``, and drop the new backup ``undo`` when that fails."""
+    try:
+        _git("worktree", "remove", str(path), repo=repo)
+    except subprocess.CalledProcessError as error:
+        if undo:
+            _git("update-ref", "-d", undo[0], undo[1], repo=repo)
+        return f"could not remove the worktree {path} ({(error.stderr or '').strip()})"
+    return None
 
 
 def _safe(
@@ -61,9 +145,21 @@ def _prune(
         print(f"Nothing deleted: could not list open PRs ({error}).")
         return 1
     key = _repo_key(repo)
+    primary, wt_paths, busy = _worktree_paths(repo)
+    here = (Path.cwd(), repo)
+    removable = {
+        b
+        for b, path in wt_paths.items()
+        if path != primary
+        and b in drop
+        and b not in busy
+        and not any(_inside(path, spot) for spot in here)
+        and _clean(path)
+    }
     protected = (
         {e.branch for e in entries if e.repo == key}
-        | _checked_out(repo)
+        | (set(wt_paths) - removable)
+        | busy
         | open_heads
         | {base.split("/", 1)[1]}
     )
@@ -82,7 +178,7 @@ def _prune(
     for branch in drop:
         if branch not in tips or branch in protected:
             print(
-                f"refused: {branch} is missing, recorded, checked out, on an open PR or the base"
+                f"refused: {branch} is missing, recorded, on an open PR or the base, checked out in the primary or the current worktree, mid rebase or bisect, or in a worktree that is dirty, has ignored files or hidden edits, is missing or is one of several worktrees on the branch"
             )
             status = 1
     candidates = {b: t for b, t in tips.items() if b not in protected}
@@ -98,6 +194,15 @@ def _prune(
     for branch in sorted(doomed):
         kind = "safe" if branch in safe else "dropped"
         if delete or branch in drop:
+            failure = (
+                _release(repo, branch, candidates[branch], wt_paths[branch])
+                if branch in removable
+                else None
+            )
+            if failure:
+                print(f"refused: {branch}: {failure}")
+                status = 1
+                continue
             _delete(repo, branch, candidates[branch])
             print(f"deleted {branch} ({kind})")
         else:

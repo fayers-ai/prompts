@@ -272,7 +272,7 @@ def unrecorded_warning(
         f" are not recorded: {names}{more}."
         " To copy a checked-out one into main, record it with"
         f" `fai-prompts contribute sync --tool {tool} --branch BRANCH`."
-        " To delete one that no worktree has checked out, discarding its unlanded commits, run"
+        " To delete one, discarding its unlanded commits, run"
         f" `fai-prompts contribute prune-unrecorded --tool {tool} --drop BRANCH`."
     )
 
