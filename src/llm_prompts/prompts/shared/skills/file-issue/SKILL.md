@@ -5,31 +5,35 @@ description: File an issue in a repo's tracker, with or without the user's appro
 
 # Filing an issue
 
-- An issue body MUST paraphrase the user's goal, never quote their chat.
-- MUST NOT file outside the user's own repos (see `verify-before-acting`) unless the user says to for that item.
-- Before filing, MUST search open and closed issues and PRs with several keywords for a duplicate or a parent. A duplicate gets no new issue.
-- A tracking issue for your work in an opted-in repo of the user's MUST be filed without asking.
-  A repo is opted in only where memory's `user-preferences/tracking-issue-opt-in` names it or its owner (`search_all_projects`).
-  Use the tracker the repo or memory names, else the host's.
-- Otherwise MUST get approval of repo, title and body first. On edits, show the redraft.
+- An issue MUST be pickable with zero context:
+  - The title MUST say the change alone (no `+3 more`).
+  - The body MUST paraphrase the user's goal, never quote their chat.
+  - MUST define or link project terms, and link named designs and docs.
+  - MUST NOT describe anything only by a private build, node, branch or session name.
+- MUST NOT file outside the user's own repos (`verify-before-acting`) unless the user says to for that item.
+- MUST first search open and closed issues and PRs, by several keywords, for duplicates (don't refile) or a parent.
+- MUST file a tracking issue for your work without asking, only in a user's repo that
+  memory's `user-preferences/tracking-issue-opt-in` names, or whose owner it names (`search_all_projects`).
+  Use the repo's or memory's tracker, else the host's.
+- Else MUST get repo, title and body approved first. Show redrafts.
 - Another tracker: use its CLI or MCP.
-- To file on github.com: `gh issue create -R <owner/name> --title "<title>" --body-file -`.
+- On github.com: `gh issue create -R <owner/name> --title "<title>" --body-file -`.
   `fai-prompts issue create` takes `--type`:
-  - `Bug`: the product fails its documented or designed behaviour.
-  - `Feature`: new or changed behaviour, including a change to behaviour that works as designed.
+  - `Bug`: the product fails documented or designed behaviour.
+  - `Feature`: new or changed behaviour, even if the old works as designed.
   - `Task`: a change no user sees (refactor, CI, docs, chore).
-  - `Epic`: any parent issue that tracks large work, flat or nested.
+  - `Epic`: a parent issue for large work, flat or nested.
 
-  Use `--type` if the owner has issue types (`gh api orgs/<owner>/issue-types`), else label Bug `bug` and Feature `enhancement` if the repo has them.
-- On GitHub, MUST follow the `llm-prompts` skill's `issue-rules.md` part before filing.
-- For a fai repo, MUST use `fai-prompts issue create -R <repo> --title T --body-file F`. It refuses other repos and:
-  - Refuses likely duplicates until you check them and pass `--checked-duplicates`.
-  - Refuses without tagger flags. Run both taggers yourself on a cheap model with only its prompt, title and body.
-    Pass `--flag` or `--no-flags`, `--effort-flag` or `--no-effort-flags`, and `--lines`.
-    `--run-taggers` runs them in a subprocess, and your flags then need `--override-reason`.
-  - Sets unset Status (`Backlog`, else `Todo`), links `--parent <n>`, prints URL. Scoring sets Priority, Effort.
+  Use `--type` if the owner has issue types (`gh api orgs/<owner>/issue-types`), else label Bug `bug`, Feature `enhancement`, if present.
+- On GitHub, MUST first follow the `llm-prompts` skill's `issue-rules.md`.
+- Fai repos: MUST use `fai-prompts issue create -R <repo> --title T --body-file F`. It refuses other repos and:
+  - Refuses likely duplicates until checked (`--checked-duplicates`).
+  - Needs tagger flags. Run each tagger on a cheap model with only its prompt, title and body.
+    Pass `--flag`/`--no-flags`, `--effort-flag`/`--no-effort-flags`, `--lines`.
+    With `--run-taggers`, your flags need `--override-reason`.
+  - Sets unset Status (`Backlog`, else `Todo`), links `--parent <n>`. Scoring sets Priority, Effort.
 
-  The tagger rules:
+  Tagger rules:
 
 <!-- priority-rules:start -->
 | Flag | Effect |
@@ -72,5 +76,4 @@ Points pick the Effort: 0 is Low, 1 to 2 is Medium, 3 or more is High.
 A parent sums the band floors of its open sub-issues with an Effort, plus 1 per extra one.
 <!-- priority-rules:end -->
 
-- MUST report the issue URL and status.
-- Filing MUST NOT push, open a PR or comment on other issues.
+- MUST report the URL and status. Filing MUST NOT push, open a PR or comment on other issues.
