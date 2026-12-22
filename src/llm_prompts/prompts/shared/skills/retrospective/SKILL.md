@@ -75,6 +75,8 @@ After all subagents complete, compile a summary and **show it to the user**. Thi
 - **Gaps closed**: corrections that were NOT previously captured but are now persisted (most important - show what was learned)
 - **Already captured**: corrections that matched existing rules/memory (brief count)
 - Any rule/skill file changes proposed (show the diff or addition)
+- For each proposed fix, one issue in the repo that owns the fix, filed with the `file-issue` skill after its duplicate search.
+  Where a duplicate exists, name it instead of filing. Link each issue, filed or duplicate, next to its fix
 - Speed, token and cost findings, cache misses and recurring issues, each with its proposed fix
 - Session health observations (long sessions, workflow suggestions)
 - Suggested next actions
