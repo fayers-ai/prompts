@@ -203,14 +203,54 @@ def _file_inputs(cmd: ParsedCommand) -> list[str]:
     return [*_operands(cmd), *cmd.redirect_inputs]
 
 
+def reads_piped_output(cmd: ParsedCommand) -> bool:
+    """Return True when the command reads stdin, not only files."""
+    file_inputs = _file_inputs(cmd)
+    return not file_inputs or "-" in file_inputs
+
+
 def reads_piped_build_output(cmd: ParsedCommand) -> bool:
     """Return True when a grep, head or tail command reads a build command's output from stdin."""
-    file_inputs = _file_inputs(cmd)
-    reads_stdin = not file_inputs or "-" in file_inputs
     return (
         cmd.name in _VALUE_SHORT_OPTIONS
         and is_build_invocation(cmd.piped_from)
-        and reads_stdin
+        and reads_piped_output(cmd)
+    )
+
+
+_SIDE_EFFECT_SUBCOMMANDS = {
+    "git": frozenset({"push"}),
+    "gh": frozenset({"pr create", "pr merge", "release create", "release upload"}),
+    "npm": frozenset({"publish"}),
+    "pnpm": frozenset({"publish"}),
+    "yarn": frozenset({"publish"}),
+    "cargo": frozenset({"publish"}),
+    "uv": frozenset({"publish"}),
+    "twine": frozenset({"upload"}),
+    "docker": frozenset({"push"}),
+}
+
+
+def _is_side_effect(cmd: ParsedCommand | None) -> bool:
+    """Return True when the command pushes, publishes, uploads or submits something."""
+    if cmd is None or cmd.name not in _SIDE_EFFECT_SUBCOMMANDS:
+        return False
+    if cmd.name == "git":
+        subcommand, _ = _split_git_words(cmd.words)
+        return subcommand in _SIDE_EFFECT_SUBCOMMANDS["git"]
+    operands = [word for word in cmd.words if not word.startswith("-")]
+    return any(
+        " ".join(operands[: len(known.split())]) == known
+        for known in _SIDE_EFFECT_SUBCOMMANDS[cmd.name]
+    )
+
+
+def pipes_side_effect_output(cmd: ParsedCommand, _all: list[ParsedCommand]) -> bool:
+    """Return True when a grep, head or tail command reads a side-effect command's output from stdin."""
+    return (
+        cmd.name in _VALUE_SHORT_OPTIONS
+        and _is_side_effect(cmd.piped_from)
+        and reads_piped_output(cmd)
     )
 
 

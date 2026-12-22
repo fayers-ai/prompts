@@ -463,3 +463,38 @@ def test_blocked_step_shows_newlines() -> None:
     from llm_prompts.guards.shell.nodes import blocked_prefix
 
     assert "a \\n b" in blocked_prefix("git commit -m 'a\nb'", 1)
+
+
+class TestCommandRulesPluginSideEffectPipeRule:
+    @pytest.mark.parametrize(
+        "command",
+        [
+            "git push --force-with-lease origin x 2>&1 | tail -3",
+            "git -C /repo push | head",
+            "gh pr create --title x | grep url",
+            "gh pr merge 5 | tail",
+            "npm publish | tail -5",
+            "twine upload dist/* | grep ok",
+        ],
+    )
+    def test_side_effect_command_piped_into_a_filter_is_blocked(
+        self, rules: list[CommandRule], command: str
+    ) -> None:
+        violated = _violated(rules, command)
+        assert violated is not None
+        assert "mktemp" in violated.message
+
+    @pytest.mark.parametrize(
+        "command",
+        [
+            "git log | head",
+            "git push origin x",
+            "git push origin x > out.txt",
+            "gh pr view 5 | grep title",
+            "git push | cat",
+        ],
+    )
+    def test_other_pipes_are_allowed(
+        self, rules: list[CommandRule], command: str
+    ) -> None:
+        assert _violated(rules, command) is None
