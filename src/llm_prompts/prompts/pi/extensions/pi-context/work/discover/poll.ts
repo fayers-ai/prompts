@@ -1,6 +1,6 @@
 import { runner } from "../proc/runner.ts";
 
-export type FoundPr = { repo: string; number: number; url: string; title: string };
+export type FoundPr = { repo: string; number: number; url: string; title: string; updatedAt?: string };
 export type FoundIssue = FoundPr & { createdAt: string; score: number };
 const TIMEOUT_MS = 60_000;
 

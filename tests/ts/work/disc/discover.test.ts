@@ -5,7 +5,8 @@ import path from "node:path";
 import { describe, test } from "vitest";
 import { openAskFor } from "../../../../src/llm_prompts/prompts/pi/extensions/pi-context/work/discover/dedupe.ts";
 import { addDiscovered } from "../../../../src/llm_prompts/prompts/pi/extensions/pi-context/work/discover/add.ts";
-import { fileOf, readFile } from "../../../../src/llm_prompts/prompts/pi/extensions/pi-context/work/store.ts";
+import { fileOf, readFile, repoDir } from "../../../../src/llm_prompts/prompts/pi/extensions/pi-context/work/store.ts";
+import { dropSkip } from "../../../../src/llm_prompts/prompts/pi/extensions/pi-context/work/discover/skip.ts";
 import { tempDir, useEnv } from "../../helpers.ts";
 import { load } from "../helpers.ts";
 
@@ -86,5 +87,46 @@ describe("issue discovery", () => {
 		assert.equal(await addDiscovered(cwd, file, undefined, undefined, 2), false);
 		const none = await repoOf("i3");
 		assert.equal(await addDiscovered(none.cwd, none.file, undefined, undefined, 0), false);
+	});
+});
+
+describe("discovery skip list", () => {
+	const bin = tempDir("work-skip-bin");
+	const out = JSON.stringify({ prs: [{ repo: "acme/widgets", number: 5, url: "u", title: "Fix five", updatedAt: "2026-03-01T00:00:00Z" }, { repo: "acme/widgets", number: 6, url: "u", title: "Fix six", updatedAt: "2026-01-01T00:00:00Z" }] });
+	fs.writeFileSync(path.join(bin, "fai-prompts"), `#!/bin/sh\necho '${out}'\n`, { mode: 0o755 });
+	fs.writeFileSync(path.join(bin, "gh"), "#!/bin/sh\necho ok\n", { mode: 0o755 });
+	useEnv(() => ({ PATH: `${bin}${path.delimiter}${process.env.PATH}` }));
+
+	test("an item dropped earlier is offered again only when updated after the drop", async () => {
+		const { cwd } = await load();
+		execFileSync("git", ["init", "-q"], { cwd });
+		execFileSync("git", ["remote", "add", "origin", "https://github.com/acme/widgets.git"], { cwd });
+		fs.mkdirSync(repoDir(cwd), { recursive: true });
+		fs.writeFileSync(path.join(repoDir(cwd), "discover-skip.json"), JSON.stringify({ "acme/widgets#5": "2026-02-01T00:00:00Z", "acme/widgets#6": "2026-02-01T00:00:00Z" }));
+		const file = fileOf(cwd, "s1");
+		await addDiscovered(cwd, file);
+		assert.deepEqual(readFile(file).rows.map((row) => row.key), ["pr-widgets-5"]);
+	});
+
+	test("dropSkip records the drop time under the ref", async () => {
+		const { cwd } = await load();
+		dropSkip(cwd, "acme/widgets#7", Date.parse("2026-02-01T00:00:00Z"));
+		assert.deepEqual(JSON.parse(fs.readFileSync(path.join(repoDir(cwd), "discover-skip.json"), "utf8")), { "acme/widgets#7": "2026-02-01T00:00:00.000Z" });
+	});
+
+	test("work drop of a discovered ask skips its discovered ref after a link reorder", async () => {
+		const { cwd, work } = await load();
+		execFileSync("git", ["init", "-q"], { cwd });
+		execFileSync("git", ["remote", "add", "origin", "https://github.com/acme/widgets.git"], { cwd });
+		const file = fileOf(cwd, "s1");
+		await addDiscovered(cwd, file);
+		await work({ action: "link", key: "pr-widgets-5", ref: "acme/widgets#99", kind: "issue" });
+		await work({ action: "unlink", key: "pr-widgets-5", ref: "acme/widgets#5" });
+		await work({ action: "link", key: "pr-widgets-5", ref: "acme/widgets#5", kind: "pr" });
+		await work({ action: "drop", key: "pr-widgets-5" });
+		assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(repoDir(cwd), "discover-skip.json"), "utf8"))), ["acme/widgets#5"]);
+		fs.writeFileSync(file, JSON.stringify({ pid: process.pid, rows: [] }));
+		await addDiscovered(cwd, file);
+		assert.deepEqual(readFile(file).rows.map((row) => row.key), ["pr-widgets-6"]);
 	});
 });
