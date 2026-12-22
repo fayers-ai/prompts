@@ -136,6 +136,13 @@ SETTINGS = (
     ),
     Setting(
         "forks",
+        "max_live",
+        10,
+        "Writer and team forks, counting the forks of its teams, that a pi session runs at once. It queues the rest. max_readers caps the other roles.",
+        rendered=True,
+    ),
+    Setting(
+        "forks",
         "max_readers",
         10,
         "Forks of a role that does not write, such as a reader, that a pi session runs at once. It queues the rest. max_live caps writers and teams.",
@@ -671,6 +678,7 @@ def report(config: dict[str, Any]) -> list[str]:
 
 COUNTS = (
     "benchmark.jobs",
+    "forks.max_live",
     "forks.max_readers",
     "work.max_in_flight",
     "asks.max_pending",

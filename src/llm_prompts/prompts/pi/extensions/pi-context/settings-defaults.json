@@ -13,6 +13,7 @@
 	"afkTargetForks": 10,
 	"cacheMissTokens": 20000,
 	"shellDirs": [],
+	"maxLive": 10,
 	"maxReaders": 10,
 	"requireTier": true,
 	"ownBase": "pushed",

@@ -27,10 +27,7 @@ CALL = (
 )
 LITERAL = r"\s*(?:-?[\d_.]+|true|false|null|\"[^\"]*\"|'[^']*'|\[[^\]]*\])"
 READERS = ("installedSetting", "settingDefault")
-ALLOWED = {
-    # max_live has no entry in settings.py
-    "DEFAULT_MAX_LIVE",
-}
+ALLOWED: set[str] = set()
 
 
 def names_default(name: str, key: str) -> bool:

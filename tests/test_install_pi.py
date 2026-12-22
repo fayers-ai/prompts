@@ -1888,6 +1888,7 @@ class TestPiAgents:
             "afkMaxWork": 10,
             "maxPendingAsks": 10,
             "afkMaxPendingAsks": 5,
+            "maxLive": 10,
             "maxReaders": 10,
             "pinUserApproval": True,
             "requireTier": True,

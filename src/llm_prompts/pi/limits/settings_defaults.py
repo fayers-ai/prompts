@@ -22,6 +22,7 @@ def camel(key: str) -> str:
 
 
 OTHER_SETTINGS = {
+    "forks.max_live": "maxLive",
     "forks.max_readers": "maxReaders",
     "forks.own_base": "ownBase",
     "forks.workspace_marker": "workspaceMarker",

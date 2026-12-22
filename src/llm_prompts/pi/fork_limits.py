@@ -333,7 +333,6 @@ def fork_limits_json() -> str:
     from ..config.settings import configured, configured_list
 
     config = with_overlay_watchers(read_config())
-    limit = config.get("forks", {}).get("max_live")
     projects = {
         str(root): pi
         for root, overrides in project_overrides(config).items()
@@ -355,7 +354,7 @@ def fork_limits_json() -> str:
         "afkMaxWork": configured("afk.max_work"),
         "maxPendingAsks": configured("asks.max_pending"),
         "afkMaxPendingAsks": configured("afk.max_pending_asks"),
-        "maxLive": limit,
+        "maxLive": configured("forks.max_live"),
         "maxReaders": configured("forks.max_readers"),
         "ownBase": configured("forks.own_base"),
         "workspaceMarker": configured("forks.workspace_marker"),
