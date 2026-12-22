@@ -372,6 +372,16 @@ describe("work", () => {
 			assert.doesNotMatch(note, /`work done`/);
 		});
 
+		test("the stale note names work wait only for an ask that can wait", async () => {
+			const { ext, work, ctx } = await load();
+			await ext.fire("session_start", { reason: "startup" }, ctx);
+			await work({ action: "add", key: "a", text: "fix a" });
+			const note = (await ext.fire("before_agent_start", { prompt: "one" }, ctx))?.message.content;
+			assert.match(note, /Stale asks/);
+			assert.doesNotMatch(note, /`work wait/);
+			assert.match(note, /`work link a <ref>`/);
+		});
+
 		test("done is refused while a linked PR is open, and allowed once it is unlinked", async () => {
 			const { work } = await load();
 			report(prLine("o/r#12", { ci: "pass" }));
@@ -540,6 +550,8 @@ describe("work", () => {
 		for (const [name, fields, stale] of [
 			["a PR blocked only by pending checks", { blocked: "true", labels: "blocked:checks", ci: "pending" }, false],
 			["a PR blocked by another label", { blocked: "true", labels: "blocked:other", ci: "pending" }, true],
+			["a PR with a stale conflicts label and pending checks", { blocked: "true", labels: "blocked:conflicts", ci: "pending", conflicts: "false" }, false],
+			["a PR blocked by conflicts while pending", { blocked: "true", labels: "blocked:conflicts", ci: "pending", conflicts: "true" }, true],
 			["a PR blocked with checks failed", { blocked: "true", labels: "blocked:checks", ci: "fail" }, true],
 		] as const) {
 			test(`${name} ${stale ? "flags" : "does not flag"} its waiting ask stale`, async () => {

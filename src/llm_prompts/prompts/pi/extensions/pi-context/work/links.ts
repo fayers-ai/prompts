@@ -113,7 +113,7 @@ const PR_EVENTS: [string, (fields: Fields) => boolean][] = [
 	["dequeued", (f) => f.dequeued === "true"],
 	["queue-failed", (f) => f.queue_failed === "true"],
 	["idle", (f) => f.idle === "true"],
-	["blocked", (f) => f.blocked === "true" && !(f.ci === "pending" && (f.labels ?? "").split(",").every((label) => !label.startsWith("blocked") || label === CHECKS_LABEL || label === "blocked:dependencies"))],
+	["blocked", (f) => f.blocked === "true" && !(f.ci === "pending" && (f.labels ?? "").split(",").every((label) => !label.startsWith("blocked") || label === CHECKS_LABEL || label === "blocked:dependencies" || (label === "blocked:conflicts" && f.conflicts !== "true")))],
 ];
 
 const listed = (name: string, value = "") => value.split(",").filter(Boolean).map((item) => `${name} ${item}`);
