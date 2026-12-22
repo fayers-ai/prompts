@@ -21,7 +21,7 @@
     "npm:pi-zentui@0.35.0",
     "npm:pi-web-access@0.49.0",
     "npm:pi-compact-tools@0.18.1",
-    "npm:@aliou/pi-processes@0.14.0",
+    "npm:@aliou/pi-processes@0.14.1",
     "npm:pi-context-usage@2.2.0",
     "npm:pi-cache-insight@1.1.0"
   ]
