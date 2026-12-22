@@ -34,6 +34,7 @@ CONTRIBUTE = {
             "[maintenance]\nenabled = true\n",
             {
                 "maxReaders": 10,
+                "maxLive": 10,
                 "pinUserApproval": True,
                 "requireTier": True,
                 "ownBase": "pushed",
@@ -53,6 +54,7 @@ CONTRIBUTE = {
             ),
             {
                 "maxReaders": 10,
+                "maxLive": 10,
                 "pinUserApproval": True,
                 "requireTier": True,
                 "ownBase": "pushed",
@@ -76,6 +78,7 @@ CONTRIBUTE = {
             ),
             {
                 "maxReaders": 10,
+                "maxLive": 10,
                 "pinUserApproval": True,
                 "requireTier": True,
                 "ownBase": "pushed",
@@ -96,6 +99,7 @@ CONTRIBUTE = {
             ),
             {
                 "maxReaders": 10,
+                "maxLive": 10,
                 "pinUserApproval": True,
                 "requireTier": True,
                 "ownBase": "pushed",
@@ -118,6 +122,7 @@ CONTRIBUTE = {
             ),
             {
                 "maxReaders": 10,
+                "maxLive": 10,
                 "pinUserApproval": True,
                 "requireTier": True,
                 "ownBase": "pushed",
@@ -156,6 +161,7 @@ CONTRIBUTE = {
             ),
             {
                 "maxReaders": 10,
+                "maxLive": 10,
                 "pinUserApproval": True,
                 "requireTier": True,
                 "ownBase": "pushed",
@@ -178,6 +184,7 @@ CONTRIBUTE = {
             ),
             {
                 "maxReaders": 10,
+                "maxLive": 10,
                 "pinUserApproval": True,
                 "requireTier": True,
                 "ownBase": "pushed",
@@ -197,6 +204,7 @@ CONTRIBUTE = {
             ),
             {
                 "maxReaders": 10,
+                "maxLive": 10,
                 "pinUserApproval": True,
                 "requireTier": True,
                 "ownBase": "pushed",
@@ -220,6 +228,7 @@ CONTRIBUTE = {
             ),
             {
                 "maxReaders": 10,
+                "maxLive": 10,
                 "pinUserApproval": True,
                 "requireTier": True,
                 "ownBase": "pushed",
@@ -256,6 +265,7 @@ CONTRIBUTE = {
             ),
             {
                 "maxReaders": 10,
+                "maxLive": 10,
                 "pinUserApproval": True,
                 "requireTier": True,
                 "ownBase": "pushed",
@@ -291,6 +301,7 @@ CONTRIBUTE = {
             '[maintenance]\ndir = "~/maint"\n',
             {
                 "maxReaders": 10,
+                "maxLive": 10,
                 "pinUserApproval": True,
                 "requireTier": True,
                 "ownBase": "pushed",

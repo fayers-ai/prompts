@@ -33,8 +33,6 @@ export const FINISHED_MARK = "finished";
 /** The conversation a queued fork was called with, kept in its files so a resume starts it from that point. */
 export const QUEUED_ENTRIES = "queued-entries.json";
 
-const DEFAULT_MAX_LIVE = 10;
-
 /** Whether a warm fork runs its MCP calls in main: unless `mcpProxy` is false, and, when it is unset, not after a reload, because main runs no MCP call until it next runs a tool. */
 export const proxiesMcp = (mcpProxy: boolean | undefined, reloaded = false) => mcpProxy ?? !reloaded;
 
@@ -44,7 +42,7 @@ type ForkSettings = { mcpProxy?: boolean; privateNames?: string; readMcp?: unkno
 const rawForkSettings = (pi: ExtensionAPI) => ((pi.getSettings?.() as { llmPrompts?: { forks?: object } } | undefined)?.llmPrompts?.forks ?? {}) as ForkSettings;
 
 /** The most writer and team forks, and the most forks of a role that does not write, that run at once, scaled by `afkFactor` of the installed `pi-context/forks.json` while a session is AFK: `maxLive` and `maxReaders` of that file when each is a positive integer, else the default. */
-export const maxLive = (agentDir = getAgentDir()) => afkScaled(installedLimit("maxLive", DEFAULT_MAX_LIVE, agentDir), installedValue("afkFactor", agentDir), agentDir);
+export const maxLive = (agentDir = getAgentDir()) => afkScaled(installedLimit("maxLive", settingDefault("maxLive"), agentDir), installedValue("afkFactor", agentDir), agentDir);
 export const maxReaders = (agentDir = getAgentDir()) => afkScaled(installedLimit("maxReaders", settingDefault("maxReaders"), agentDir), installedValue("afkFactor", agentDir), agentDir);
 
 /** The most user asks in progress at once in session `sessionId` in `cwd`: `maxWork` for `cwd` of the installed `pi-context/forks.json`, or `afkMaxWork` while that session is AFK, when each is a positive integer, else the default. */

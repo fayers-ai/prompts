@@ -70,6 +70,7 @@ def test_check_prints_values_with_defaults(
         "quality.max_file_lines = 400 (default)\n"
         "quality.max_function_size = 50 (default)\n"
         "quality.max_complexity = 10 (default)\n"
+        "forks.max_live = 10 (default)\n"
         "forks.max_readers = 10 (default)\n"
         "forks.require_tier = true (default)\n"
         "forks.own_base = pushed (default)\n"
