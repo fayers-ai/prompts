@@ -4,6 +4,7 @@ import path from "node:path";
 import { EventEmitter } from "node:events";
 import { afterEach, beforeEach, describe, test } from "vitest";
 import { runner } from "../../../../src/llm_prompts/prompts/pi/extensions/pi-context/work/proc/runner.ts";
+import { stopServe } from "../../../../src/llm_prompts/prompts/pi/extensions/pi-context/work/proc/serve.ts";
 import { tempDir, useEnv } from "../../helpers.ts";
 import { load } from "../helpers.ts";
 
@@ -18,11 +19,12 @@ describe("work link read failures", () => {
 	let lines = "";
 	let failure = "";
 	let streams = 0;
+	let lastId = "";
 	let waiting: { count: number; resolve: () => void } | undefined;
 	const original = { execFile: runner.execFile, spawn: runner.spawn };
 	const fail = (stdout: string, stderr: string, code: number) => Object.assign(new Error(stderr || `exit ${code}`), { stdout, stderr, code });
-	const open = new Set<EventEmitter & { stderr: EventEmitter }>();
-	const end = (child: EventEmitter & { stderr: EventEmitter }, error: string) => {
+	const open = new Set<EventEmitter & { stderr: EventEmitter; stdout: EventEmitter }>();
+	const end = (child: EventEmitter & { stderr: EventEmitter; stdout: EventEmitter }, error: string) => {
 		open.delete(child);
 		child.stderr.emit("data", error);
 		child.emit("close", 1);
@@ -38,18 +40,18 @@ describe("work link read failures", () => {
 		// fakeRunner in ../fakes/runner.ts does not fit: it fails a stream only with its fixed 404 message, and only on poke().
 		// Stands in for `fai-prompts watch`: a read or a stream prints the PR's line, or fails with the `failure` set when it starts. A stream that reads stays open until `failWith` fails it.
 		runner.execFile = ((command: string, args: string[], options: object) => (command === "fai-prompts" ? (failure ? Promise.reject(fail("", failure, 1)) : Promise.reject(fail(lines, "", 124))) : original.execFile(command, args, options))) as unknown as typeof runner.execFile;
-		runner.spawn = ((_command: string, _args: string[], options: { signal?: AbortSignal }) => {
-			const child = Object.assign(new EventEmitter(), { unref() {}, stdout: Object.assign(new EventEmitter(), { unref() {}, setEncoding() { return this; } }), stderr: Object.assign(new EventEmitter(), { setEncoding() { return this; } }) });
+		runner.spawn = ((_command: string, _args: string[]) => {
+			const stdin = { on() {}, end: () => open.delete(child) && child.emit("close", 0), write: (text: string) => { for (const op of text.split("\n").filter(Boolean).map((line) => JSON.parse(line))) if (op.op === "add") { lastId = op.id; setImmediate(() => open.has(child) && child.stdout.emit("data", lines.replace(/^\{/, `{"id":"${op.id}",`))); } } };
+			const child = Object.assign(new EventEmitter(), { unref() {}, stdin, stdout: Object.assign(new EventEmitter(), { unref() {}, setEncoding() { return this; } }), stderr: Object.assign(new EventEmitter(), { setEncoding() { return this; } }) });
 			streams += 1;
 			if (waiting && streams >= waiting.count) waiting.resolve();
 			const error = failure;
 			if (!error) open.add(child);
-			options.signal?.addEventListener("abort", () => open.delete(child) && child.emit("close", 0));
-			setImmediate(() => (error ? end(child, error) : open.has(child) && child.stdout.emit("data", lines)));
+			else setImmediate(() => end(child, error));
 			return child;
 		}) as unknown as typeof runner.spawn;
 	});
-	afterEach(() => Object.assign(runner, original));
+	afterEach(() => (Object.assign(runner, original), stopServe()));
 	/** Runs `poke` until `count` streams have started in all, waiting for the next stream to start (or 50ms) between pokes. Fails once STREAM_DEADLINE_MS passes. */
 	async function streamed(count: number, poke: () => Promise<unknown>) {
 		const start = Date.now();
@@ -96,6 +98,18 @@ describe("work link read failures", () => {
 
 	test("three reads that find the PR missing flag the ask as unreadable", async () => {
 		assert.match(await noteAfterFailures("watch: GitHub request failed for acme/widgets#5 (HTTP 404).\n", 4), /acme\/widgets#5 could not be read 3 times in a row/);
+	});
+
+	test("error events serve keeps retrying leave the ask unflagged", async () => {
+		failure = "";
+		lines = `${JSON.stringify({ source: "gh-pr acme/widgets#5", condition: "timeout", fields: { state: "OPEN", merged: "false", conflicts: "false", ci: "pending", comments: "" } })}\n`;
+		const { ext, ctx, work } = await load(2, tempDir("work-agent"), { sendMessage() {} });
+		await work({ action: "add", key: "a", text: "fix a", ref: "https://github.com/acme/widgets/pull/5" });
+		await work({ action: "wait", key: "a", on: "pr" });
+		const error = `${JSON.stringify({ id: lastId, error: "watch: GitHub request failed for acme/widgets#5 (HTTP 404)." })}\n`;
+		for (let i = 0; i < 5; i++) for (const child of open) child.stdout.emit("data", error);
+		await ext.fire("before_agent_start", { prompt: "hi" }, ctx);
+		assert.doesNotMatch(ext.module.workNote(ctx) as string, /could not be read|stale/);
 	});
 
 	test("a rejected token shows in the work note, wakes the lead and clears on a good read", async () => {

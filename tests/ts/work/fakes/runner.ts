@@ -1,6 +1,7 @@
 import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
+import { stopServe } from "../../../../src/llm_prompts/prompts/pi/extensions/pi-context/work/proc/serve.ts";
 import { runner } from "../../../../src/llm_prompts/prompts/pi/extensions/pi-context/work/proc/runner.ts";
 
 const WATCH_TIMEOUT_EXIT = 124;
@@ -57,11 +58,20 @@ export function fakeRunner(dir: string) {
 		return { stdout: kind ? `https://github.com/${repo.replace(/^repos\//, "")}/${kind}/${args[1].split("/").at(-1)}\n` : "ok\n", stderr: "" };
 	};
 
+	/** A `fai-prompts watch serve` process: each add op on its stdin logs to streams.log and watches the refs in its args, each remove op drops them. */
 	const stream = (args: string[], signal?: AbortSignal) => {
 		log("streams.log", args.join(" "));
-		const refs = args.slice(2, args.indexOf("--follow"));
-		const child = Object.assign(new EventEmitter(), { unref() {}, stdout: Object.assign(new EventEmitter(), { unref() {}, setEncoding() { return this; } }), stderr: Object.assign(new EventEmitter(), { setEncoding() { return this; } }) });
-		let previous = "";
+		const watched = new Map<string, { refs: string[]; previous: string }>();
+		const stdin = { end: () => close(0), on() {}, write(text: string) {
+			for (const line of text.split("\n").filter(Boolean)) {
+				const op = JSON.parse(line) as { op: string; id: string; source: string; args: string[] };
+				if (op.op === "remove") { watched.delete(op.id); continue; }
+				log("streams.log", `${op.source} ${op.args.join(" ")}`);
+				watched.set(op.id, { refs: op.args.slice(0, op.args.findIndex((arg) => arg.startsWith("--"))), previous: "" });
+				setImmediate(poke);
+			}
+		} };
+		const child = Object.assign(new EventEmitter(), { unref() {}, stdin, stdout: Object.assign(new EventEmitter(), { unref() {}, setEncoding() { return this; } }), stderr: Object.assign(new EventEmitter(), { setEncoding() { return this; } }) });
 		let closed = false;
 		const close = (code: number) => {
 			if (closed) return;
@@ -72,13 +82,14 @@ export function fakeRunner(dir: string) {
 		const poke = () => {
 			if (closed || gate) return;
 			if (has("broken")) return (child.stderr.emit("data", "watch: GitHub request failed (HTTP 404).\n"), close(1));
-			const current = matching(refs).map((line) => `${line}\n`).join("");
-			if (current !== previous) child.stdout.emit("data", current);
-			previous = current;
+			for (const [id, entry] of watched) {
+				const current = matching(entry.refs).map((line) => `${line.replace(/^\{/, `{"id":"${id}",`)}\n`).join("");
+				if (current !== entry.previous) child.stdout.emit("data", current);
+				entry.previous = current;
+			}
 		};
 		streams.add(poke);
 		signal?.addEventListener("abort", () => close(0));
-		setImmediate(poke);
 		return child;
 	};
 
@@ -90,6 +101,7 @@ export function fakeRunner(dir: string) {
 		},
 		restore() {
 			Object.assign(runner, original);
+			stopServe();
 			gate = undefined;
 		},
 		poke: () => streams.forEach((poke) => poke()),
