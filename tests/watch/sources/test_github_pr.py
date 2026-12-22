@@ -930,6 +930,7 @@ def _fail_replace(self: Path, target: Path) -> Path:
     raise OSError("replace failed")
 
 
+@pytest.mark.usefixtures("loop_clock")
 def test_gh_pr_author_watch_picks_up_a_new_pr_and_drops_a_merged_one(
     github: FakeGithub, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -968,7 +969,7 @@ def test_gh_pr_author_watch_picks_up_a_new_pr_and_drops_a_merged_one(
         github.bodies[pulls] = next(listings, [])
         return discovery()
 
-    code = watch([], ["ci"], interval=0, timeout=0.2, follow=True, discover=listed)
+    code = watch([], ["ci"], interval=0, timeout=2, follow=True, discover=listed)
 
     assert code == 124
     out = capsys.readouterr().out
@@ -977,6 +978,7 @@ def test_gh_pr_author_watch_picks_up_a_new_pr_and_drops_a_merged_one(
     assert "o/r#8" not in out
 
 
+@pytest.mark.usefixtures("loop_clock")
 def test_gh_pr_author_watch_reports_a_pr_opened_and_merged_between_polls(
     github: FakeGithub,
     capsys: pytest.CaptureFixture[str],
@@ -1012,7 +1014,7 @@ def test_gh_pr_author_watch_reports_a_pr_opened_and_merged_between_polls(
     )
     discovery = GithubPrDiscovery("me", ["o/r"], None)
 
-    code = watch([], ["ci"], interval=0, timeout=0.2, follow=True, discover=discovery)
+    code = watch([], ["ci"], interval=0, timeout=2, follow=True, discover=discovery)
 
     assert code == 124
     out = capsys.readouterr().out

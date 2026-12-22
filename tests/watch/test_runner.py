@@ -16,19 +16,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 
-@pytest.fixture
-def loop_clock(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Advance the watch's clock one second per poll loop, so a timeout counts loops."""
-    clock = SimpleNamespace(now=0.0)
-
-    def sleep(_: float) -> None:
-        clock.now += 1
-
-    monkeypatch.setattr(
-        runner, "time", SimpleNamespace(time=lambda: clock.now, sleep=sleep)
-    )
-
-
 class StubSource:
     default_interval = 0.0
     aliases: ClassVar[dict[str, list[str]]] = {}

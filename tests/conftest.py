@@ -18,6 +18,7 @@ import uuid
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from email.message import Message
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Self, cast, TYPE_CHECKING
 from unittest.mock import MagicMock, patch
 
@@ -55,6 +56,7 @@ from llm_prompts.github.contribute import Pr
 from llm_prompts.size.guard import CheckResult
 from llm_prompts.tools import clones, repos
 from llm_prompts.tools.env import uv_dir
+from llm_prompts.watch.core import runner
 
 if TYPE_CHECKING:
     from types import ModuleType
@@ -472,6 +474,19 @@ class _ScopedFake:
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._fake, name)
+
+
+@pytest.fixture
+def loop_clock(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Advance the watch's clock one second per poll loop, so a timeout counts loops."""
+    clock = SimpleNamespace(now=0.0)
+
+    def sleep(_: float) -> None:
+        clock.now += 1
+
+    monkeypatch.setattr(
+        runner, "time", SimpleNamespace(time=lambda: clock.now, sleep=sleep)
+    )
 
 
 def watch_timeout(*, expect_timeout: bool) -> float:
