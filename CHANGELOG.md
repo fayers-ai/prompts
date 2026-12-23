@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.33.2](https://github.com/fayers-ai/prompts/compare/v0.33.1...v0.33.2) (2026-12-23)
+
+
+### Miscellaneous Chores
+
+#### deps
+
+* update all non-major dependencies ([#4474](https://github.com/fayers-ai/prompts/issues/4474)) ([69d2a3f](https://github.com/fayers-ai/prompts/commit/69d2a3f3bcf2635c933fa963135dab2783b4e3ff))
+* update all non-major dependencies ([#4498](https://github.com/fayers-ai/prompts/issues/4498)) ([05095bc](https://github.com/fayers-ai/prompts/commit/05095bc379c8288cb3ee9789ccfcdafb9dbdfaae))
+* update pi extensions ([#4495](https://github.com/fayers-ai/prompts/issues/4495)) ([d529bf6](https://github.com/fayers-ai/prompts/commit/d529bf66cdd5db94354aae171a6307ec10f12c5c))
+
 ## [0.33.1](https://github.com/fayers-ai/prompts/compare/v0.33.0...v0.33.1) (2026-12-22)
 
 
