@@ -7,13 +7,13 @@
     "type-check": "tsc -p tsconfig.json"
   },
   "devDependencies": {
-    "@anthropic-ai/claude-code": "2.1.356",
+    "@anthropic-ai/claude-code": "2.1.357",
     "@biomejs/biome": "^2.6.11",
     "@earendil-works/pi-ai": "^1.10.0",
     "@earendil-works/pi-coding-agent": "1.11.0",
     "@earendil-works/pi-tui": "^1.10.0",
     "@gotgenes/pi-permission-system": "53.0.0",
-    "@openai/codex": "^0.179.0",
+    "@openai/codex": "^0.180.0",
     "@types/node": "^26.6.12",
     "jscpd": "^5.4.3",
     "opencode-ai": "1.19.6",
