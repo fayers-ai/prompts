@@ -5,10 +5,12 @@
 
 ### Miscellaneous Chores
 
-* **deps:** update all non-major dependencies ([#4509](https://github.com/fayers-ai/prompts/issues/4509)) ([a1227d2](https://github.com/fayers-ai/prompts/commit/a1227d261ff9d4249b75870dfc7b95fa5cbcc9ff))
-* **deps:** update all non-major dependencies ([#4511](https://github.com/fayers-ai/prompts/issues/4511)) ([caae564](https://github.com/fayers-ai/prompts/commit/caae56493a6fda2b4a4afdaf0deed81213917d34))
-* **deps:** update pi extensions ([#4508](https://github.com/fayers-ai/prompts/issues/4508)) ([40f4500](https://github.com/fayers-ai/prompts/commit/40f4500862ce51a3c6d935ccb5977d1497b8d099))
-* **deps:** update pi extensions ([#4512](https://github.com/fayers-ai/prompts/issues/4512)) ([9cfdaf8](https://github.com/fayers-ai/prompts/commit/9cfdaf884d48ba92c8927d4eeeb92314f64eb9ee))
+#### deps
+
+* update all non-major dependencies ([#4509](https://github.com/fayers-ai/prompts/issues/4509)) ([a1227d2](https://github.com/fayers-ai/prompts/commit/a1227d261ff9d4249b75870dfc7b95fa5cbcc9ff))
+* update all non-major dependencies ([#4511](https://github.com/fayers-ai/prompts/issues/4511)) ([caae564](https://github.com/fayers-ai/prompts/commit/caae56493a6fda2b4a4afdaf0deed81213917d34))
+* update pi extensions ([#4508](https://github.com/fayers-ai/prompts/issues/4508)) ([40f4500](https://github.com/fayers-ai/prompts/commit/40f4500862ce51a3c6d935ccb5977d1497b8d099))
+* update pi extensions ([#4512](https://github.com/fayers-ai/prompts/issues/4512)) ([9cfdaf8](https://github.com/fayers-ai/prompts/commit/9cfdaf884d48ba92c8927d4eeeb92314f64eb9ee))
 
 ## [0.33.3](https://github.com/fayers-ai/prompts/compare/v0.33.2...v0.33.3) (2026-12-24)
 
