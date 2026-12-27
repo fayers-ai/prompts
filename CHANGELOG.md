@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.33.5](https://github.com/fayers-ai/prompts/compare/v0.33.4...v0.33.5) (2026-12-27)
+
+
+### Miscellaneous Chores
+
+* **deps:** update pi extensions ([#4514](https://github.com/fayers-ai/prompts/issues/4514)) ([37bb83e](https://github.com/fayers-ai/prompts/commit/37bb83eaabd804d62d0ba9a9ede3516676403b43))
+* **deps:** update pi extensions to v1.12.0 ([#4515](https://github.com/fayers-ai/prompts/issues/4515)) ([6dabced](https://github.com/fayers-ai/prompts/commit/6dabced04b2859ee7137018658ccd395d7525ce2))
+
 ## [0.33.4](https://github.com/fayers-ai/prompts/compare/v0.33.3...v0.33.4) (2026-12-26)
 
 
