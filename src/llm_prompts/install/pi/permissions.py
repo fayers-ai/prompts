@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 from fai_core import InstallKind
 from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
 
+from llm_prompts import frontends
 from llm_prompts.common.console import log
 from llm_prompts.common.jsonfile import write_text_atomic
 from llm_prompts.home import is_rooted
@@ -51,8 +52,9 @@ def _claude_mcp_permissions(
         Ordered pi rules (last match wins), or None when Claude's settings
         are unparseable.
     """
-    claude_dirs = ClaudeCode.install_dirs(home, {} if is_rooted() else os.environ)
-    settings_path = settings_in(ClaudeCode, claude_dirs[InstallKind.PERMISSIONS])
+    claude = frontends.get(ClaudeCode.name)
+    claude_dirs = claude.install_dirs(home, {} if is_rooted() else os.environ)
+    settings_path = settings_in(claude, claude_dirs[InstallKind.PERMISSIONS])
     if not settings_path.exists():
         return {}
     try:

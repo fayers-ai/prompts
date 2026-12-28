@@ -8,6 +8,10 @@ from pathlib import Path
 import re
 from typing import Any
 
+from fai_core.definitions.ai.frontends.pi import Pi
+
+from llm_prompts import frontends
+from llm_prompts.install.permissions import settings_in
 from llm_prompts.render.template import _read_text
 
 
@@ -80,7 +84,7 @@ def _pi_installed_extensions(agent_dir: Path) -> list[Path]:
     Returns:
         The extension file paths.
     """
-    settings = agent_dir / "settings.json"
+    settings = settings_in(frontends.get(Pi.name), agent_dir)
     sources = (
         json.loads(_read_text(settings)).get("packages", [])
         if settings.is_file()

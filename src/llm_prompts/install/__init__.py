@@ -42,7 +42,6 @@ from fai_core import (
     ToolRole,
     discover,
 )
-from fai_core.definitions.ai.frontends.antigravity import Antigravity
 from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
 from fai_core.definitions.ai.frontends.codex import Codex
 from fai_core.definitions.ai.frontends.kiro import Kiro
@@ -157,7 +156,6 @@ from .pi.extensions import (
     pi_provider_extensions as pi_provider_extensions,
 )
 from .pi.version import (
-    _PI_PACKAGE as _PI_PACKAGE,
     _pi_package_version as _pi_package_version,
     _running_pi_version as _running_pi_version,
     _sync_pi_version as _sync_pi_version,
@@ -359,7 +357,7 @@ def _pi_agent_dir() -> Path:
     Returns:
         The directory pi's frontend gives, under the home directory.
     """
-    return _frontend_home(Pi)
+    return _get_base_dir(Pi.name)
 
 
 def _opencode_config_dir() -> Path:
@@ -368,7 +366,7 @@ def _opencode_config_dir() -> Path:
     Returns:
         The directory opencode's frontend gives, under the home directory.
     """
-    return _frontend_home(Opencode)
+    return _get_base_dir(Opencode.name)
 
 
 def _frontend_home(frontend: "type[Frontend]") -> Path:
@@ -453,17 +451,27 @@ def _skill_targets(dirs: dict[str, dict[str, Path]], targets: list[str]) -> list
 _CLAUDE_FRONTEND = ClaudeCode.name
 _PI_FRONTEND = Pi.name
 _CODEX_FRONTEND = Codex.name
-_ANTIGRAVITY_FRONTEND = Antigravity.name
-_OPENCODE_FRONTEND = Opencode.name
 
 
-def _claude_home() -> Path:
-    """Return Claude Code's home directory.
+def _settings_path(name: str) -> Path:
+    """Return the settings file of the frontend called ``name``."""
+    return settings_in(frontends.get(name), _get_base_dir(name))
 
-    Returns:
-        The directory that holds ``settings.json``.
+
+def _mcp_config_path(name: str) -> Path:
+    """Return the MCP config file of the frontend called ``name``.
+
+    Raises:
+        ValueError: If the frontend has no MCP config file.
     """
-    return _frontend_home(ClaudeCode)
+    frontend = frontends.get(name)
+    home = user_home()
+    env = _env_for(frontend, home, _frontend_env(), account_home())
+    path = frontend.mcp_config_path(home, env)
+    if path is None:
+        msg = f"{frontend.display_name} has no MCP config file"
+        raise ValueError(msg)
+    return path
 
 
 def _get_cline_symlinks() -> list[Path]:
@@ -2694,14 +2702,16 @@ def _subagent_skill_names(
 
 
 def _pi_mcp_sources() -> McpSources:
-    """Read the MCP servers of pi's ``mcp.json``."""
-    return [(None, _read_mcp_servers(_pi_agent_dir() / "mcp.json", "mcp.json"))]
+    """Read the MCP servers of pi's MCP config."""
+    path = _mcp_config_path(_PI_FRONTEND)
+    return [(None, _read_mcp_servers(path, path.name))]
 
 
 def _claude_mcp_sources() -> McpSources:
     """Read the MCP servers of Claude's user config, then of each enabled plugin."""
+    user_config = _mcp_config_path(_CLAUDE_FRONTEND)
     return [
-        (None, _read_mcp_servers(user_home() / ".claude.json", ".claude.json")),
+        (None, _read_mcp_servers(user_config, user_config.name)),
         *(
             (plugin, _read_mcp_servers(path / ".mcp.json", f"{path.name}/.mcp.json"))
             for plugin, path in (_enabled_claude_plugin_paths() or {}).items()
@@ -2924,7 +2934,10 @@ def _write_pi_fork_limits(agents_dest: Path) -> Path:
     _write_if_changed(
         path,
         keep_measured(
-            path, migrated_fork_limits_json(agents_dest.parent / "settings.json")
+            path,
+            migrated_fork_limits_json(
+                settings_in(frontends.get(_PI_FRONTEND), agents_dest.parent)
+            ),
         ),
         path.name,
         "agents",
@@ -4039,9 +4052,10 @@ def _enabled_claude_plugin_paths() -> dict[str, Path] | None:
         Existing install directories by plugin name, or None when a Claude file
         is unparseable.
     """
-    claude_dir = _claude_home()
-    settings_path = claude_dir / ClaudeCode.settings_file
-    installed_path = claude_dir / "plugins" / "installed_plugins.json"
+    settings_path = _settings_path(_CLAUDE_FRONTEND)
+    installed_path = (
+        _get_base_dir(_CLAUDE_FRONTEND) / "plugins" / "installed_plugins.json"
+    )
     if not settings_path.exists() or not installed_path.exists():
         return {}
     try:
@@ -4085,7 +4099,7 @@ def _sync_pi_skills(wanted: list[str], previous: list[str]) -> None:
         wanted: Skill dirs llm-prompts now declares.
         previous: Skill dirs llm-prompts managed at the last install.
     """
-    settings_path = _pi_agent_dir() / "settings.json"
+    settings_path = _settings_path(_PI_FRONTEND)
     settings: dict[str, Any] = (
         json.loads(_read_text(settings_path)) if settings_path.exists() else {}
     )
@@ -4132,7 +4146,7 @@ def _sync_pi_extensions(
     Returns:
         The entries llm-prompts now manages, and the entries offered so far.
     """
-    settings_path = _pi_agent_dir() / "settings.json"
+    settings_path = _settings_path(_PI_FRONTEND)
     settings: dict[str, Any] = (
         json.loads(_read_text(settings_path)) if settings_path.exists() else {}
     )
@@ -4165,7 +4179,7 @@ def _sync_pi_mcp_servers(wrapper: list[str]) -> None:
     wrapper command when it is on PATH. Only server names are logged, since
     entries may hold secrets.
     """
-    mcp_path = _pi_agent_dir() / "mcp.json"
+    mcp_path = _mcp_config_path(_PI_FRONTEND)
     config: dict[str, Any] = (
         json.loads(_read_text(mcp_path)) if mcp_path.exists() else {}
     )
@@ -4211,7 +4225,7 @@ def try_allow_update_claude_code() -> None:
     """Add Bash(fai-prompts update *) to Claude Code permissions.allow."""
     import json
 
-    settings_path = _claude_home() / ClaudeCode.settings_file
+    settings_path = _settings_path(_CLAUDE_FRONTEND)
     if not settings_path.exists():
         return
     settings = read_claude_permissions(settings_path, ["allow"])
@@ -4393,9 +4407,9 @@ def _unpatch_kiro_agent_config(
     unpatch_resources(agent_config_path, _kiro_resources(frontend))
 
 
-def _disallow_update_claude_code() -> None:
-    """Remove Bash(fai-prompts update *) from Claude Code permissions.allow."""
-    settings_path = _claude_home() / ClaudeCode.settings_file
+def _disallow_update_claude_code(frontend: "type[Frontend]" = ClaudeCode) -> None:
+    """Remove Bash(fai-prompts update *) from the permissions.allow of ``frontend``."""
+    settings_path = settings_in(frontend, _frontend_home(frontend))
     if not settings_path.exists():
         return
     settings = read_claude_permissions(settings_path, ["allow"])
@@ -4604,25 +4618,25 @@ def uninstall(agent_names: list[str] | None = None, *, verbose: bool = False) ->
             _unpatch_kiro_agent_config(frontend, agent_config)
             _run_teardown(_hooks_tool(), ["uninstall", name], [agent_config])
         is_claude = frontend is not None and frontend.supports(InstallKind.PERMISSIONS)
-        if is_claude:
+        if frontend and is_claude:
             unclean = _remove_claude_permissions(entry.get("claude_permissions"))
             settings_link = settings_in(
-                ClaudeCode,
-                ClaudeCode.install_dirs(user_home(), _frontend_env())[
+                frontend,
+                frontend.install_dirs(user_home(), _frontend_env())[
                     InstallKind.STATUSLINE
                 ],
             )
             if not {str(settings_link), str(settings_link.resolve())} & set(unclean):
-                _disallow_update_claude_code()
-                remove_claude_statusline()
+                _disallow_update_claude_code(frontend)
+                remove_claude_statusline(frontend)
         if frontend and frontend.supports(InstallKind.PACKAGES):
             _remove_empty_dir(_pi_rules_dir())
             owned = set(entry.get("pi_installed_packages", []))
-            for package in sorted(_remove_owned_pi_packages(owned, set())):
+            for package in sorted(_remove_owned_pi_packages(owned, set(), frontend)):
                 log(
                     "warn", f"[pi] Run `pi remove npm:{package}` to finish removing it."
                 )
-            _sync_pi_packages({}, entry.get("packages", []))
+            _sync_pi_packages({}, entry.get("packages", []), frontend=frontend)
             _sync_pi_skills([], entry.get("skills", []))
             _sync_pi_extensions([], entry.get("pi_extensions", []), [])
             _sync_pi_mcp_permissions(
@@ -5313,7 +5327,7 @@ def main(
             )
             claude_rules = _claude_mcp_permissions(
                 user_home(),
-                lambda: _read_mcp_servers(_pi_agent_dir() / "mcp.json", "mcp.json"),
+                lambda: _pi_mcp_sources()[0][1],
             )
             if claude_rules is None:
                 pi_mcp_rules = previous_rules

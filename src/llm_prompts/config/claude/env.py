@@ -4,20 +4,17 @@ from __future__ import annotations
 
 import json
 
-from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
-
 from llm_prompts.common.console import log
 from llm_prompts.common.jsonfile import write_text_atomic
 from llm_prompts.config.settings import configured
-from llm_prompts.home import user_home
-from llm_prompts.render.template import _read_text
+from llm_prompts.render.template import _read_text, claude_settings_path
 
 _CODE_MODE = "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE"
 
 
 def try_set_claude_code_env() -> None:
     """Set the todo tools, and Code Mode if ``session.code_mode``, to 1 unless set."""
-    settings_path = user_home() / ClaudeCode.base_path / ClaudeCode.settings_file
+    settings_path = claude_settings_path()
     try:
         settings = (
             json.loads(_read_text(settings_path)) if settings_path.exists() else {}
