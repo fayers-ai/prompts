@@ -17,6 +17,13 @@ test('pi JSON events give the final assistant text and usage, or unknown usage w
   assert.equal(parsePi(end({ role: 'assistant', content: [{ type: 'text', text: 'x' }] })).usage, null);
 });
 
+test('pi JSON events that end in an error, or at the output limit give the cause', () => {
+  const parse = (message) => parsePi(JSON.stringify({ type: 'message_end', message: { role: 'assistant', content: [], ...message } })).error;
+  assert.match(parse({ stopReason: 'error', errorMessage: '429 rate limited' }), /error: 429 rate limited/);
+  assert.match(parse({ stopReason: 'length', content: [{ type: 'text', text: 'half' }] }), /length/);
+  assert.equal(parse({ stopReason: 'stop' }), undefined);
+});
+
 test('the report lists each call and totals, with notional and unknown marked', () => {
   reset();
   record('claude', { input: 15, output: 5, cost: 0.5, notional: true });

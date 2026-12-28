@@ -44,8 +44,9 @@ function askPi(model, prompt, env = process.env, { exec = execFileSync, sleep = 
 }
 
 function finish(model, stdout) {
-  const { text, usage } = parsePi(stdout);
+  const { text, usage, error } = parsePi(stdout);
   record(model, usage);
+  if (error) throw new Error(error);
   return text;
 }
 

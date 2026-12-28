@@ -20,7 +20,9 @@ function parsePi(stdout) {
   const text = message.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
   const u = message.usage;
   const usage = u && { input: (u.input || 0) + (u.cacheRead || 0) + (u.cacheWrite || 0), output: u.output || 0, cost: u.cost?.total ?? null, notional: false };
-  return { text, usage: usage || null };
+  const result = { text, usage: usage || null };
+  if (['error', 'aborted', 'length'].includes(message.stopReason)) result.error = `pi gave no full answer, ${message.stopReason}: ${message.errorMessage || 'no error message'}`;
+  return result;
 }
 
 const record = (model, usage) => calls.push({ model, usage });

@@ -284,7 +284,12 @@ function main(env = process.env) {
         const rules = JSON.parse(env.TRIAGE_SCORE_RULES);
         const all = [...issues, ...extra];
         const epics = new Set(all.filter((i) => (i.body || '').includes(TOPIC_MARKER)).map(refOf));
-        return plannedTidy(all, closed, (prompt) => askModel(model, prompt, env, { system: tidyPrompt(rules) }), describe, gh, { rules, epics });
+        const label = (prompt) => {
+          const reply = askModel(model, prompt, env, { system: tidyPrompt(rules) });
+          if (!reply) throw new Error('The model gave no labels');
+          return reply;
+        };
+        return plannedTidy(all, closed, label, describe, gh, { rules, epics });
       } catch (error) {
         console.log(`::warning::The type and flags check failed: ${error.message}`);
         return [];
