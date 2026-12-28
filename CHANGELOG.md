@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.33.6](https://github.com/fayers-ai/prompts/compare/v0.33.5...v0.33.6) (2026-12-28)
+
+
+### Bug Fixes
+
+#### triage
+
+* accept issues the model leaves out ([#4518](https://github.com/fayers-ai/prompts/issues/4518)) ([54fe927](https://github.com/fayers-ai/prompts/commit/54fe927067057ed61d2ad0f358089a925d484ce2))
+
+
+### Miscellaneous Chores
+
+#### deps
+
+* update all non-major dependencies ([#4520](https://github.com/fayers-ai/prompts/issues/4520)) ([46d6aa0](https://github.com/fayers-ai/prompts/commit/46d6aa05a91791b031a6c713c28870f163bd1213))
+
 ## [0.33.5](https://github.com/fayers-ai/prompts/compare/v0.33.4...v0.33.5) (2026-12-27)
 
 
