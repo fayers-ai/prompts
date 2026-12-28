@@ -151,7 +151,7 @@ function parseSummary(summary) {
     const item = line.match(ITEM_LINE);
     if (heading) {
       const title = heading[1].replace(/[*_`]/g, '').trim();
-      group = /^duplicates$/i.test(title) ? null : { title, description: [], items: [] };
+      group = /^(duplicates|ungrouped)$/i.test(title) ? null : { title, description: [], items: [] };
       if (group) groups.push(group);
     } else if (dup) {
       duplicates.push({ ref: dup[1], of: dup[2], reason: dup[3].trim() });
@@ -343,7 +343,7 @@ function main(env = process.env) {
   }
 }
 
-module.exports = { askClaude, askModel, triageModels, askPi, piModelsConfig, buildBatches, listRepos, main, summarize, triage, MAX_REQUESTS, MAX_BATCH_ISSUES };
+module.exports = { askClaude, askModel, triageModels, askPi, piModelsConfig, buildBatches, parseSummary, listRepos, main, summarize, triage, MAX_REQUESTS, MAX_BATCH_ISSUES };
 
 if (require.main === module) {
   try {
