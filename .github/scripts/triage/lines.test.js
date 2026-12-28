@@ -23,7 +23,7 @@ test('left out issues are listed as ungrouped with their titles', () => {
 });
 
 test('invented or no issue lines throw', () => {
-  for (const out of ['', 'All: org/a#1', '- org/a#1 a\n- org/a#2 b\n- org/a#3 c\n- org/a#9 d', '- org/a#1 a\n- org/a#9 d']) {
+  for (const out of ['', 'All: org/a#1', '## Duplicates\nNone of these.', '## Topic', '- org/a#1 a\n- org/a#2 b\n- org/a#3 c\n- org/a#9 d', '- org/a#1 a\n- org/a#9 d']) {
     assert.throws(() => checkLines(out, issues, 'Model output'), /Model output has wrong issue lines/);
   }
 });
@@ -39,8 +39,15 @@ test('a repeated issue line is dropped with a warning', () => {
   }
 });
 
-test('output that leaves out most issue lines throws', () => {
+test('output that leaves out most issue lines lists them as ungrouped', (t) => {
+  t.mock.method(console, 'warn', () => {});
   const many = Array.from({ length: 30 }, (_, n) => ({ ref: `org/a#${n}`, title: `t${n}` }));
   const out = many.slice(0, 10).map((i) => `- ${i.ref} x`).join('\n');
-  assert.throws(() => checkLines(out, many, 'Model output'), /wrong issue lines/);
+  const [, ungrouped] = checkLines(out, many, 'Model output').split('## Ungrouped\n');
+  assert.equal(ungrouped.split('\n').length, 20);
+});
+
+test('a lone Duplicates heading leaves every issue ungrouped', (t) => {
+  t.mock.method(console, 'warn', () => {});
+  assert.match(checkLines('## Duplicates\n', issues, 'Model output'), /## Ungrouped\n- org\/a#1 t1\n- org\/a#2 t2\n- org\/a#3 t3$/);
 });

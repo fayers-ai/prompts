@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { askClaude, askModel, triageModels, askPi, piModelsConfig, buildBatches, listRepos, main, triage, MAX_REQUESTS, MAX_BATCH_ISSUES } = require('./triage-issues.js');
+const { askClaude, askModel, triageModels, askPi, piModelsConfig, buildBatches, parseSummary, listRepos, main, triage, MAX_REQUESTS, MAX_BATCH_ISSUES } = require('./triage-issues.js');
 
 const issues = [1, 2, 3].map((number) => ({ number, title: `Issue ${number}`, body: 'text', labels: [] }));
 const echo = (_model, prompt) => [...prompt.matchAll(/^(?:- )?#(\d+) /gm)].map((m) => `- #${m[1]} ok`).join('\n');
@@ -42,6 +42,11 @@ test('an output that drops all issue lines or invents an issue is rejected, neve
 test('an output that drops some issues lists them as ungrouped', () => {
   const { summary } = triage(issues, ['a'], () => '- #1 only');
   assert.match(summary, /## Ungrouped\n- #2 Issue 2\n- #3 Issue 3$/);
+});
+
+test('ungrouped issues are never a topic', () => {
+  const { groups } = parseSummary('## Hooks\n- #1 a: x\n\n## Ungrouped\n- #2 Issue 2\n- #3 Issue 3');
+  assert.deepEqual(groups.map((g) => g.title), ['Hooks']);
 });
 
 test('all models failing throws', () => {

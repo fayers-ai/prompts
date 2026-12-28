@@ -1,10 +1,7 @@
 // Checks the issue lines of a grouped model summary. Each issue needs one list line "- #<number> ...".
-// Issues the model left out are listed under "Ungrouped" with a warning. Repeated lines are dropped with a warning. Invented lines, output missing over 10% of the issues, and output with no issue line at all, throw.
+// Issues the model left out are listed under "Ungrouped" with a warning. Repeated lines are dropped with a warning. Invented lines, and output with no issue line that is not a lone "Duplicates" heading, throw.
 const LINE = /^\s*[-*] ((?:[\w.-]+\/[\w.-]+)?#\d+)/gm;
-
-// A few left-out issues are tolerated: up to 10% of the input, and at least 3.
-const MISSING_SHARE = 0.1;
-const MIN_MISSING = 3;
+const DUPLICATES_ONLY = /^\s*#{1,6}\s*\**Duplicates\**\s*$/i;
 
 // Keeps the first list line of each issue and drops later ones, with a warning.
 function dropRepeats(output) {
@@ -26,8 +23,8 @@ function checkLines(output, issues, label) {
   const listed = [...output.matchAll(LINE)].map((m) => m[1]);
   const bad = listed.filter((n) => !refs.includes(n));
   const missing = refs.filter((n) => !listed.includes(n));
-  if (!output || !listed.length || bad.length || missing.length > Math.max(MIN_MISSING, Math.ceil(refs.length * MISSING_SHARE))) {
-    throw new Error(`${label} has wrong issue lines: ${bad.join(', ') || (missing.length === refs.length ? 'all' : `${missing.length} missing`)}`);
+  if (!output || bad.length || (!listed.length && !DUPLICATES_ONLY.test(output))) {
+    throw new Error(`${label} has wrong issue lines: ${bad.join(', ') || 'all'}`);
   }
   output = dropRepeats(output);
   if (!missing.length) return output;

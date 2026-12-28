@@ -151,7 +151,7 @@ function parseSummary(summary) {
     const item = line.match(ITEM_LINE);
     if (heading) {
       const title = heading[1].replace(/[*_`]/g, '').trim();
-      group = /^duplicates$/i.test(title) ? null : { title, description: [], items: [] };
+      group = /^(duplicates|ungrouped)$/i.test(title) ? null : { title, description: [], items: [] };
       if (group) groups.push(group);
     } else if (dup) {
       duplicates.push({ ref: dup[1], of: dup[2], reason: dup[3].trim() });
@@ -284,7 +284,12 @@ function main(env = process.env) {
         const rules = JSON.parse(env.TRIAGE_SCORE_RULES);
         const all = [...issues, ...extra];
         const epics = new Set(all.filter((i) => (i.body || '').includes(TOPIC_MARKER)).map(refOf));
-        return plannedTidy(all, closed, (prompt) => askModel(model, prompt, env, { system: tidyPrompt(rules) }), describe, gh, { rules, epics });
+        const label = (prompt) => {
+          const reply = askModel(model, prompt, env, { system: tidyPrompt(rules) });
+          if (!reply) throw new Error('The model gave no labels');
+          return reply;
+        };
+        return plannedTidy(all, closed, label, describe, gh, { rules, epics });
       } catch (error) {
         console.log(`::warning::The type and flags check failed: ${error.message}`);
         return [];
@@ -343,7 +348,7 @@ function main(env = process.env) {
   }
 }
 
-module.exports = { askClaude, askModel, triageModels, askPi, piModelsConfig, buildBatches, listRepos, main, summarize, triage, MAX_REQUESTS, MAX_BATCH_ISSUES };
+module.exports = { askClaude, askModel, triageModels, askPi, piModelsConfig, buildBatches, parseSummary, listRepos, main, summarize, triage, MAX_REQUESTS, MAX_BATCH_ISSUES };
 
 if (require.main === module) {
   try {
