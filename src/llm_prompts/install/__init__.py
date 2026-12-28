@@ -37,6 +37,7 @@ from fai_core import (
     ConditionKind,
     Frontend,
     FrontendCapability,
+    HookInstall,
     InstallKind,
     RulesLayout,
     ToolRole,
@@ -5022,7 +5023,8 @@ def main(
     plugin_state: dict[str, dict[str, Any]] = {
         name: dict(previous_manifest.get(name, {}))
         for name, cls in loaded_frontends.items()
-        if cls.install_paths.keys()
+        if cls.hook_install is HookInstall.IN_INSTALL
+        or cls.install_paths.keys()
         & {InstallKind.PACKAGES, InstallKind.SEED_SETTINGS, InstallKind.PERMISSIONS}
     }
     pi_extensions: list[str] | None = previous_manifest.get(_PI_FRONTEND, {}).get(
@@ -5077,8 +5079,13 @@ def main(
             if plugin_name == _PI_FRONTEND:
                 _migrate_curl_pi()
                 _sync_pi_version(pi_packages)
-                if not is_rooted() and try_install_hooks_for(plugin_frontend):
-                    pi_failed_sources.append("cline-hooks")
+            if (
+                plugin_frontend.hook_install is HookInstall.IN_INSTALL
+                and not is_rooted()
+                and try_install_hooks_for(plugin_frontend)
+                and plugin_name == _PI_FRONTEND
+            ):
+                pi_failed_sources.append("cline-hooks")
             if InstallKind.SEED_SETTINGS in plugin_frontend.install_paths:
                 state["pi_seeded_keys"] = _seed_pi_files(
                     [root_dir, *overlay_dirs],

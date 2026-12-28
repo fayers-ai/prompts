@@ -90,7 +90,7 @@ def _install(
         patch("llm_prompts.install.Path.home", return_value=home),
         patch(
             "llm_prompts.install.shutil.which",
-            side_effect=lambda name: (
+            side_effect=lambda name, **_kw: (
                 f"/bin/{name}" if version is not None and name == copy.name else None
             ),
         ),
