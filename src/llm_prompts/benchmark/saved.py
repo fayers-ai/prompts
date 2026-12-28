@@ -9,6 +9,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+from llm_prompts.benchmark.paths import sockets
 from llm_prompts.benchmark.types import (
     FORK_LISTS,
     MemoryEntity,
@@ -26,11 +27,15 @@ SKIPPED_WORKSPACE = shutil.ignore_patterns(
 
 
 def _skipped(directory: str, names: list[str]) -> set[str]:
-    """Return the ``names`` in ``directory`` to leave out of a saved workspace, with git's lock files."""
+    """Return the ``names`` in ``directory`` to leave out of a saved workspace, with sockets and git's lock files."""
     git_locks = (
         fnmatch.filter(names, "*.lock") if ".git" in Path(directory).parts else []
     )
-    return {*SKIPPED_WORKSPACE(directory, names), *git_locks}
+    return {
+        *SKIPPED_WORKSPACE(directory, names),
+        *sockets(directory, names),
+        *git_locks,
+    }
 
 
 @dataclass(frozen=True)

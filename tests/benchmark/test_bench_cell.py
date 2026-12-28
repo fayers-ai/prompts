@@ -2,6 +2,7 @@ import errno
 import json
 import os
 import shutil
+import socket
 import stat
 from collections.abc import Callable
 from contextlib import nullcontext
@@ -182,6 +183,26 @@ def test_fork_copies_the_finished_cell_and_gets_its_own_memory_server(
 
         assert not root.exists()
         assert fake_memory.stopped.count(base.memory) == 0
+
+
+def test_a_snapshot_leaves_out_sockets(
+    make_cell: MakeCell, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with (
+        prepare(make_cell()) as base,
+        socket.socket(socket.AF_UNIX) as home_socket,
+        socket.socket(socket.AF_UNIX) as workspace_socket,
+    ):
+        monkeypatch.chdir(base.home)
+        home_socket.bind("daemon.sock")
+        monkeypatch.chdir(base.workspace)
+        workspace_socket.bind("dev.sock")
+
+        root = snapshot(base)
+
+        assert (root / "workspace/README.md").read_text() == "demo"
+        assert not (root / "home/daemon.sock").exists()
+        assert not (root / "workspace/dev.sock").exists()
 
 
 def test_fork_audit_skips_the_session_transcripts_but_not_the_workspace(

@@ -1,3 +1,4 @@
+import socket
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -206,3 +207,17 @@ def test_saved_workspace_skips_git_lock_files(
     workspace = saved.load(cell_dir).workspace
     assert not (workspace / ".git" / "objects" / "maintenance.lock").exists()
     assert (workspace / "uv.lock").exists()
+
+
+def test_saved_workspace_skips_sockets(
+    repo: Path,
+    tmp_path_factory: pytest.TempPathFactory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cell_dir = tmp_path_factory.mktemp("cell")
+    monkeypatch.chdir(repo)
+    with socket.socket(socket.AF_UNIX) as server:
+        server.bind("dev.sock")
+        saved.write(cell_dir, repo, make_trace(), (), ())
+
+    assert not (saved.load(cell_dir).workspace / "dev.sock").exists()
