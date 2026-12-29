@@ -4,11 +4,11 @@ See the [org contributing guide](https://github.com/fayers-ai/.github/blob/main/
 
 ## Review labels
 
-Each PR needs a `review:*` label, which `fai-prompts contribute ready --tier` sets. Each tier is described in the [ci README](https://github.com/fayers-ai/ci#blocked-prs). The owner approves a PR by commenting `approved`.
+Each PR needs a `review:*` label. Each tier is described in the [ci README](https://github.com/fayers-ai/ci#blocked-prs). The owner approves a PR by commenting `approved`.
 
 ## Filing issues
 
-Set these fields on each issue you file, by the rules in the `file-issue` skill (`src/llm_prompts/prompts/shared/skills/file-issue/`):
+Set these fields on each issue you file:
 
 - `Priority flags`
 - `Est lines`
@@ -18,9 +18,7 @@ Do not set a score, `Priority` or `Effort`. The issue-scoring workflow in [fayer
 
 ## Prompt change checklist
 
-A change under `src/llm_prompts/prompts/**` MUST follow the editing rules in the llm-prompts `edit` skill (`src/llm_prompts/prompts/shared/skills/llm-prompts/edit.md`).
-
-Such a change MUST be checked against this checklist:
+A change under `src/llm_prompts/prompts/**` MUST be checked against this checklist:
 
 - It applies to any work, tool and user.
 - No rule or skill already says it.
