@@ -591,9 +591,13 @@ def test_a_command_sends_at_most_one_event_naming_its_outcome(
     ("argv", "step", "expected"),
     [
         (["update"], "cline-hooks", "cline-hooks"),
-        (["update"], "pi-notify", "pi-notify"),
+        (
+            ["update"],
+            "@gotgenes/pi-permission-system",
+            "@gotgenes/pi-permission-system",
+        ),
         (["update"], "@acme/private-ext", "other"),
-        (["update", "--only", "/synthetic/rule.md"], "pi-zentui", "pi-zentui"),
+        (["update", "--only", "/synthetic/rule.md"], "cline-hooks", "cline-hooks"),
     ],
 )
 def test_a_failed_pi_step_is_named_only_by_a_fixed_code(

@@ -16,11 +16,14 @@ from typing import TYPE_CHECKING, Any
 
 from .common import (
     REPLY,
+    RULE,
+    check_installed,
     home_env,
     install,
     run_frontend,
     skill_names,
     stub_server,
+    write_overlay,
 )
 
 if TYPE_CHECKING:
@@ -56,11 +59,13 @@ def main() -> int:
                 "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
             },
         )
+        env |= write_overlay(home / "site")
         if not install("uat-claude", TARGET, home, env):
             return 1
         command = [str(CLAUDE_BIN), "--model", "uat", "-p", "hello"]
         ran = run_frontend(command, env, home)
-        failures = _check(ran, requests, home / ".claude")
+        failures = check_installed(home, TARGET, home / ".claude" / "skills")
+        failures.extend(_check(ran, requests, home / ".claude"))
     server.shutdown()
     for failure in failures:
         print(f"uat-claude: {failure}", file=sys.stderr)
@@ -86,6 +91,8 @@ def _check(
     if not requests:
         return [*failures, "Claude Code sent no request to the stub model."]
     request = json.dumps(requests[0])
+    if RULE not in request:
+        failures.append("the overlay rule is not in the request.")
     failures.extend(
         f"the installed rule {rule.name} is not in the request."
         for rule in sorted((claude / "rules").glob("*.md"))
@@ -115,11 +122,11 @@ def _first_line(rule: Path) -> str:
     """The first body line of a rule file, as JSON text.
 
     Returns:
-        The line, escaped as it appears inside the JSON request.
+        The line, escaped as it appears inside the JSON request. Empty for no body.
     """
     text = rule.read_text(encoding="utf-8")
     body = text.split("---", 2)[-1] if text.startswith("---") else text
-    line = next(line for line in body.splitlines() if line.strip())
+    line = next((line for line in body.splitlines() if line.strip()), "")
     return json.dumps(line.strip())[1:-1]
 
 

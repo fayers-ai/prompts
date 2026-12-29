@@ -70,6 +70,7 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, just_on_path: None) ->
     (path / "a.txt").write_text("one", encoding="utf-8")
     subprocess.run(["git", "init", "-q", str(path)], check=True)
     monkeypatch.delenv("PI_CONTEXT_TEST_CMD", raising=False)
+    monkeypatch.delenv("PYTEST_ADDOPTS", raising=False)
     return path
 
 

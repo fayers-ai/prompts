@@ -90,15 +90,15 @@ CORE_FILES = {
     "shared/rules/main-replies.md": (
         "---\naudience: main\n---\n\n# Main-session replies\n\nReplies body.\n"
     ),
-    "shared/rules/no-yap.md": (
+    "shared/rules/adr.md": (
         "---\n"
         "audience: main\n"
         "---\n"
         "\n"
-        '{% if setting("output.no_yap") %}\n'
-        "# No-yap mode\n"
+        '{% if setting("design.adr_review") %}\n'
+        "# ADR review\n"
         "\n"
-        "MUST apply the `no-yap` skill.\n"
+        "MUST write an ADR.\n"
         "{% endif %}\n"
     ),
     "shared/rules/test-runs.md": (

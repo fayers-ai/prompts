@@ -6,7 +6,7 @@ import logging
 from typing import TYPE_CHECKING, cast
 
 from cline_hooks.core.frontend import FRONTEND_ENV_KEY
-from cline_hooks.core.vocabulary import CanonicalHook, CanonicalTool, PluginScope
+from cline_hooks.core.vocabulary import CanonicalHook
 from fai_core import FrontendCapability, ToolRole
 from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
 from fai_core.definitions.ai.frontends.pi import Pi
@@ -18,7 +18,6 @@ from llm_prompts.guards.nudges.nudges import NudgesPlugin
 from llm_prompts.guards.nudges.turns import _AGENT_NUDGE_THRESHOLD, increment
 from llm_prompts.guards.shell.rules.command_rules import CommandRulesPlugin
 from llm_prompts.guards.tools import tool_guards
-from llm_prompts.guards.worktree.fork_guard import ForkGuardPlugin
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -41,16 +40,6 @@ def _session(
     monkeypatch.setattr(
         "llm_prompts.render.core.features.build_features", lambda *_a, **_k: stub
     )
-
-
-def _fork_guard_note() -> str:
-    result = ForkGuardPlugin().on_hook(
-        PluginScope.PRE_SHELL,
-        logger=LOGGER,
-        tool_name=CanonicalTool.SHELL,
-        command="pytest tests",
-    )
-    return "".join(result.notes) if result else ""
 
 
 def _read_block(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
@@ -78,7 +67,6 @@ def _fan_out_nudge(task_id: str) -> str:
 
 @pytest.fixture(
     params=[
-        pytest.param(lambda _tmp, _mp: _fork_guard_note(), id="fork-guard"),
         pytest.param(_read_block, id="large-read-block"),
         pytest.param(lambda _tmp, _mp: _fan_out_nudge("delegate-text"), id="nudge"),
     ]
@@ -122,14 +110,6 @@ def _without_spawn_tool(monkeypatch: pytest.MonkeyPatch) -> type[Frontend]:
     copy = new_frontend(monkeypatch, like=Pi, native_tools=tools)
     _session(monkeypatch, copy)
     return copy
-
-
-def test_a_frontend_with_no_way_to_delegate_gets_no_fork_note(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    _without_spawn_tool(monkeypatch)
-
-    assert _fork_guard_note() == ""
 
 
 def test_a_frontend_with_no_way_to_delegate_gets_no_advice_on_a_large_read(

@@ -104,7 +104,7 @@ def _installed_headings(
     ("frontend", "expected"),
     [
         (ClaudeCode, _UNGATED | _DELEGATING),
-        (Pi, _UNGATED | _DELEGATING),
+        (Pi, _UNGATED),
         (Opencode, _UNGATED | _DELEGATING),
         (Codex, _UNGATED | _DELEGATING),
         (Antigravity, _UNGATED | _DELEGATING),

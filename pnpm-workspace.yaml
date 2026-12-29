@@ -2,5 +2,4 @@ allowBuilds:
   "@anthropic-ai/claude-code": true
   "@google/genai": false
   protobufjs: false
-  tree-sitter-bash: false
   opencode-ai: true

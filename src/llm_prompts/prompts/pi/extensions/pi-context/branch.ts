@@ -1,14 +1,13 @@
-// Caches the session branch, entries and projected context entries between events, read again only after an entry is added, the leaf moves or the session changes.
+// Caches the session branch between events, read again only after an entry is added, the leaf moves or the session changes.
 import type { ExtensionContext, SessionEntry } from "@earendil-works/pi-coding-agent";
 
 type Full = ExtensionContext["sessionManager"];
-type Manager = Partial<Pick<Full, "getLeafId" | "getEntry" | "getSessionId" | "getBranch" | "getEntries" | "buildSessionProjection">> & { getEntryCount?: () => number };
-type Projected = ReturnType<Full["buildSessionProjection"]>["entries"];
-type Cached<T = SessionEntry> = { key: string; entries: T[] };
+type Manager = Partial<Pick<Full, "getLeafId" | "getEntry" | "getSessionId" | "getBranch">> & { getEntryCount?: () => number };
+type Cached = { key: string; leaf: string; entries: SessionEntry[] };
 
 // Kept on the manager under a global symbol, so every loaded copy of this module reads the same cache.
 const CACHE = Symbol.for("llm-prompts.session-walk-cache");
-const cacheOf = (manager: Manager): { branch?: Cached & { leaf: string }; entries?: Cached; projected?: Cached<Projected[number]> } =>
+const cacheOf = (manager: Manager): { branch?: Cached } =>
 	((manager as unknown as Record<symbol, object>)[CACHE] ??= {});
 const tracked = (manager: Manager) => !!(manager.getLeafId && manager.getEntry && manager.getEntryCount && manager.getSessionId);
 const keyOf = (manager: Manager) => `${manager.getSessionId!()}:${manager.getLeafId!()}:${manager.getEntryCount!()}`;
@@ -30,37 +29,4 @@ export function branchOf(manager: Manager): readonly SessionEntry[] {
 		cache.branch = { key, leaf: manager.getLeafId!() ?? "", entries: base.concat(added.reverse()) };
 	}
 	return cache.branch.entries;
-}
-
-/** Every session entry, as getEntries() returns it, read again only after an entry is added or the leaf moves. */
-export function entriesOf(manager: Manager): readonly SessionEntry[] {
-	if (!tracked(manager)) return manager.getEntries!();
-	const cache = cacheOf(manager);
-	const key = keyOf(manager);
-	if (cache.entries?.key !== key) cache.entries = { key, entries: manager.getEntries!() };
-	return cache.entries.entries;
-}
-
-/** The projected context entries, as buildSessionProjection().entries returns them, built again only after an entry is added or the leaf moves. */
-export function projectedOf(manager: Manager): Readonly<Projected> {
-	if (!tracked(manager)) return manager.buildSessionProjection!().entries;
-	const cache = cacheOf(manager);
-	const key = keyOf(manager);
-	if (cache.projected?.key !== key) cache.projected = { key, entries: manager.buildSessionProjection!().entries };
-	return cache.projected.entries;
-}
-
-/** The newest entry of the branch that the test accepts, found walking from the leaf, or undefined. */
-export function latestOf<T extends SessionEntry>(manager: Manager, test: (entry: SessionEntry) => entry is T): T | undefined;
-export function latestOf(manager: Manager, test: (entry: SessionEntry) => boolean): SessionEntry | undefined;
-export function latestOf(manager: Manager, test: (entry: SessionEntry) => boolean): SessionEntry | undefined {
-	const branch = branchOf(manager);
-	for (let index = branch.length - 1; index >= 0; index--) if (test(branch[index]!)) return branch[index];
-	return undefined;
-}
-
-/** The branch entries newest first, without copying the branch. */
-export function* newestFirst(manager: Manager): Generator<SessionEntry> {
-	const branch = branchOf(manager);
-	for (let index = branch.length - 1; index >= 0; index--) yield branch[index]!;
 }

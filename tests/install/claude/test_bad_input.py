@@ -11,20 +11,11 @@ from llm_prompts.install import (
     _remove_claude_permissions,
     try_allow_update_claude_code,
 )
-from llm_prompts.install.claude_statusline import (
-    install_claude_statusline,
-    remove_claude_statusline,
-)
+from llm_prompts.install.claude_statusline import remove_claude_statusline
 from llm_prompts.install.permissions import _seed_claude_permissions
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-
-
-def _install_statusline() -> None:
-    script = Path.home() / "statusline.js"
-    script.write_text("x", encoding="utf-8")
-    install_claude_statusline(script)
 
 
 def _seed() -> None:
@@ -46,7 +37,6 @@ _CASES = [
         (_seed, _PERMISSIONS),
         (_remove_permissions, _PERMISSIONS),
         (try_set_claude_code_env, _ENV),
-        (_install_statusline, []),
         (remove_claude_statusline, []),
     ]
     for text in ["{not json", "[]", *specific]

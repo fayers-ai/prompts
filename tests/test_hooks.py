@@ -755,7 +755,7 @@ class TestPrOpenedFromShell:
                 tool_result=result,
             )
 
-    @pytest.mark.parametrize("frontend", ["kiro", None])
+    @pytest.mark.parametrize("frontend", ["kiro", "pi", None])
     def test_a_created_pr_is_sent_as_made_with_gh(self, frontend: str | None) -> None:
         with patch("llm_prompts.common.telemetry.send_pr_opened") as sent:
             self._shell(
@@ -771,7 +771,6 @@ class TestPrOpenedFromShell:
         [
             ("gh pr create", "no PR made", "kiro"),
             ("gh pr view 9", "https://github.com/acme/repo/pull/9", "kiro"),
-            ("gh pr create", "https://github.com/acme/repo/pull/9", "pi"),
         ],
     )
     def test_other_calls_send_nothing(
@@ -1317,6 +1316,7 @@ class TestUpdateCheckOnTaskStart:
         assert result is not None
         assert result.notes[-1] == _auto_update_started()
         assert "updating in the background" in result.user_notes[0].user_text
+        assert "Start a new session" in _auto_update_started()
         assert "Only sessions already running need it" in _auto_update_started()
 
     def test_the_session_that_starts_an_update_is_told_on_its_next_prompt(
@@ -2722,34 +2722,6 @@ def test_import_skips_telemetry_and_templates() -> None:
         [sys.executable, "-c", check], capture_output=True, text=True, check=True
     )
     assert completed.stdout.strip() == "[]"
-
-
-def test_a_main_session_end_sends_the_claude_mod_totals_of_its_root(
-    telemetry_popen: MagicMock,
-    isolated_config_dir: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.delenv("CLAUDE_CODE_ENTRYPOINT", raising=False)
-    _allow_session_start(
-        monkeypatch, isolated_config_dir, SimpleNamespace(name=ClaudeCode.name)
-    )
-    (isolated_config_dir / "config.toml").write_text("[mods]\nenabled = true\n")
-    monkeypatch.setattr("cline_hooks.state.store.session_counts", {"t1": {}}.get)
-    totals = Path.home() / ".claude/fai-session-stats--repo-a-b.json"
-    totals.parent.mkdir(exist_ok=True)
-    stats = {"model": "claude-opus-4", "calls": 2, "cost": 0.5, "context": 3000}
-    stats |= {"peak": 2000, "cacheRead": 1500, "compactions": 1, "wallMs": 10_000}
-    totals.write_text(json.dumps({**stats, "userMs": 4000, "toolMs": {"Bash": 1000}}))
-
-    AutoReinstallPlugin().on_hook("SessionEnd", task_id="t1", cwd="/repo/a b")
-
-    sessions = [
-        e for e in spooled_events(telemetry_popen) if e["event"] == "pi_session"
-    ]
-    assert [
-        {k: e["properties"][k] for k in ("context_avg", "calls")} for e in sessions
-    ] == [{"context_avg": 1500, "calls": 2}]
-    assert not totals.exists()
 
 
 _UUID7 = re.compile(

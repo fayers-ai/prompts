@@ -1,4 +1,4 @@
-"""Parser for the structured header lines of pi extensions and fai mods."""
+"""Parser for the structured header lines of pi extensions."""
 
 from __future__ import annotations
 

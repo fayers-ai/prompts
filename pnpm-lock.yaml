@@ -193,16 +193,10 @@ importers:
         version: 2.6.12
       '@earendil-works/pi-ai':
         specifier: ^1.10.0
-        version: 1.12.0(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.23.2)(zod@4.6.7)
+        version: 1.12.0(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.23.2)
       '@earendil-works/pi-coding-agent':
         specifier: 1.12.0
-        version: 1.12.0(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(ws@8.23.2)(zod@4.6.7)
-      '@earendil-works/pi-tui':
-        specifier: ^1.10.0
-        version: 1.12.0
-      '@gotgenes/pi-permission-system':
-        specifier: 53.0.0
-        version: 53.0.0(@earendil-works/pi-coding-agent@1.12.0(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(ws@8.23.2)(zod@4.6.7))(@earendil-works/pi-tui@1.12.0)
+        version: 1.12.0(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(ws@8.23.2)
       '@openai/codex':
         specifier: ^0.180.0
         version: 0.180.0
@@ -215,9 +209,6 @@ importers:
       opencode-ai:
         specifier: 1.19.6
         version: 1.19.6
-      typebox:
-        specifier: ^1.4.9
-        version: 1.4.13
       typescript:
         specifier: ^7.0.2
         version: 7.1.2
@@ -480,13 +471,6 @@ packages:
     peerDependenciesMeta:
       '@modelcontextprotocol/sdk':
         optional: true
-
-  '@gotgenes/pi-permission-system@53.0.0':
-    resolution: {integrity: sha512-yqQdbU3xHUjt76eX4PvupKWLOuYhabMyHVlzrCsGasBKFwpuQVPHq/lFvAk0sU0vf0IvqZ4iTKDbHQfZWCBtqQ==}
-    engines: {node: '>=22'}
-    peerDependencies:
-      '@earendil-works/pi-coding-agent': '>=1.0.0'
-      '@earendil-works/pi-tui': '>=1.0.0'
 
   '@isaacs/nonrecursive-glob-match@1.1.0':
     resolution: {integrity: sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw==}
@@ -1074,9 +1058,6 @@ packages:
     resolution: {integrity: sha512-+DWg8jCJG2TEnpy7kOm/7/AxaYoaRbjVB4LFZLySZlWn8exGs3A4OLJR966cVvU26N7X9TWxl+Jsw7dzAqKT6g==}
     engines: {node: '>=16'}
 
-  jsonc-parser@3.3.1:
-    resolution: {integrity: sha512-HUgH65KyejrUFPvHFPbqOY0rsFip3Bo5wb4ngvdi1EpCYWUQDC5V+Y7mZws+DLkr4M//zQJoanu1SP+87Dv1oQ==}
-
   jwa@2.0.1:
     resolution: {integrity: sha512-hRF04fqJIP8Abbkq5NKGN0Bbr3JxlQ+qhZufXVr0DvujKy93ZCbXZMHDL4EOtodSbCWxOqR8MS1tXA5hwqCXDg==}
 
@@ -1200,10 +1181,6 @@ packages:
     cpu: [x64, arm64]
     os: [win32]
 
-  node-addon-api@8.9.2:
-    resolution: {integrity: sha512-VijLXbi3UACN69I0JVXJsX4tjACjNoQDgv2gTF6sx2wWEi8tkSg2eX8p5gSIFi8z2+DL3oHmY6OyKce38SDolg==}
-    engines: {node: ^18 || ^20 || >= 21}
-
   node-domexception@1.0.0:
     resolution: {integrity: sha512-/jKZoMpw0F8GRwl4/eLROPA3cfcXtLApP0QzLmUT/HuPCZWyB7IY9ZrMeKw2O/nFIqPQB3PVM9aYm0F312AXDQ==}
     engines: {node: '>=10.5.0'}
@@ -1212,10 +1189,6 @@ packages:
   node-fetch@3.3.2:
     resolution: {integrity: sha512-dRB78srN/l6gqWulah9SrxeYnxeddIG30+GOqK/9OlLVyLg3HPnr6SqOWTWOXKRwC2eGYCkZ59NNuSgvSrpgOA==}
     engines: {node: ^12.20.0 || ^14.13.1 || >=16.0.0}
-
-  node-gyp-build@4.8.4:
-    resolution: {integrity: sha512-LA4ZjwlnUblHVgq0oBF3Jl/6h/Nvs5fzBLwdEF4nuxnFdsfajde4WfxtJr3CaiH+F6ewcIB/q4jQ4UzPyid+CQ==}
-    hasBin: true
 
   obug@3.0.0:
     resolution: {integrity: sha512-5vvB5+W7ePv+p3uqxi+RcW1XAzLW0/hxt3/4X4Lc4qHudzOhmBiBwOY6DRob4WnanAEGvNcLjF+KNOufrUoEQw==}
@@ -1412,14 +1385,6 @@ packages:
     resolution: {integrity: sha512-wXR/dYpcqKmfWpEdZjiKJOwCNFndD0DMnrW/cYjVGttEkBfVgcLFHoNrlj47mjOVic9yyNu65alsgF4NQyTa2g==}
     engines: {node: '>=12.0.0'}
 
-  tree-sitter-bash@0.25.1:
-    resolution: {integrity: sha512-7hMytuYIMoXOq24yRulgIxthE9YmggZIOHCyPTTuJcu6EU54tYD+4G39cUb28kxC6jMf/AbPfWGLQtgPTdh3xw==}
-    peerDependencies:
-      tree-sitter: ^0.25.0
-    peerDependenciesMeta:
-      tree-sitter:
-        optional: true
-
   ts-algebra@2.0.0:
     resolution: {integrity: sha512-FPAhNPFMrkwz76P7cdjdmiShwMynZYN6SgOujD1urY4oNm80Ou9oMdmbR45LotcKOXoy7wSmHkRFE6Mxbrhefw==}
 
@@ -1428,9 +1393,6 @@ packages:
 
   typebox@1.3.27:
     resolution: {integrity: sha512-zu+jc1pcy4UiNThxikUr36f0Rybk9PEeCg/NE6adeWr/SKsdNO4EzZHYRDlv2YCVAfj3Odq3dESSo/jNyoBXzA==}
-
-  typebox@1.4.13:
-    resolution: {integrity: sha512-8yHx/kHpgzmk1hBFHGkx6ok2Ncsr2Y34Hm1jCxgVVw1ZsQvWT9x5bbRQN4u/YzD5qFTF9Bi64UlEEeaAljXsRQ==}
 
   typescript@7.1.2:
     resolution: {integrity: sha512-cdQgy9zeZD9/O33DgeCRmRCC2Krndfwy28I/iE3smiIe94nXIxVHOHTWDa/uVFOXVjsUlc6IWAgtn7cGAVIEog==}
@@ -1532,9 +1494,6 @@ packages:
     resolution: {integrity: sha512-d2JWLCivmZYTSIoge9MsgFCZrt571BikcWGYkjC1khllbTeDlGqZ2D8vD8E/lJa8WGWbb7Plm8/XJYV7IJHZZw==}
     engines: {node: '>= 8'}
 
-  web-tree-sitter@0.26.13:
-    resolution: {integrity: sha512-5bUZ7vbQ1kcondet96wzP974+JfCZDeQ7bTpacICm2nnvHpa5cO0ByRsoMcAhUP+743vpkb4m0BFlVSm+Ye9VA==}
-
   which@2.0.2:
     resolution: {integrity: sha512-BLI3Tl1TW3Pvl70l3yq3Y64i+awpwXqsGBYWkkqMtnbXgrMD+yj7rhW0kuEDxzJaYXGjEW5ogapKNMEKNMjibA==}
     engines: {node: '>= 8'}
@@ -1561,9 +1520,6 @@ packages:
     resolution: {integrity: sha512-2AvhNX3mb8zd6Zy7INTtSpl1F15HW6Wnqj0srWlkKLcpYl/gMIMJiyuGq2KeI2YFxUPjdlB+3Lc10seMLtL4cA==}
     engines: {node: '>= 14.6'}
     hasBin: true
-
-  zod@4.6.7:
-    resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
 
 snapshots:
 
@@ -1602,12 +1558,10 @@ snapshots:
       '@anthropic-ai/claude-code-win32-arm64': 2.1.358
       '@anthropic-ai/claude-code-win32-x64': 2.1.358
 
-  '@anthropic-ai/sdk@0.129.0(zod@4.6.7)':
+  '@anthropic-ai/sdk@0.129.0':
     dependencies:
       json-schema-to-ts: 3.1.1
       standardwebhooks: 1.4.2
-    optionalDependencies:
-      zod: 4.6.7
 
   '@aws-sdk/client-bedrock-runtime@3.1127.0':
     dependencies:
@@ -1836,9 +1790,9 @@ snapshots:
   '@biomejs/cli-win32-x64@2.6.12':
     optional: true
 
-  '@earendil-works/pi-agent-core@1.12.0(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.23.2)(zod@4.6.7)':
+  '@earendil-works/pi-agent-core@1.12.0(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.23.2)':
     dependencies:
-      '@earendil-works/pi-ai': 1.12.0(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.23.2)(zod@4.6.7)
+      '@earendil-works/pi-ai': 1.12.0(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.23.2)
       '@earendil-works/pi-schema': 1.12.0
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
@@ -1853,9 +1807,9 @@ snapshots:
       - ws
       - zod
 
-  '@earendil-works/pi-ai@1.12.0(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.23.2)(zod@4.6.7)':
+  '@earendil-works/pi-ai@1.12.0(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.23.2)':
     dependencies:
-      '@anthropic-ai/sdk': 0.129.0(zod@4.6.7)
+      '@anthropic-ai/sdk': 0.129.0
       '@aws-sdk/client-bedrock-runtime': 3.1127.0
       '@aws-sdk/credential-provider-node': 3.972.82
       '@earendil-works/pi-schema': 1.12.0
@@ -1864,7 +1818,7 @@ snapshots:
       '@smithy/node-http-handler': 4.12.1
       http-proxy-agent: 9.1.0
       https-proxy-agent: 9.1.0
-      openai: 7.59.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.23.2)(zod@4.6.7)
+      openai: 7.59.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.23.2)
       partial-json: 0.1.7
     transitivePeerDependencies:
       - '@modelcontextprotocol/sdk'
@@ -1883,10 +1837,10 @@ snapshots:
     dependencies:
       quickjs-wasi: 3.6.2
 
-  '@earendil-works/pi-coding-agent@1.12.0(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(ws@8.23.2)(zod@4.6.7)':
+  '@earendil-works/pi-coding-agent@1.12.0(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(ws@8.23.2)':
     dependencies:
-      '@earendil-works/pi-agent-core': 1.12.0(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.23.2)(zod@4.6.7)
-      '@earendil-works/pi-ai': 1.12.0(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.23.2)(zod@4.6.7)
+      '@earendil-works/pi-agent-core': 1.12.0(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.23.2)
+      '@earendil-works/pi-ai': 1.12.0(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.23.2)
       '@earendil-works/pi-codemode': 1.12.0
       '@earendil-works/pi-mcp': 1.12.0
       '@earendil-works/pi-schema': 1.12.0
@@ -1945,18 +1899,6 @@ snapshots:
       - bufferutil
       - supports-color
       - utf-8-validate
-
-  '@gotgenes/pi-permission-system@53.0.0(@earendil-works/pi-coding-agent@1.12.0(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(ws@8.23.2)(zod@4.6.7))(@earendil-works/pi-tui@1.12.0)':
-    dependencies:
-      '@earendil-works/pi-coding-agent': 1.12.0(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(ws@8.23.2)(zod@4.6.7)
-      '@earendil-works/pi-tui': 1.12.0
-      jsonc-parser: 3.3.1
-      tree-sitter-bash: 0.25.1
-      web-tree-sitter: 0.26.13
-      yaml: 2.9.0
-      zod: 4.6.7
-    transitivePeerDependencies:
-      - tree-sitter
 
   '@isaacs/nonrecursive-glob-match@1.1.0': {}
 
@@ -2384,8 +2326,6 @@ snapshots:
       '@babel/runtime': 7.29.20
       ts-algebra: 2.0.0
 
-  jsonc-parser@3.3.1: {}
-
   jwa@2.0.1:
     dependencies:
       buffer-equal-constant-time: 1.0.1
@@ -2474,8 +2414,6 @@ snapshots:
   napi-windows-process-start-time@0.1.0:
     optional: true
 
-  node-addon-api@8.9.2: {}
-
   node-domexception@1.0.0: {}
 
   node-fetch@3.3.2:
@@ -2484,18 +2422,15 @@ snapshots:
       fetch-blob: 3.2.0
       formdata-polyfill: 4.0.10
 
-  node-gyp-build@4.8.4: {}
-
   obug@3.0.0: {}
 
-  openai@7.59.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.23.2)(zod@4.6.7):
+  openai@7.59.0(@aws-sdk/credential-provider-node@3.972.82)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1)(undici@8.12.4)(ws@8.23.2):
     optionalDependencies:
       '@aws-sdk/credential-provider-node': 3.972.82
       '@smithy/signature-v4': 5.7.6
       google-auth-library: 10.9.1
       undici: 8.12.4
       ws: 8.23.2
-      zod: 4.6.7
 
   opencode-ai@1.19.6:
     optionalDependencies:
@@ -2644,18 +2579,11 @@ snapshots:
       fdir: 6.5.0(picomatch@4.0.7)
       picomatch: 4.0.7
 
-  tree-sitter-bash@0.25.1:
-    dependencies:
-      node-addon-api: 8.9.2
-      node-gyp-build: 4.8.4
-
   ts-algebra@2.0.0: {}
 
   tslib@2.9.1: {}
 
   typebox@1.3.27: {}
-
-  typebox@1.4.13: {}
 
   typescript@7.1.2:
     optionalDependencies:
@@ -2722,8 +2650,6 @@ snapshots:
 
   web-streams-polyfill@3.3.3: {}
 
-  web-tree-sitter@0.26.13: {}
-
   which@2.0.2:
     dependencies:
       isexe: 2.0.0
@@ -2733,5 +2659,3 @@ snapshots:
   ws@8.23.2: {}
 
   yaml@2.9.0: {}
-
-  zod@4.6.7: {}

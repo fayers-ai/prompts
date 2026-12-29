@@ -48,7 +48,7 @@ _static: type-check type-check-ts test-scripts _static-core duplicates ts-duplic
 [parallel]
 _static-affected: test-scripts _static-core ts-lint _static-py-affected _static-ts-affected
 
-_static-core: check name-check validate-mods dead-code ascii-code file-length folder-limit
+_static-core: check name-check dead-code ascii-code file-length folder-limit
 
 # Run mypy and pylint duplicate-code only when a Python file changed.
 [script('bash')]
@@ -155,18 +155,6 @@ check: _uv
 name-check: _uv
     uv run python tests/support/run/ci/name_check.py
 
-# Validate the Claude Code mod plugins with claude, each with the shared core copied in as the installer does. It skips where claude is not on PATH.
-[script('bash')]
-validate-mods:
-    command -v claude > /dev/null || { echo 'validate-mods: claude is not on PATH, skipping.'; exit 0; }
-    scratch="$(mktemp -d)"
-    trap 'rm -r "$scratch"' EXIT
-    for plugin in src/llm_prompts/prompts/claude-code/mods/*/; do
-        cp -r "${plugin%/}" "$scratch/"
-        cp -r src/llm_prompts/prompts/pi/extensions/core "$scratch/$(basename "$plugin")/core"
-        {{quiet}} claude plugin validate --strict "$scratch/$(basename "$plugin")" || exit 1
-    done
-
 # Install llm-prompts for pi into a temporary home, launch pi against a stub model, and check the rules, skills and extensions load. It needs the network for npm and spends no model tokens.
 uat-pi: _pnpm _uv
     {{quiet}} uv run python -m tests.uat.pi_core
@@ -181,11 +169,11 @@ uat-codex: _pnpm _uv
 
 # Install llm-prompts for OpenCode into a temporary home, launch OpenCode against a stub model, and check the rules and skills load. It needs the network for npm and spends no model tokens.
 uat-opencode: _pnpm _uv
-    {{quiet}} uv run python tests/uat/opencode_core.py
+    {{quiet}} uv run python -m tests.uat.opencode_core
 
 # Install llm-prompts for Antigravity into a temporary home, launch the real agy CLI against a stub Gemini server, and check the rules and skills reach the request. It downloads the CLI and spends no model tokens.
 uat-antigravity: _uv
-    {{quiet}} uv run python tests/uat/antigravity_core.py
+    {{quiet}} uv run python -m tests.uat.antigravity_core
 
 # Install llm-prompts for a new-frontend copy of pi into a temporary home, launch pi against a stub model, and check the shared rules and skills load. It needs the network for npm and spends no model tokens.
 uat-frontend: _pnpm _uv

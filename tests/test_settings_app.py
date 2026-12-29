@@ -128,7 +128,7 @@ def test_switching_a_setting_and_saving_keeps_the_rest_of_the_file(
 
 
 @pytest.mark.parametrize(
-    ("key", "changed"), [("output.no_yap", {"output"}), ("update.auto", set())]
+    ("key", "changed"), [("design.adr_review", {"design"}), ("update.auto", set())]
 )
 def test_saving_a_setting_the_prompts_read_marks_it_for_a_reinstall(
     isolated_config_dir: Path, key: str, changed: set[str]
@@ -326,8 +326,7 @@ def test_each_multi_table_section_groups_its_settings_by_table(
     tables, keys, bad = asyncio.run(shape())
     for title in ("General", "Reviews and work", "Agents"):
         assert tables[title] == list(SECTIONS[title])
-    for title in ("Watchers", "Memory", "Code quality", "Advanced"):
-        assert tables[title] == []
+    assert tables["Code quality"] == []
     expected = [f"{s.table}.{s.key}" for s in SETTINGS]
     assert sorted(keys) == sorted(expected)
     assert not bad

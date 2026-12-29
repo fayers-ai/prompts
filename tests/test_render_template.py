@@ -163,7 +163,9 @@ class TestSubstituteVariables:
         names = substitute_variables('{{ shipped() | join(",") }}', {}).split(",")
 
         overlay_names = {"@acme/pi-extra", "acme", "acme-prompts", "acme-mcp"}
-        assert {*repos.TOOLS, "pi-ask-user", *overlay_names} <= {*names}
+        assert {*repos.TOOLS, "@gotgenes/pi-permission-system", *overlay_names} <= {
+            *names
+        }
 
     def test_review_instructions_copy_states_the_file_structure_limit(self) -> None:
         instructions = (
@@ -177,7 +179,7 @@ class TestSubstituteVariables:
         ), f"Update .github/instructions/review.instructions.md in {repos.CI_REPO}."
 
     @pytest.mark.parametrize(
-        ("config", "expected"), [("", ""), ("[output]\nno_yap = true\n", "on\n")]
+        ("config", "expected"), [("", ""), ("[design]\nadr_review = true\n", "on\n")]
     )
     def test_setting_branches_on_the_config_file(
         self, config: str, expected: str
@@ -187,7 +189,7 @@ class TestSubstituteVariables:
 
         assert (
             substitute_variables(
-                '{% if setting("output.no_yap") %}\non\n{% endif %}\n', {}
+                '{% if setting("design.adr_review") %}\non\n{% endif %}\n', {}
             )
             == expected
         )

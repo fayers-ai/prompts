@@ -6,8 +6,7 @@ from typing import Any
 
 from llm_prompts.config.projects import project_errors
 from llm_prompts.config.settings import COUNTS, SETTINGS, at_least_one
-from llm_prompts.config.values.lists import is_names, list_errors
-from llm_prompts.pi.context_settings import context_errors, tuning_errors
+from llm_prompts.config.values.lists import list_errors
 from llm_prompts.tools.setup import config_errors
 
 
@@ -40,22 +39,13 @@ def _afk_factor_errors(config: dict[str, Any]) -> list[str]:
 
 def config_problems(config: dict[str, Any]) -> list[str]:
     """Return every problem in a parsed config that the settings command reports."""
-    from llm_prompts.pi.fork_limits import watcher_errors
-
     return (
         config_errors(config)
         + _count_errors(config)
         + list_errors(
-            [
-                f"{s.table}.{s.key}"
-                for s in SETTINGS
-                if isinstance(s.default, tuple) and is_names(list(s.default))
-            ],
+            [f"{s.table}.{s.key}" for s in SETTINGS if isinstance(s.default, tuple)],
             config,
         )
         + _afk_factor_errors(config)
-        + context_errors(config)
-        + tuning_errors(config)
         + project_errors(config)
-        + watcher_errors(config)
     )

@@ -15,11 +15,14 @@ from typing import TYPE_CHECKING, Any
 
 from .common import (
     REPLY,
+    RULE,
+    check_installed,
     home_env,
     install,
     run_frontend,
     skill_names,
     stub_server,
+    write_overlay,
 )
 
 if TYPE_CHECKING:
@@ -44,8 +47,10 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="uat-codex-") as tmp:
         home = Path(tmp)
         env = home_env(home, {"UAT_API_KEY": "uat"})
+        env |= write_overlay(home / "site")
         if not install("uat-codex", NAME, home, env):
             return 1
+        failures = check_installed(home, NAME, home / ".codex" / "skills")
         with (home / ".codex" / "config.toml").open("a", encoding="utf-8") as config:
             config.write(
                 f'model = "stub"\nmodel_provider = "uat"\n\n[model_providers.uat]\n'
@@ -54,7 +59,7 @@ def main() -> int:
             )
         command = [str(CODEX_BIN), "exec", "--skip-git-repo-check", "hello"]
         ran = run_frontend(command, env, home)
-        failures = _check(ran, requests, home / ".codex")
+        failures.extend(_check(ran, requests, home / ".codex"))
     server.shutdown()
     for failure in failures:
         print(f"uat-codex: {failure}", file=sys.stderr)
@@ -90,6 +95,8 @@ def _check(
     agents_md = (codex / "AGENTS.md").read_text(encoding="utf-8").strip()
     if agents_md not in prompt:
         failures.append("the installed AGENTS.md rules are not in the request.")
+    if RULE not in prompt:
+        failures.append("the overlay rule is not in the request.")
     listed = set(re.findall(r"^- ([^:\n]+): .*\(file: ", prompt, re.MULTILINE))
     failures.extend(
         f"the installed skill {name} is not listed."

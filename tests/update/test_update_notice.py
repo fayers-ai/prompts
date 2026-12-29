@@ -73,8 +73,7 @@ def test_a_running_pi_session_gets_one_note_on_its_next_tool_call(
     assert "rules (git)" in note
     assert "skills (tdd)" in note
     assert "only-claude" not in note
-    assert "reload_now" in note
-    assert "Only a session already running needs a reload" in note
+    assert "Start a new session to load them." in note
     assert _tool_call(plugin) == []
 
 
@@ -267,7 +266,7 @@ def test_a_main_session_subagent_stop_drops_its_record(
     assert not seen.exists()
 
 
-def test_an_idle_session_behind_the_kept_updates_is_told_to_reload(
+def test_an_idle_session_behind_the_kept_updates_is_told_to_start_a_new_session(
     plugin: AutoReinstallPlugin, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _frontend(monkeypatch, "pi")
@@ -277,7 +276,7 @@ def test_an_idle_session_behind_the_kept_updates_is_told_to_reload(
 
     [note] = _tool_call(AutoReinstallPlugin())
     assert "more updates" in note
-    assert "reload_now" in note
+    assert "Start a new session to load them." in note
 
 
 def test_a_caught_up_session_reads_no_marker_in_a_fresh_worker(

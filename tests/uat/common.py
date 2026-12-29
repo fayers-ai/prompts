@@ -1,7 +1,7 @@
 """Shared pieces of the per-frontend UAT flows: a stub model server and an install.
 
-A flow installs llm-prompts for its frontend into a temporary home, launches the real
-frontend against ``stub_server`` and checks the request the frontend sent.
+A flow installs llm-prompts and a test overlay for its frontend into a temporary home,
+launches the real frontend against ``stub_server`` and checks the request it sent.
 """
 
 from __future__ import annotations
@@ -20,23 +20,38 @@ if TYPE_CHECKING:
 
 REPLY = "UAT-OK"
 INSTALL = "from llm_prompts.cli import main; raise SystemExit(main())"
+RULE = "UAT-RULE-MARKER"
+SKILL = "uat-skill"
+CONDITIONAL_RULE = "UAT-LOAD-WHEN-MARKER"
+# hooks.md comes from the cline-hooks package.
+_OVERLAY_RULES = {"hooks.md", "uat-rule.md"}
+_OVERLAY = {
+    "uat_overlay/__init__.py": "",
+    "uat_overlay/prompts/shared/rules/uat-rule.md": f"# UAT\n\n{RULE}\n",
+    "uat_overlay/prompts/shared/rules/uat-load-when.md": (
+        f"---\nload_when: env:UAT_LOAD_WHEN\n---\n\n# UAT env\n\n{CONDITIONAL_RULE}\n"
+    ),
+    f"uat_overlay/prompts/shared/skills/{SKILL}/SKILL.md": (
+        f"---\nname: {SKILL}\ndescription: The UAT skill.\n---\n\n# UAT\n"
+    ),
+    "uat_overlay-1.dist-info/entry_points.txt": "[llm_prompts]\nuat = uat_overlay\n",
+}
 
 
-def _openai_events(delta: dict[str, Any] | None = None) -> list[str]:
+def _openai_events() -> list[str]:
     chunk = {
         "id": "uat",
         "object": "chat.completion.chunk",
         "created": 1,
         "model": "uat",
     }
-    delta = {"role": "assistant", **(delta or {"content": REPLY})}
-    finish = "tool_calls" if "tool_calls" in delta else "stop"
+    delta = {"role": "assistant", "content": REPLY}
     usage = {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}
     bodies = [
         {**chunk, "choices": [{"index": 0, "delta": delta, "finish_reason": None}]},
         {
             **chunk,
-            "choices": [{"index": 0, "delta": {}, "finish_reason": finish}],
+            "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}],
             "usage": usage,
         },
     ]
@@ -111,7 +126,6 @@ def stub_server(
     requests: list[dict[str, Any]],
     anthropic: bool = False,
     responses: bool = False,
-    script: list[dict[str, Any]] | None = None,
 ) -> ThreadingHTTPServer:
     """Start a stub model server that answers each request with ``REPLY``.
 
@@ -120,13 +134,10 @@ def stub_server(
         anthropic: True for the messages API.
         responses: True for the OpenAI responses API. With neither flag set, the
             server speaks chat completions.
-        script: Chat completion deltas. Each request takes the next one, and
-            ``REPLY`` is the answer once it is empty.
 
     Returns:
         The running server.
     """
-    script = [] if script is None else script
 
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self) -> None:
@@ -141,7 +152,7 @@ def stub_server(
             elif responses:
                 events = _responses_events()
             else:
-                events = _openai_events(script.pop(0) if script else None)
+                events = _openai_events()
             for event in events:
                 self.wfile.write(event.encode())
 
@@ -197,6 +208,40 @@ def install(flow: str, target: str, home: Path, env: dict[str, str]) -> bool:
             file=sys.stderr,
         )
     return not installed.returncode
+
+
+def write_overlay(site: Path) -> dict[str, str]:
+    """Write an overlay package with a rule, a conditional rule and a skill.
+
+    Returns:
+        The environment that makes an install find the package.
+    """
+    for relative, text in _OVERLAY.items():
+        path = site / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    return {"PYTHONPATH": str(site)}
+
+
+def check_installed(home: Path, target: str, skills: Path) -> list[str]:
+    """Check that the overlay packages gave every installed rule and skill.
+
+    A symlinked skill comes from a command on ``PATH``, not from core.
+
+    Returns:
+        One message per core rule or skill, and per missing overlay one.
+    """
+    rendered = home / ".config" / "llm-prompts" / "rendered-rules" / target
+    rules = {path.name for path in rendered.glob("*.md")} - {"uat-load-when.md"}
+    names = {path.name for path in skills.iterdir() if not path.is_symlink()}
+    return [
+        f"the installed {kind} are {sorted(found)}, not {sorted(expected)}."
+        for kind, found, expected in (
+            ("rules", rules, _OVERLAY_RULES),
+            ("skills", names, {SKILL}),
+        )
+        if found != expected
+    ]
 
 
 def skill_names(skills: Path) -> set[str]:

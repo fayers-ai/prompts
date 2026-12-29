@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import re
 
-from fai_core.definitions.ai.frontends.pi import Pi
-
 from llm_prompts import frontends
 from llm_prompts.config.settings import SETTINGS
 
@@ -35,9 +33,3 @@ def test_the_local_review_help_names_no_frontend() -> None:
 def test_the_work_settings_help_names_no_frontend() -> None:
     for name in ("work.max_in_flight", "work.own_repos"):
         assert _frontend_words(_description(name)) == set(), name
-
-
-def test_the_compact_help_names_no_frontend_except_for_tokens() -> None:
-    for name in ("session.compact_turns", "session.compact_minutes"):
-        assert _frontend_words(_description(name)) == set(), name
-    assert Pi.name in _frontend_words(_description("session.compact_tokens"))

@@ -111,8 +111,8 @@ def test_claude_code_with_agent_teams_installs_the_team_and_session_rules(
         (ClaudeCode, True, True),
         (ClaudeCode, False, False),
         (Codex, True, False),
-        (Pi, True, True),
-        (Pi, False, True),
+        (Pi, True, False),
+        (Pi, False, False),
     ],
 )
 def test_ask_codex_installs_for_cross_author_delegates_or_codex_on_path(

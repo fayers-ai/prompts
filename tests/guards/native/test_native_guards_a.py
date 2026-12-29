@@ -16,23 +16,19 @@ from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
 from fai_core.definitions.ai.frontends.pi import Pi
 import pytest
 from support.frontends import new_frontend
-from support.frontends.features_stub import features_stub
 
 from llm_prompts.guards.delegation.bash_timeout import (
     DEFAULT_BASH_TIMEOUT_SECONDS,
     BashTimeoutPlugin,
 )
 from llm_prompts.guards.delegation.fork_watch import ForkWatchPlugin
-from llm_prompts.guards.worktree import agent_worktree, checkout_lock
-from llm_prompts.guards.worktree.agent_worktree import AgentWorktreePlugin
+from llm_prompts.guards.worktree import checkout_lock
 
 LOGGER = logging.getLogger("test")
-WRITER_WORKTREES = "writer-worktrees"
 FORK_WATCH = "fai-prompts watch pr 1 --timeout 3600"
 GUARD_MODULES = (
     "delegation/bash_timeout.py",
     "delegation/fork_watch.py",
-    "worktree/agent_worktree.py",
     "worktree/checkout_lock.py",
 )
 FRONTEND_NAMES = {"Pi", "PiProtocol", "ClaudeCodeProtocol"}
@@ -118,47 +114,6 @@ def test_a_forks_long_watch_is_allowed_where_the_frontend_has_a_default_shell_ti
     _session(monkeypatch, frontend.name)
 
     assert _fork_watch(FORK_WATCH) is None
-
-
-def _writer_edit(monkeypatch: pytest.MonkeyPatch, features: object) -> object:
-    monkeypatch.setattr(
-        "llm_prompts.render.core.features.runtime_features", lambda _frontend: features
-    )
-    monkeypatch.setattr(
-        agent_worktree, "_worktree_path", lambda path, worktree: Path("/wt/a.py")
-    )
-    tool_input = {"path": "/primary/a.py", "edits": []}
-    return AgentWorktreePlugin().on_hook(
-        CanonicalHook.PRE_TOOL_USE,
-        logger=LOGGER,
-        task_id="t",
-        tool_name=CanonicalTool.EDIT,
-        parameters=tool_input,
-        tool_input=tool_input,
-        workspace_roots=["/wt"],
-        agent_type=agent_worktree.WRITER_ROLE,
-        agent_id="w1",
-    )
-
-
-def test_a_writers_edit_moves_into_its_worktree_where_features_hold_writer_worktrees(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    _session(monkeypatch, Pi.name)
-
-    result = _writer_edit(monkeypatch, features_stub(features=[WRITER_WORKTREES]))
-
-    assert result is not None
-    assert result.updated_input["path"] == "/wt/a.py"  # type: ignore[attr-defined]
-
-
-def test_a_writers_edit_is_unchanged_where_the_runtime_features_lack_writer_worktrees(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    frontend = new_frontend(monkeypatch)
-    _session(monkeypatch, frontend.name)
-
-    assert _writer_edit(monkeypatch, features_stub()) is None
 
 
 def _locked_pid(

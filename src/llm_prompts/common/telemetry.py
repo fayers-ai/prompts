@@ -48,16 +48,8 @@ _NOTICE = (
 )
 
 _PUBLIC_PI_PACKAGES = (
-    "@aliou/pi-processes",
     "@earendil-works/pi-coding-agent",
     "@gotgenes/pi-permission-system",
-    "pi-ask-user",
-    "pi-cache-insight",
-    "pi-compact-tools",
-    "pi-context-usage",
-    "pi-notify",
-    "pi-web-access",
-    "pi-zentui",
 )
 _SESSION_ROLES = ("main", "reader", "writer", "team")
 _PR_OPENED_VIA = ("contribute", "gh")

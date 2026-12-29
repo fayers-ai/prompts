@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import logging
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -13,6 +12,8 @@ from support.git_repo import git
 from llm_prompts.guards.pr.contribute import ContributeGuard
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from cline_hooks.core.plugin import HookResult
 
 
@@ -94,19 +95,6 @@ def test_blocks_gh_in_a_registered_repo(command: str, use: str) -> None:
 )
 def test_allows_other_commands(command: str) -> None:
     assert _guard(command) is None
-
-
-def test_pi_ready_command_template_matches_the_block() -> None:
-    from llm_prompts.pi.fork_limits import contribute_setting
-
-    result = _guard("gh pr ready 3 -R fayers-ai/hooks")
-    command = str(contribute_setting()["ready"]).format(
-        repo="fayers-ai/hooks", number="<number>"
-    )
-
-    assert result
-    assert result.block
-    assert f"`{command}`" in result.block
 
 
 def _delegate_guard(command: str) -> HookResult | None:
@@ -239,22 +227,6 @@ def test_cold_summary_quoting_a_grant_task_is_blocked(tmp_path: Path) -> None:
     summary = f"{head}Task: {GRANT_LINE}\n\nmore"
     path = _transcript(tmp_path, f"{summary}\n\nTask: Report only.")
     assert _blocked(path)
-
-
-def test_marker_constants_match_the_typescript_sources() -> None:
-    from llm_prompts.guards.pr import contribute
-
-    root = (
-        Path(contribute.__file__).parents[2] / "prompts/pi/extensions/pi-context/forks"
-    )
-    summary = (root / "summary.ts").read_text(encoding="utf-8")
-    seed = (root / "seed.ts").read_text(encoding="utf-8")
-    for const, text in (
-        (contribute._PAST_SUMMARY_END, summary),
-        (contribute._COLD_SUMMARY_HEAD, summary),
-        (contribute._REF_BLOCK, seed),
-    ):
-        assert json.dumps(const) in text
 
 
 def test_delegate_sync_apply_allowed_after_inherited_entries(tmp_path: Path) -> None:

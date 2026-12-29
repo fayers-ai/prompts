@@ -37,9 +37,6 @@ _ALLOWED = frozenset(
         "tests/test_commit_guard.py",
         "tests/test_install.py",
         "tests/test_install_pi.py",
-        "tests/ts/eta/table-file.ts",
-        "tests/ts/failure-watch.test.ts",
-        "tests/ts/work/watch/watched.test.ts",
     }
 )
 
@@ -50,9 +47,6 @@ _EXEMPT = {
         "fallback for older installs that still call `cline-hook`"
     ),
     "src/llm_prompts/benchmark/cell/audit.py": (
-        "regexes that match both the old and the new name"
-    ),
-    "src/llm_prompts/prompts/pi/extensions/failure-watch.ts": (
         "regexes that match both the old and the new name"
     ),
     "docs/design/fai/uv-workspace-monorepo.md": (

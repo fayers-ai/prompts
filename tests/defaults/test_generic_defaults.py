@@ -27,10 +27,7 @@ _CHECKS = {
 _ALLOWED: dict[str, tuple[str, ...]] = {
     "fai name": (),
     "llm-prompts skill part": (),
-    "origin/main": (
-        # an example ref in a tool description
-        "prompts/pi/extensions/pi-context/forks/params.ts",
-    ),
+    "origin/main": (),
     "fai CI file": (),
 }
 

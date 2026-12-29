@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 from unittest.mock import patch
@@ -15,24 +14,19 @@ from support.frontends import new_frontend
 
 from llm_prompts.hooks import reinstall
 from llm_prompts.hooks.reinstall import AutoReinstallPlugin, _is_headless
-from llm_prompts.tools import auto_update_result
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from fai_core import Frontend
 
-RELOAD_TOOL = "reload_now"
-NEW_SESSION = "start a new session"
-
 
 def _session(
     monkeypatch: pytest.MonkeyPatch,
     frontend: type[Frontend],
     tmp_path: Path,
-    header: str = "",
 ) -> None:
-    """Make ``frontend`` the session frontend, its overlay entry holding ``header``."""
+    """Make ``frontend`` the session frontend, with an overlay entry."""
     monkeypatch.setenv(FRONTEND_ENV_KEY, frontend.name)
     monkeypatch.setattr(
         "llm_prompts.hooks.reinstall.get_protocol",
@@ -41,7 +35,7 @@ def _session(
     overlay = tmp_path / "overlay"
     entry = overlay / frontend.name / "extensions" / "entry.ts"
     entry.parent.mkdir(parents=True)
-    entry.write_text(f"// Entry.\n{header}\n", encoding="utf-8")
+    entry.write_text("// Entry.\n", encoding="utf-8")
     monkeypatch.setattr(
         "llm_prompts.install._discover_overlay_paths", lambda **_: [overlay]
     )
@@ -51,44 +45,6 @@ def _session(
 def _clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("CLAUDE_CODE_ENTRYPOINT", raising=False)
     monkeypatch.delenv("LLM_PROMPTS_NO_UPDATE_CHECK", raising=False)
-
-
-def _update_ended_note(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> str:
-    result = tmp_path / "auto-update-result.json"
-    result.write_text(
-        json.dumps({"ended": 10.0, "reason": None, "version": "1.2.3"}),
-        encoding="utf-8",
-    )
-    monkeypatch.setattr(auto_update_result, "_file", lambda: result)
-    note = auto_update_result.note_since(0.0)
-    assert note is not None
-    return note
-
-
-@pytest.mark.parametrize("has_reload", [True, False])
-def test_update_started_message_names_reload_only_where_the_frontend_has_it(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *, has_reload: bool
-) -> None:
-    copy = new_frontend(monkeypatch)
-    _session(monkeypatch, copy, tmp_path, f"// Tools: {RELOAD_TOOL}" * has_reload)
-
-    message = reinstall._auto_update_started()
-
-    assert (RELOAD_TOOL in message) is has_reload
-    assert (NEW_SESSION in message.lower()) is not has_reload
-
-
-@pytest.mark.parametrize("has_reload", [True, False])
-def test_update_ended_note_names_reload_only_where_the_frontend_has_it(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *, has_reload: bool
-) -> None:
-    copy = new_frontend(monkeypatch)
-    _session(monkeypatch, copy, tmp_path, f"// Tools: {RELOAD_TOOL}" * has_reload)
-
-    note = _update_ended_note(monkeypatch, tmp_path)
-
-    assert (RELOAD_TOOL in note) is has_reload
-    assert (NEW_SESSION in note.lower()) is not has_reload
 
 
 def test_a_headless_hook_call_is_headless_whatever_the_session(

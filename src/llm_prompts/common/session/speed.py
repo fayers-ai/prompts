@@ -42,8 +42,8 @@ def _wait_seconds(
     return {key: round(ms / 1000, 2) for key, ms in seconds.items()}
 
 
-def _wire_names() -> tuple[str, ...]:
-    """Return the names the session frontend calls this package's own tools by."""
+def _own_tools() -> tuple[str, ...]:
+    """Return the names of this package's own tools in the session frontend."""
     from llm_prompts import frontends
     from llm_prompts.guards.gate import session_frontend
     from llm_prompts.render.core.features import build_features
@@ -53,9 +53,7 @@ def _wire_names() -> tuple[str, ...]:
         return ()
     tools = build_features(frontend, [_PROMPTS])["tools"]
     return tuple(
-        tool.get("wire", name)
-        for name, tool in tools.items()
-        if (_PROMPTS / tool["source"]).is_file()
+        name for name, tool in tools.items() if (_PROMPTS / tool["source"]).is_file()
     )
 
 
@@ -68,7 +66,7 @@ def usage_properties(counts: dict[str, Any]) -> dict[str, Any]:
     waits = counts.get("tool_wait_ms")
     if isinstance(waits, dict):
         valid = {n: ms for n, ms in waits.items() if _bounded(ms, _MAX_WAIT_MS)}
-        seconds = _wait_seconds(valid, (*_TOOLS, *_wire_names()))
+        seconds = _wait_seconds(valid, (*_TOOLS, *_own_tools()))
         if seconds:
             properties["tool_wait_s"] = {
                 name: min(s, _MAX_WAIT_MS / 1000) for name, s in seconds.items()

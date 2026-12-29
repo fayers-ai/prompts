@@ -54,4 +54,4 @@ Items marked "Off by default" need a setting in `config.toml`. Run `fai-prompts 
 
 ## Other settings
 
-[Maintenance mode](reference.md#maintenance-mode), [AFK mode](reference.md#review-limit), [no-yap mode](reference.md#no-yap-mode) and [per-directory settings](reference.md#per-directory-settings). Maintenance and no-yap mode are off by default.
+[Maintenance mode](reference.md#maintenance-mode), [AFK mode](reference.md#review-limit) and [per-directory settings](reference.md#per-directory-settings). Maintenance mode is off by default.

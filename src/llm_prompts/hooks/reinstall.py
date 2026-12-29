@@ -17,7 +17,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from ..tools.auto_update_result import UpdateEndWatch, reload_step
+from ..tools.auto_update_result import UpdateEndWatch
 from cline_hooks.core.plugin import HookResult, UserFacingNote
 from cline_hooks.core.protocol import get_protocol
 from cline_hooks.core.vocabulary import CanonicalHook, CanonicalTool
@@ -113,7 +113,7 @@ def _auto_update_started() -> str:
     """Return the message that an update started, for the session frontend."""
     return (
         "llm-prompts is updating in the background. "
-        f"{reload_step()} once it finishes to use the new version. "
+        "Start a new session once it finishes to use the new version. "
         "Only sessions already running need it. A new session loads it."
     )
 
@@ -556,21 +556,19 @@ def _frontend_name() -> str:
     return spec.name if spec else "other"
 
 
-def _send_session_end(state_key: str, root: str) -> None:
+def _send_session_end(state_key: str) -> None:
     """Send the `session_end` event with the counts cline-hooks recorded for the session.
 
     pi reports its main session's shutdown as a SubagentStop with no agent id.
     """
     from cline_hooks.state import store
 
-    from ..common.session import claude_stats
+    from ..common import telemetry
 
     if not hasattr(store, "session_counts"):
         return
     try:
-        claude_stats.send_session_end(
-            _frontend_name(), store.session_counts(state_key), root
-        )
+        telemetry.send_session_end(_frontend_name(), store.session_counts(state_key))
     except (Exception, SystemExit):
         logger.warning("Failed to send the session end event")
 
@@ -789,9 +787,7 @@ class AutoReinstallPlugin(UpdateNoticeMixin, UpdateSafePlugin):
                 or kwargs.get("agent_type")
                 or _is_headless(kwargs.get("headless"))
             ):
-                _send_session_end(
-                    str(kwargs.get("task_id", "")), str(kwargs.get("cwd") or Path.cwd())
-                )
+                _send_session_end(str(kwargs.get("task_id", "")))
             return None
 
         if hook_name == "PreToolUse":

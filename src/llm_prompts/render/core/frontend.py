@@ -3,17 +3,12 @@
 from __future__ import annotations
 
 from functools import cache
-import json
 from typing import TYPE_CHECKING
 
 from jinja2 import pass_context
 
 from llm_prompts import frontends
-from llm_prompts.render.core.features import (
-    PACKAGE_TOOLS_FILE,
-    _entry_files,
-    build_features,
-)
+from llm_prompts.render.core.features import _entry_files, build_features
 from llm_prompts.render.core.headers import parse_header
 
 if TYPE_CHECKING:
@@ -54,7 +49,7 @@ def _known_names(roots: tuple[Path, ...]) -> dict[str, frozenset[str]]:
         roots: Prompt roots, overlays first.
 
     Returns:
-        The names by kind, whatever each frontend's plugin switch says.
+        The names by kind.
     """
     tools: set[str] = set()
     commands: set[str] = set()
@@ -65,13 +60,6 @@ def _known_names(roots: tuple[Path, ...]) -> dict[str, frozenset[str]]:
             tools.update(tool.name for tool in header.tools)
             commands.update(header.commands)
             features.update(header.features, (f"key:{key}" for key in header.keys))
-        for root in roots:
-            package_tools = frontends.source_dir(root, frontend) / PACKAGE_TOOLS_FILE
-            if package_tools.is_file():
-                for package in json.loads(
-                    package_tools.read_text(encoding="utf-8")
-                ).values():
-                    tools.update(package)
     return {
         "tools": frozenset(tools),
         "commands": frozenset(commands),

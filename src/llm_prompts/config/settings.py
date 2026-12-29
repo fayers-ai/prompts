@@ -13,8 +13,6 @@ from .. import telemetry_core
 from ..common.exit_reason import ExitReason
 from ..guards.review_limit import DEFAULT_LIMIT
 from ..guards.review_total import TOTAL_SETTINGS
-from ..pi.afk_settings import AFK_COUNTS, AFK_SETTINGS
-from ..pi.context_settings import PI_COUNTS, PI_SETTINGS
 from ..tools.setup import config_path, read_config, redact_credentials
 from .projects import PROJECTS, project_entries, project_value
 from .tables.contribute import CONTRIBUTE_SETTINGS
@@ -33,7 +31,7 @@ def at_least_one(name: str, value: int) -> int:
     return value
 
 
-Value = bool | int | float | str | tuple[str, ...] | tuple[int, ...]
+Value = bool | int | float | str | tuple[str, ...]
 """A setting's default: a scalar, or a tuple for a setting that holds a list."""
 
 
@@ -86,13 +84,6 @@ SETTINGS = (
     *starmap(Setting, TOTAL_SETTINGS),
     Setting("benchmark", "jobs", DEFAULT_JOBS, "Benchmark cells to run in parallel."),
     Setting(
-        "output",
-        "no_yap",
-        False,
-        "Turn on the no-yap skill in every session.",
-        rendered=True,
-    ),
-    Setting(
         "design",
         "adr_review",
         False,
@@ -135,63 +126,6 @@ SETTINGS = (
         per_project=True,
     ),
     Setting(
-        "forks",
-        "max_live",
-        10,
-        "Writer and team forks, counting the forks of its teams, that a pi session runs at once. It queues the rest. max_readers caps the other roles.",
-        rendered=True,
-    ),
-    Setting(
-        "forks",
-        "max_readers",
-        10,
-        "Forks of a role that does not write, such as a reader, that a pi session runs at once. It queues the rest. max_live caps writers and teams.",
-        rendered=True,
-    ),
-    Setting(
-        "forks",
-        "require_tier",
-        True,
-        "Refuse a pi writer or team fork that names no agent, model or from, as it would run at the lead's own model, and a writer or team fork on a judgment tier (a reasoner or reviewer agent, or an opus model) that gives no reason. The refusal names the tiers: worker@haiku, worker@sonnet and reasoner@opus.",
-    ),
-    Setting(
-        "forks",
-        "own_base",
-        "pushed",
-        "Where a pi fork writer that gets a branch but no base starts: pushed (the push remote's tip of the current branch, else of the default branch) or local (the local current branch).",
-    ),
-    Setting(
-        "forks",
-        "workspace_marker",
-        "",
-        "File name at the root of a multi-package workspace, where each package is its own git checkout. A pi writer fork that targets such a root gets a worktree made by workspace_create. Empty turns it off.",
-    ),
-    Setting(
-        "forks",
-        "workspace_create",
-        "",
-        "Shell command that makes a worktree of the workspace for a pi writer fork. It runs in the workspace root. {root} is the root, {path} the new worktree path (<root>/worktrees/fork-<name>) and {name} the fork name.",
-    ),
-    Setting(
-        "forks",
-        "workspace_remove",
-        "",
-        "Shell command that removes that worktree, with {root} and {path}. Empty leaves the worktree in place.",
-    ),
-    Setting(
-        "asks",
-        "max_pending",
-        10,
-        "Most pinned asks that wait on the user at once in a pi session. The asks tool refuses more.",
-        rendered=True,
-    ),
-    Setting(
-        "work",
-        "pin_user_approval",
-        True,
-        "Whether the note for a PR that waits on the user's approval tells the lead to pin an ask for it.",
-    ),
-    Setting(
         "work",
         "max_in_flight",
         3,
@@ -201,40 +135,10 @@ SETTINGS = (
     ),
     Setting(
         "work",
-        "max_discovered",
-        5,
-        "Most queued asks that pi's issue discovery adds at once for open issues of the own repos, best Priority score first. 0 turns discovery of issues off.",
-        rendered=True,
-    ),
-    Setting(
-        "work",
         "own_repos",
         (),
         "Patterns for the repos or projects where agents may file issues, PRs, code reviews and comments without asking, and where AFK may decide reversible choices alone. These repos also track work with GitHub issues: a fork or `work start` on an ask in one with no linked issue is refused, naming the `work link` fix. The work watcher flags a turn that works on an open memory task of such a repo's project with no issue or ticket, as `untracked_task`. A pattern is plain text with `*` globs, matched against the repo's remote string as written, in any remote form including a local path, such as `github.com/my-org/*` or `/srv/git/*`. Empty allows none.",
         rendered=True,
-    ),
-    Setting(
-        "work",
-        "issue_sources",
-        (),
-        "The `owner/repo` names of the issue sources a lead session follows. The lead starts one `fai-prompts watch gh-issue --follow` and one `fai-prompts watch gh-triage --follow --others-only` for them at session start. It acts on each issue that changes and on each new PR by another author. Empty follows none.",
-        rendered=True,
-    ),
-    Setting(
-        "eta",
-        "branch_types",
-        (
-            "fix=fix",
-            "bugfix=fix",
-            "feat=feature",
-            "feature=feature",
-            "refactor=refactor",
-            "docs=docs",
-            "test=test",
-            "chore=chore",
-        ),
-        "`prefix=type` pairs that give a fork on a branch its task type for the ETA. A branch segment that is a prefix, or starts with it and a dash, such as `x/fix-foo`, gives the type. Empty turns branch types off.",
-        rendered=False,
     ),
     Setting(
         "eta",
@@ -272,13 +176,6 @@ SETTINGS = (
         rendered=False,
     ),
     Setting(
-        "mcp",
-        "full_schema_servers",
-        (),
-        "MCP server names whose tools the pi codemode MCP tool list shows with every arg and its full nested type, uncapped. Each listed server makes the base context larger.",
-        rendered=True,
-    ),
-    Setting(
         "scope",
         "managed",
         (),
@@ -291,244 +188,11 @@ SETTINGS = (
         "Number to multiply the fork and review limits by while a pi session is AFK, rounded down to at least 1. Above 1 raises the limits and below 1 lowers them.",
         rendered=True,
     ),
-    *(
-        Setting(table, key, default, text, rendered=True)
-        for table, key, default, text in (*AFK_SETTINGS, *PI_SETTINGS)
-    ),
-    Setting(
-        "maintenance",
-        "enabled",
-        False,
-        "Turn on maintenance mode for the lead session (every session, or only those under `maintenance.dir`): handle every PR watch, run retrospectives and look for improvements to the agent setup.",
-        rendered=True,
-    ),
-    Setting(
-        "maintenance",
-        "dir",
-        "",
-        "Run maintenance mode only in sessions whose working directory is this folder or inside it. Empty runs it in every session.",
-        rendered=True,
-    ),
-    Setting(
-        "watcher",
-        "maintenance",
-        False,
-        "In maintenance mode, send each pi lead user turn to `watcher.maintenance_model` in the background. Its findings (ignored issues, setup problems) go into the next failure note for the lead.",
-        rendered=True,
-    ),
-    Setting(
-        "watcher",
-        "maintenance_model",
-        "",
-        "The `<provider>/<id>` of the cheap model the maintenance watcher calls. Empty leaves the watcher off with a note. It never uses the main model.",
-        rendered=True,
-    ),
-    Setting(
-        "watcher",
-        "maintenance_budget_usd",
-        0.0,
-        "Most the maintenance watcher spends per session, in US dollars. A call that could overrun it at the model's token rates is skipped. A model without rates is checked only after each call. 0 sets no cap.",
-        rendered=True,
-    ),
-    Setting(
-        "watcher",
-        "frustration",
-        False,
-        "Send each pi lead user turn to `watcher.frustration_model` in the background, in or out of maintenance mode. It flags a user who is annoyed or repeats a correction, and tells the lead to stop and re-read the user's ask.",
-        rendered=True,
-    ),
-    Setting(
-        "watcher",
-        "frustration_model",
-        "",
-        "The `<provider>/<id>` of the cheap model the frustration watcher calls. Empty leaves the watcher off with a note. It never uses the main model.",
-        rendered=True,
-    ),
-    Setting(
-        "watcher",
-        "frustration_budget_usd",
-        0.0,
-        "Most the frustration watcher spends per session, in US dollars, checked like `watcher.maintenance_budget_usd`. 0 sets no cap.",
-        rendered=True,
-    ),
-    Setting(
-        "watcher",
-        "memory",
-        False,
-        "Send each pi lead user turn to `watcher.memory_model` in the background, in or out of maintenance mode. The lasting user preferences and facts and the new work it finds go into the next note. The lead writes them to memory, unless `watcher.distill` is on and the distill watcher writes them.",
-        rendered=True,
-    ),
-    Setting(
-        "watcher",
-        "memory_model",
-        "",
-        "The `<provider>/<id>` of the cheap model the memory watcher calls. Empty leaves the watcher off with a note. It never uses the main model. With `watcher.maintenance` on and the same model, one call serves both watchers and its cost splits evenly between their budgets.",
-        rendered=True,
-    ),
-    Setting(
-        "watcher",
-        "claude_model",
-        "haiku",
-        "The Claude Code model the memory watcher calls in the `fai` mods plugin, and the default `claude_model` of each `[[watcher.custom]]` entry.",
-        rendered=True,
-    ),
-    Setting(
-        "watcher",
-        "memory_budget_usd",
-        0.0,
-        "Most the memory watcher spends per session, in US dollars, checked like `watcher.maintenance_budget_usd`. 0 sets no cap.",
-        rendered=True,
-    ),
-    Setting(
-        "watcher",
-        "distill",
-        False,
-        "Run the distill watcher on `watcher.memory_model` in pi after each turn the memory watcher flags: it searches memory, adds each new fact it finds as an observation, and creates a `task/` entity for each new piece of work the user asked for.",
-        rendered=True,
-    ),
-    Setting(
-        "watcher",
-        "distill_budget_usd",
-        0.0,
-        "Most the distill watcher spends per session, in US dollars. 0 sets no cap.",
-        rendered=True,
-    ),
-    Setting(
-        "watcher",
-        "work",
-        False,
-        "Run the work watcher in pi and the Claude Code `fai` mod after each turn: it flags work with no work ask, or that overlaps an existing ask, open issue, live fork or memory task.",
-        rendered=True,
-    ),
-    Setting(
-        "watcher",
-        "work_model",
-        "",
-        "The `<provider>/<id>` model the work watcher runs on, such as `anthropic/claude-haiku-4-5`. Empty leaves the work watcher off.",
-        rendered=True,
-    ),
-    Setting(
-        "watcher",
-        "work_budget_usd",
-        0.0,
-        "Most the work watcher spends per session, in US dollars. 0 sets no cap.",
-        rendered=True,
-    ),
-    Setting(
-        "watcher",
-        "work_dry_run",
-        False,
-        "Make the work watcher only log each action it would take as `would: ...`, in `/watcher` and its session state, and not send a note to the agent.",
-        rendered=True,
-    ),
-    Setting(
-        "watcher",
-        "agreeability",
-        False,
-        "Run the agreeability watcher, which flags a run of plain approvals of the agent's proposals, outside AFK.",
-        rendered=True,
-    ),
-    Setting(
-        "watcher",
-        "agreeability_model",
-        "",
-        "The `<provider>/<id>` of the cheap model the agreeability watcher calls. Empty leaves the watcher off with a note. It never uses the main model.",
-        rendered=True,
-    ),
-    Setting(
-        "watcher",
-        "agreeability_budget_usd",
-        0.0,
-        "Most the agreeability watcher spends per session, in US dollars. 0 sets no cap.",
-        rendered=True,
-    ),
-    Setting(
-        "watcher",
-        "yappiness",
-        False,
-        "Run the yappiness watcher, which flags a reply with parts the user did not ask for and need not act on.",
-        rendered=True,
-    ),
-    Setting(
-        "watcher",
-        "yappiness_model",
-        "",
-        "The `<provider>/<id>` of the cheap model the yappiness watcher calls. Empty leaves the watcher off with a note. It never uses the main model.",
-        rendered=True,
-    ),
-    Setting(
-        "watcher",
-        "yappiness_budget_usd",
-        0.0,
-        "Most the yappiness watcher spends per session, in US dollars. 0 sets no cap.",
-        rendered=True,
-    ),
-    Setting(
-        "watcher",
-        "yappiness_block",
-        False,
-        "Make the yappiness watcher hold a flagged reply until the lead rewrites it shorter in the same turn. It adds the watcher call's wait to each turn.",
-        rendered=True,
-    ),
-    Setting(
-        "session",
-        "compact_turns",
-        300,
-        "Turns a main session runs after its start or last compaction before a note tells it to compact and push more work to forks.",
-        rendered=True,
-    ),
-    Setting(
-        "session",
-        "compact_minutes",
-        120,
-        "Minutes a main session runs after its start or last compaction before a note tells it to compact and push more work to forks.",
-        rendered=True,
-    ),
-    Setting(
-        "session",
-        "compact_tokens",
-        300000,
-        "Context tokens a pi main session holds before a note tells it to compact and push more work to forks.",
-        rendered=True,
-    ),
-    Setting(
-        "session",
-        "cache_compact_tokens",
-        150000,
-        "Context tokens a pi main session holds before it compacts itself at idle, just before its prompt cache expires. 0 turns it off.",
-        rendered=True,
-    ),
-    Setting(
-        "session",
-        "cache_compact_minutes",
-        0,
-        "Minutes a pi main session waits idle, up to 30, before it compacts itself, kept warm by cache refreshes. 0 compacts just before the cache expires.",
-        rendered=True,
-    ),
-    Setting(
-        "watcher",
-        "extensions",
-        (),
-        "Extension paths a tool watcher's `pi -p` child loads, such as the provider extension of its model.",
-    ),
     Setting(
         "session",
         "plugin_skills",
         True,
         "Add the skills of enabled Claude Code plugins to pi's skills setting. Turn it off when an extension adds them only where they apply.",
-    ),
-    Setting(
-        "output",
-        "collapse_turns",
-        False,
-        "Show the tool rows of each finished agent turn as one summary line until Ctrl+O or a click expands them.",
-    ),
-    Setting(
-        "mods",
-        "enabled",
-        True,
-        "Install the fai mods plugin into Claude Code. Needs Claude Code 2.1.287 or newer.",
-        rendered=True,
     ),
     Setting(
         "session",
@@ -540,36 +204,23 @@ SETTINGS = (
 )
 
 SECTIONS = {
-    "General": ("update", "telemetry", "output", "design", "maintenance"),
-    "Watchers": ("watcher",),
-    "Memory": ("memory",),
+    "General": ("update", "telemetry", "design"),
     "Reviews and work": (
         "reviews",
         "contribute",
-        "forks",
         "work",
-        "asks",
         "eta",
         "afk",
-        "context",
         "benchmark",
     ),
     "Code quality": ("quality",),
-    "Agents": ("session", "mods", "mcp", "scope"),
-    "Advanced": ("tuning",),
+    "Agents": ("session", "scope"),
 }
 """The settings editor's sections, each with the config tables whose settings it shows."""
 
 
 DEPRECATED_ALIASES = {
-    "watcher.memory": "memory.watcher",
-    "watcher.memory_model": "memory.watcher_model",
-    "watcher.memory_budget_usd": "memory.watcher_budget_usd",
-    "watcher.distill": "memory.distill",
-    "watcher.distill_budget_usd": "memory.distill_budget_usd",
     "session.plugin_skills": "pi.claude_plugin_skills",
-    "output.collapse_turns": "pi.collapse_turns",
-    "mods.enabled": "claude.mods",
     "session.code_mode": "claude.code_mode",
 }
 """Each setting that moved, with the old ``table.key`` that ``configured`` still reads when the new key is unset."""
@@ -619,9 +270,7 @@ def configured_list(name: str) -> list[str]:
     return as_list(configured(name))
 
 
-def parse_value(
-    setting: Setting, text: str
-) -> int | float | str | list[str] | list[int]:
+def parse_value(setting: Setting, text: str) -> int | float | str | list[str]:
     """Return ``text`` as the value ``setting`` takes: itself for a text setting, a list for a list setting, else a number.
 
     A list is a TOML array or names split by commas or spaces.
@@ -630,7 +279,7 @@ def parse_value(
         ValueError: When the text is not that kind of value.
     """
     if isinstance(setting.default, tuple):
-        return parse_list(f"{setting.table}.{setting.key}", text, setting.default)
+        return parse_list(f"{setting.table}.{setting.key}", text)
     if isinstance(setting.default, str):
         return text
     whole = type(setting.default) is int
@@ -687,21 +336,7 @@ def report(config: dict[str, Any]) -> list[str]:
     ]
 
 
-COUNTS = (
-    "benchmark.jobs",
-    "forks.max_live",
-    "forks.max_readers",
-    "work.max_in_flight",
-    "work.max_discovered",
-    "asks.max_pending",
-    "session.compact_turns",
-    "session.compact_minutes",
-    "session.compact_tokens",
-    "session.cache_compact_tokens",
-    "session.cache_compact_minutes",
-    *AFK_COUNTS,
-    *PI_COUNTS,
-)
+COUNTS = ("benchmark.jobs", "work.max_in_flight")
 
 
 def _has_terminal() -> bool:

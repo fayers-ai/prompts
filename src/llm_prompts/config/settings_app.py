@@ -451,11 +451,7 @@ class SettingsApp(App[bool]):
             if value is not None:
                 return value
         default = setting.default
-        return (
-            cast("list[str] | list[int]", list(default))
-            if isinstance(default, tuple)
-            else default
-        )
+        return list(default) if isinstance(default, tuple) else default
 
     def _fill_table(self, node: TreeNode[Item]) -> None:
         """Rebuild the entries of a table line, keeping open the entries that were open."""

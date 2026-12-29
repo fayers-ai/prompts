@@ -31,7 +31,6 @@ from support.contribute_patch import set_contribute
 from support.install.core_tree import AGENT_ROLES, CORE_FILES, write_tree
 from support.just_stub import just_on_path  # ruff: ignore[unused-import]
 from support.http.bridge import rest_over_fake_subprocess  # ruff: ignore[unused-import]
-from support.claude.binary import no_claude_binary  # ruff: ignore[unused-import]
 from support.skill_commands import no_detected_skill_commands  # ruff: ignore[unused-import]
 from support.run.shard import pytest_collection_modifyitems  # ruff: ignore[unused-import]
 from support.run.quiet import pytest_report_teststatus  # ruff: ignore[unused-import]
@@ -46,7 +45,6 @@ from worker_share import (
     start_workers,
 )
 
-from llm_prompts.config.settings import SETTINGS
 from llm_prompts import cli, frontends, install, telemetry_core, tool_paths
 from llm_prompts.common import telemetry
 from llm_prompts.common.session import tag
@@ -1211,20 +1209,7 @@ _BARE_DROPPED = (
     "pi/rules",
     "pi/skills",
 )
-_KEPT_EXTENSIONS = {
-    "pi/extensions": (
-        "checkpoint.ts",
-        "codemode-error-header.ts",
-        "compact-now.ts",
-        "core",
-        "llm-prompts",
-        "mcp-hints.ts",
-        "mcp-url-env",
-        "net-guard.ts",
-        "prompt-cache-stabilizer.ts",
-        "session-telemetry.ts",
-    )
-}
+_KEPT_EXTENSIONS = {"pi/extensions": ("mcp-url-env", "net-guard.ts")}
 
 
 def _copy_prompts(
@@ -1359,34 +1344,6 @@ def pytest_configure(config: pytest.Config) -> None:
 
 def pytest_unconfigure(config: pytest.Config) -> None:
     release_run(RUN_DIR, os.getpid())
-
-
-DEFAULT_BRANCH_TYPES = [
-    str(v)
-    for s in SETTINGS
-    if s.key == "branch_types"
-    for v in cast("tuple[str, ...]", s.default)
-]
-
-PI_FORK_DEFAULTS = {
-    "ceilingTokens": 160_000,
-    "nudgeTokens": 25_000,
-    "paceMinutes": [15, 5],
-    "foldShape": "message",
-    "warmForkMaxTokens": 60_000,
-    "resumeRewindTokens": 48_000,
-    "trimStepTokens": 20_000,
-    "maxLoadPerCore": 1.5,
-    "afkTargetForks": 10,
-    "cacheMissTokens": 20_000,
-    "bytesPerToken": 2.5,
-    "compactTurns": 300,
-    "compactMinutes": 120,
-    "cacheCompactTokens": 150000,
-    "cacheCompactMinutes": 0,
-    "compactTokens": 300000,
-}
-"""The ``forks.json`` values of the ``[context]`` and ``[tuning]`` defaults, the bytes-per-token ratio and the compaction limits."""
 
 
 @pytest.fixture

@@ -16,7 +16,6 @@ from llm_prompts.guards.full_read import FullReadGuard
 from llm_prompts.guards.push.submission import prompt_roots
 from llm_prompts.hooks.reinstall import AutoReinstallPlugin
 from llm_prompts.hooks.skill_injection import SkillStartupBlocks
-from llm_prompts.hooks.update import notice
 from llm_prompts.render.core.features import build_features, runtime_features
 from llm_prompts.render.manifest import write_manifest
 
@@ -24,7 +23,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 LOGGER = logging.getLogger("test")
-RELOAD_TOOL = "reload_now"
+DEMO_TOOL = "demo_tool"
 PR_FEATURE = "pr-telemetry"
 
 
@@ -60,39 +59,15 @@ def test_runtime_features_are_the_built_features_of_the_frontend(
         monkeypatch,
         tmp_path,
         copy,
-        f"// Tools: {RELOAD_TOOL}\n// Commands: cmd\n// Features: {PR_FEATURE}",
+        f"// Tools: {DEMO_TOOL}\n// Commands: cmd\n// Features: {PR_FEATURE}",
     )
 
     features = runtime_features(copy)
 
     assert features == build_features(copy, prompt_roots())
-    assert RELOAD_TOOL in features["tools"]
+    assert DEMO_TOOL in features["tools"]
     assert "cmd" in features["commands"]
     assert PR_FEATURE in features["features"]
-
-
-def _note(frontend: type[Frontend]) -> str:
-    changes = {frontend.name: {"rules": ["git"]}}
-    told = notice._told([{"gen": 1, "changes": changes}], 0, frontend.name)
-    assert told is not None
-    return told[0]
-
-
-def test_update_notice_names_reload_where_the_frontend_has_that_tool(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    copy = new_frontend(monkeypatch)
-    _overlay(monkeypatch, tmp_path, copy, f"// Tools: {RELOAD_TOOL}")
-
-    assert RELOAD_TOOL in _note(copy)
-
-
-def test_update_notice_asks_for_a_new_session_where_the_frontend_lacks_the_tool(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    copy = new_frontend(monkeypatch)
-
-    assert _note(copy).endswith("Start a new session to load them.")
 
 
 def _skill(skills: Path, flagged: bool = True) -> Path:

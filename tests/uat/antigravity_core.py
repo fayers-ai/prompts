@@ -20,6 +20,8 @@ import tempfile
 import threading
 from typing import Any
 
+from .common import RULE, check_installed, write_overlay
+
 REPLY = "UAT-OK"
 RULES_PREFIX = 2000
 INSTALLER_URL = "https://antigravity.google/cli/install.sh"
@@ -124,6 +126,7 @@ def main() -> int:
             "XDG_CACHE_HOME": str(home / ".cache"),
             "GEMINI_API_KEY": "uat",
             "GOOGLE_GEMINI_BASE_URL": f"http://127.0.0.1:{server.server_port}",
+            **write_overlay(home / "site"),
         }
         command = [sys.executable, "-c", INSTALL, "install", TARGET, "--no-update"]
         installed = _run([*command, "--root", str(home)], env)
@@ -154,7 +157,9 @@ def main() -> int:
         settings.parent.mkdir(parents=True, exist_ok=True)
         settings.write_text(json.dumps({"modelProvider": "gemini"}), encoding="utf-8")
         ran = _run([str(agy), "-p", "hello"], env, cwd=home, timeout=300)
-        failures = _check(ran, requests, home / ".gemini" / "config")
+        config = home / ".gemini" / "config"
+        failures = check_installed(home, TARGET, config / "skills")
+        failures.extend(_check(ran, requests, config))
     server.shutdown()
     for failure in failures:
         print(f"uat-antigravity: {failure}", file=sys.stderr)
@@ -184,6 +189,8 @@ def _check(
     # Antigravity truncates long rules, so only the start must arrive.
     if agents_md[:RULES_PREFIX] not in system:
         failures.append("the installed AGENTS.md rules are not in the system prompt.")
+    if RULE not in system:
+        failures.append("the overlay rule is not in the system prompt.")
     listed = set(re.findall(r"^- ([\w.-]+) \(", system, re.MULTILINE))
     failures.extend(
         f"the installed skill {name} is not listed."

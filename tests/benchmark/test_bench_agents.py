@@ -1,12 +1,16 @@
+from __future__ import annotations
+
 import json
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from benchmark.conftest import pi_settings_path
 from llm_prompts.benchmark.agents import AGENTS, DEFAULT_MODELS
 from llm_prompts.benchmark.agents.adapter import ModelNotSet
-from llm_prompts.benchmark.agents.pi import SUMMARY_USAGE
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def test_pi_template_permits_edits_to_prompt_files_and_keeps_the_other_asks(
@@ -61,14 +65,6 @@ def test_pi_rejects_the_warm_fork_and_warm_fork_summary_features_together(
         AGENTS["pi"].install_features(
             tmp_path, {"warm-fork": True, "warm-fork-summary": True}
         )
-
-
-def test_the_summary_usage_file_name_is_the_same_in_python_and_typescript() -> None:
-    root = Path(__file__).parents[2]
-    fork = root / "src/llm_prompts/prompts/pi/extensions/pi-context/forks/settings.ts"
-    stub = root / "tests/ts/fixtures/fork-stub.mjs"
-    assert f'"{SUMMARY_USAGE}"' in fork.read_text()
-    assert SUMMARY_USAGE in stub.read_text()
 
 
 def test_pi_turns_cache_warming_off_only_when_the_feature_is_off(

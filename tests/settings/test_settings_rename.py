@@ -1,4 +1,4 @@
-"""The four frontend-named settings moved to neutral names and read old keys."""
+"""The two frontend-named settings moved to neutral names and read old keys."""
 
 from __future__ import annotations
 
@@ -19,8 +19,6 @@ ROOT = Path(__file__).resolve().parents[2]
 # old table.key -> (non-default value, TOML text of that value, default)
 OLD = {
     "pi.claude_plugin_skills": (False, "false", True),
-    "pi.collapse_turns": (True, "true", False),
-    "claude.mods": (False, "false", True),
     "claude.code_mode": (True, "true", False),
 }
 OLD_TABLES = {old.split(".")[0] for old in OLD}
@@ -75,12 +73,7 @@ def test_no_setting_sits_in_a_frontend_named_table() -> None:
 
 def test_each_settings_table_is_in_exactly_one_section_and_no_other_is() -> None:
     tables = {setting.table for setting in SETTINGS}
-    listed = [
-        table
-        for title, section in SECTIONS.items()
-        if title != "Memory"
-        for table in section
-    ]
+    listed = [table for section in SECTIONS.values() for table in section]
 
     assert sorted(listed) == sorted(tables)
 

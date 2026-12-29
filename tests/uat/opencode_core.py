@@ -20,6 +20,8 @@ import tempfile
 import threading
 from typing import Any
 
+from .common import RULE, check_installed, write_overlay
+
 REPLY = "UAT-OK"
 REPO = Path(__file__).resolve().parents[2]
 NAME = Path(__file__).stem.removesuffix("_core")
@@ -91,6 +93,7 @@ def main() -> int:
             "XDG_CONFIG_HOME": str(home / ".config"),
             "XDG_CACHE_HOME": str(home / ".cache"),
             "XDG_DATA_HOME": str(home / ".local" / "share"),
+            **write_overlay(home / "site"),
         }
         installed = subprocess.run(
             [
@@ -141,7 +144,8 @@ def main() -> int:
             timeout=300,
             check=False,
         )
-        failures = _check(ran, requests, config)
+        failures = check_installed(home, NAME, config / "skills")
+        failures.extend(_check(ran, requests, config))
     server.shutdown()
     for failure in failures:
         print(f"uat-opencode: {failure}", file=sys.stderr)
@@ -176,6 +180,8 @@ def _check(
     agents_md = (config / "AGENTS.md").read_text(encoding="utf-8").strip()
     if agents_md not in system:
         failures.append("the installed AGENTS.md rules are not in the system prompt.")
+    if RULE not in system:
+        failures.append("the overlay rule is not in the system prompt.")
     listed = set(re.findall(r"<name>([^<]+)</name>", system))
     installed = {p.parent.name for p in (config / "skills").glob("*/SKILL.md")}
     failures.extend(

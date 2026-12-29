@@ -18,10 +18,7 @@ from llm_prompts.git import graceful
 from llm_prompts.git.fetch import lock as fetch_lock
 
 _SHARED_ERRORS = json.loads(
-    (
-        Path(__file__).parents[1]
-        / "prompts/pi/extensions/pi-context/work/proc/transient-errors.json"
-    ).read_text()
+    (Path(__file__).parent / "transient-errors.json").read_text()
 )
 RATE_LIMIT = re.compile(_SHARED_ERRORS["rateLimit"], re.IGNORECASE)
 RESET_TIME = re.compile(r"resets at (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)")

@@ -14,8 +14,6 @@ from llm_prompts.guards.shell import gh_calls
 from llm_prompts.guards.shell.external_repo import external_repo_block
 from llm_prompts.guards.shell_rules import _ERREXIT_NOTE, ShellRules
 
-ASK_TOOL = "ask_user"
-
 
 @pytest.fixture
 def guards_on(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -271,7 +269,7 @@ def test_rule_block_of_a_chained_call_names_the_step_and_says_nothing_ran() -> N
         ("fuser -k 8080/tcp", "kill <pid>"),
         ("kill $(lsof -ti:8080)", "kill <pid>"),
         ("lsof -ti :8080 | xargs kill", "lsof -i :<port>"),
-        ("docker volume rm data", ASK_TOOL),
+        ("docker volume rm data", "MUST ask the user"),
         ("docker compose down -v", "DELETE FROM"),
     ],
 )

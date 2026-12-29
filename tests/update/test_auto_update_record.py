@@ -25,6 +25,7 @@ def test_the_session_that_saw_the_update_start_hears_how_it_ended() -> None:
     assert result is not None
     assert "finished" in result.notes[0]
     assert "9.9.9" in result.notes[0]
+    assert "Start a new session" in result.notes[0]
     assert plugin.on_hook("PostToolUse", tool_name="read_file") is None
 
 

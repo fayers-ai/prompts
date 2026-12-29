@@ -19,7 +19,6 @@ from llm_prompts.install import (
     _agent_source_dirs,
     _install_extension_only,
     _validate_rule_conditions,
-    _write_pi_fork_tiers,
     main as install_main,
     partial_source,
 )
@@ -112,22 +111,6 @@ def test_single_extension_reinstall_writes_the_copys_extensions_folder(
         failure = _install_extension_only(source, [copy.name], previous, root, [])  # type: ignore[arg-type]
     assert failure is None
     assert installed.read_text(encoding="utf-8") == "new\n"
-
-
-def test_overlay_tier_file_of_a_pi_like_copy_wins_over_the_core_one(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    copy = new_frontend(monkeypatch, like=Pi)
-    root, overlay = tmp_path / "root", tmp_path / "overlay"
-    _write(root / copy.name / "agent-models.json", json.dumps({"fast": "a"}))
-    _write(overlay / copy.name / "agent-models.json", json.dumps({"fast": "b"}))
-    monkeypatch.setattr(
-        "llm_prompts.install._resolve_pi_variant_model",
-        lambda tier, models, _catalogue: models[tier],
-    )
-    out = tmp_path / "out" / "models.json"
-    _write_pi_fork_tiers(out, root, [overlay], copy)
-    assert json.loads(out.read_text(encoding="utf-8")) == {"fast": "b"}
 
 
 def test_unknown_package_condition_in_a_copys_settings_names_that_file(

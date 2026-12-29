@@ -158,15 +158,6 @@ max_in_flight = 5
 enabled = false
 ```
 
-### No-yap mode
-
-The `no-yap` skill makes the agent tell you only what you must decide, answer or do. Say "use no-yap" or run the `no-yap` skill to turn it on for a session, and say "stop no-yap" to turn it off. Pi keeps that choice after compaction. Other agents may lose it after compaction. Turn it on in every session with:
-
-```toml
-[output]
-no_yap = true
-```
-
 ### ADR review
 
 Turn on a rule that each large design decision needs an ADR in `docs/adr/`, reviewed by a human before work builds on it. The `adr` skill holds the format.
@@ -434,7 +425,7 @@ agreeability = true
 agreeability_model = "<provider>/<id>"
 ```
 
-The built-in yappiness watcher flags parts of the lead's reply that the user did not ask for and does not need to decide, answer or do (`yappy_reply`), such as a long status recap or a narrated process. It sends the lead a note and does not block the reply, unless `watcher.yappiness_block = true` makes each turn wait for the watcher and hand a flagged reply back to the lead to rewrite shorter in the same turn. `watcher.yappiness = true` turns it on, on `watcher.yappiness_model`, and `watcher.yappiness_budget_usd` caps its spend. It reads each turn's user message and the lead's replies, and works whether or not `output.no_yap` is on:
+The built-in yappiness watcher flags parts of the lead's reply that the user did not ask for and does not need to decide, answer or do (`yappy_reply`), such as a long status recap or a narrated process. It sends the lead a note and does not block the reply, unless `watcher.yappiness_block = true` makes each turn wait for the watcher and hand a flagged reply back to the lead to rewrite shorter in the same turn. `watcher.yappiness = true` turns it on, on `watcher.yappiness_model`, and `watcher.yappiness_budget_usd` caps its spend. It reads each turn's user message and the lead's replies:
 
 ```toml
 [watcher]
