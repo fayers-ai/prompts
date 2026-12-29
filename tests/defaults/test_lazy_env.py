@@ -9,9 +9,7 @@ import pytest
 
 from llm_prompts.git import worktrees
 from llm_prompts.github import ready_wait
-from llm_prompts.guards import artifact_text
 from llm_prompts.guards.push import leak_names
-from llm_prompts.guards.tools import tool_guards
 
 
 def _fake(directory: Path, name: str) -> Path:
@@ -66,33 +64,3 @@ def test_ready_wait_gh_follows_path(only_path: Path) -> None:
     ):
         ready_wait.thread_blockers("octo/widgets", 7)
     assert _first_arg(run) == str(tool)
-
-
-def test_shared_temp_dirs_follow_tmpdir(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("TMPDIR", str(tmp_path))
-    command = f"git commit -F {tmp_path}/msg"
-    assert artifact_text.shared_temp_files(command, str(tmp_path)) == [
-        f"{tmp_path}/msg"
-    ]
-
-
-def test_scratch_dir_follows_tmpdir(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("TMPDIR", str(tmp_path))
-    assert tool_guards._scratch_dir() == tmp_path.resolve()
-
-
-def test_scratch_dir_follows_tmpdir_after_first_use(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    first = tmp_path / "first"
-    second = tmp_path / "second"
-    first.mkdir()
-    second.mkdir()
-    monkeypatch.setenv("TMPDIR", str(first))
-    assert tool_guards._scratch_dir() == first.resolve()
-    monkeypatch.setenv("TMPDIR", str(second))
-    assert tool_guards._scratch_dir() == second.resolve()

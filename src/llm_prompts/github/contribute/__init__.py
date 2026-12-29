@@ -79,7 +79,6 @@ from .entries import (
 )
 from .label.labelled import (
     mark_ready_labelled as mark_ready_labelled,
-    pr_review_tier as pr_review_tier,
 )
 from .landed import (
     _held_once as _held_once,
@@ -144,8 +143,6 @@ from .prs import (
     _open_pr as _open_pr,
     _open_pr_number as _open_pr_number,
     _pr_number_of as _pr_number_of,
-    _review_block as _review_block,
-    _review_limit_block as _review_limit_block,
     check_tip as check_tip,
     pr_states as pr_states,
 )

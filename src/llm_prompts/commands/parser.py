@@ -11,7 +11,6 @@ from llm_prompts.benchmark.cli.arguments import add_arguments as add_benchmark_a
 from llm_prompts.common.cli.parser import SubcommandErrorParser
 from llm_prompts.config.cmd.settings import add_settings_commands
 from llm_prompts.github.any_repo import READY_EXAMPLE, add_pr_parsers, repo_parser
-from llm_prompts.guards.receipts import REVIEW_RECEIPTS
 from llm_prompts.install import REMOVED_AGENTS
 from llm_prompts.tools import repos
 
@@ -46,7 +45,7 @@ def _list_public(
 def _add_core_parsers(
     subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
 ) -> None:
-    """Add the install, source, setup, settings, update, uninstall and receipt commands."""
+    """Add the install, source, setup, settings, update, and uninstall commands."""
     install_parser = subparsers.add_parser(
         "install",
         help="Set up a new agent's rules, workflows, and skills. Use `update` to apply changes.",
@@ -164,33 +163,6 @@ def _add_core_parsers(
     eta_sub.add_parser(
         "report",
         help="Print the estimate error per week and the median tokens and minutes per task type.",
-    )
-    review_receipt_parser = subparsers.add_parser("review-receipt")
-    review_receipt_parser.add_argument(
-        "receipt",
-        choices=REVIEW_RECEIPTS,
-        help="scope after --scope printed the diff, clean after the filter printed [], findings after it printed findings, declined after every finding had a reason, named where each declined finding was rare.",
-    )
-    review_receipt_parser.add_argument(
-        "--commit",
-        default="",
-        help="review one commit: key the receipt by that commit's diff",
-    )
-    test_receipt_parser = subparsers.add_parser("test-receipt")
-    test_receipt_parser.add_argument(
-        "--run",
-        required=True,
-        metavar="COMMAND",
-        help="the shell command to run here. A pass of the repo's test command on unchanged files stores its test receipt.",
-    )
-    quality_check_parser = subparsers.add_parser(
-        "quality-check",
-        help="Print the code-quality findings that block git push in the changes since --base, exiting 1 when there are any.",
-    )
-    quality_check_parser.add_argument(
-        "--base",
-        default="origin/HEAD",
-        help="the ref whose merge-base with HEAD starts the checked changes",
     )
 
 

@@ -19,15 +19,6 @@ if TYPE_CHECKING:
     from types import ModuleType
 
 
-_RECORD = """\
-import sys
-from pathlib import Path
-from llm_prompts.guards.receipts import REVIEW_SCOPED, REVIEWED, record_review
-for command in (REVIEW_SCOPED, REVIEWED):
-    assert record_review(Path(sys.argv[1]), command) == 0
-"""
-
-
 def use_fresh_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Point the hook's home, config, data and state directories under `tmp_path`."""
     for name, folder in [
@@ -203,12 +194,6 @@ def shell_call(
         The finished hook process.
     """
     return pi_call("bash", {"command": command}, cwd, env, real_process=real_process)
-
-
-def record_review(repo: Path, session: str = "") -> None:
-    """Store both pr-review receipts for the repo's diff, from the pi ``session``."""
-    env = {**os.environ, "PI_SESSION_ID": session} if session else None
-    subprocess.run([sys.executable, "-c", _RECORD, str(repo)], check=True, env=env)
 
 
 def assert_blocked(run: subprocess.CompletedProcess[str], reason: str) -> None:

@@ -23,13 +23,6 @@ def _frontend_words(description: str) -> set[str]:
     return found
 
 
-def test_the_local_review_help_names_no_frontend() -> None:
-    description = _description("reviews.require_local_review")
-
-    assert _frontend_words(description) == set()
-    assert "contribute ready" in description
-
-
 def test_the_work_settings_help_names_no_frontend() -> None:
     for name in ("work.max_in_flight", "work.own_repos"):
         assert _frontend_words(_description(name)) == set(), name

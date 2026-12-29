@@ -159,18 +159,16 @@ def test_the_review_shows_only_the_edited_settings(
     _write_config(
         isolated_config_dir,
         '[[tools]]\nname = "a"\nsource = "https://example.com/a.git"\n'
-        'token = "hunter2"\n[update]\nauto = 1\n[reviews]\nmax_in_flight = 3\n',
+        'token = "hunter2"\n[update]\nauto = 1\n[work]\nmax_in_flight = 5\n',
     )
 
     screen, _ = _run(
-        ("llm-prompts", "Reviews and work", "reviews", "reviews.max_in_flight", "="),
+        ("llm-prompts", "Reviews and work", "work", "work.max_in_flight", "="),
         ("llm-prompts", "Reviews and work", "benchmark", "benchmark.jobs", "=2"),
         save=False,
     )
 
-    assert screen.startswith(
-        "reviews.max_in_flight = 5 (default)\nbenchmark.jobs = 2\n"
-    )
+    assert screen.startswith("benchmark.jobs = 2\nwork.max_in_flight = 3 (default)\n")
     assert "hunter2" not in screen
     assert "update.auto" not in screen
     assert screen.endswith("ctrl+s saves. esc goes back.")
@@ -188,16 +186,16 @@ def test_other_config_errors_block_the_save_without_their_values(
         '[[plugins]]\nsource = "https://example.com/hunter2.git"\n'
         '[[plugins]]\nname = "q"\nsource = "https://example.com/q.git"\n'
         '[plugins.frontmatter_overrides.s]\nkey = ["hunter2"]\n'
-        '[reviews]\nmax_in_flight = 3\n[benchmark]\njobs = "hunter2"\n',
+        '[work]\nmax_in_flight = 3\n[benchmark]\njobs = "hunter2"\n',
     )
 
     screen, _ = _run(
-        ("llm-prompts", "Reviews and work", "reviews", "reviews.max_in_flight", "=4"),
+        ("llm-prompts", "Reviews and work", "work", "work.max_in_flight", "=4"),
         save=False,
     )
 
     assert screen == (
-        "reviews.max_in_flight = 4\n"
+        "work.max_in_flight = 4\n"
         "[[tools]] entry 1: source is invalid\n"
         "[[tools]] entry 2: source is invalid\n"
         "[[tools]] entry 3: source is invalid\n"
@@ -324,9 +322,9 @@ def test_each_multi_table_section_groups_its_settings_by_table(
             return tables, keys, bad
 
     tables, keys, bad = asyncio.run(shape())
-    for title in ("General", "Reviews and work", "Agents"):
+    for title in ("General", "Reviews and work"):
         assert tables[title] == list(SECTIONS[title])
-    assert tables["Code quality"] == []
+    assert tables["Agents"] == []
     expected = [f"{s.table}.{s.key}" for s in SETTINGS]
     assert sorted(keys) == sorted(expected)
     assert not bad
@@ -381,37 +379,6 @@ def test_the_save_key_with_an_open_editor_keeps_its_edit(
     assert path.read_text(encoding="utf-8") == f'{_TOOL}ref = "v1"\n'
 
 
-def test_each_repo_review_limit_is_its_own_editable_line(
-    isolated_config_dir: Path,
-) -> None:
-    path = _write_config(
-        isolated_config_dir,
-        f'{_TOOL}[reviews]\nmax_in_flight = 3\n[reviews.repos]\n"o/a" = 1\n"o/b" = 2\n',
-    )
-
-    screen, app = _run(
-        ("llm-prompts", "reviews.repos", "o/a", "=4"),
-        ("llm-prompts", "reviews.repos", "o/b", "d a"),
-        ("=o/c",),
-    )
-
-    assert "reviews.repos = o/a=4, o/c=3" in screen
-    assert app.return_value is True
-    assert path.read_text(encoding="utf-8") == (
-        f'{_TOOL}[reviews]\nmax_in_flight = 3\n[reviews.repos]\n"o/a" = 4\n"o/c" = 3\n'
-    )
-
-
-def test_a_per_repo_limit_that_is_not_a_number_stays_on_the_editor(
-    isolated_config_dir: Path,
-) -> None:
-    _write_config(isolated_config_dir, f'{_TOOL}[reviews.repos]\n"o/a" = 1\n')
-
-    screen, _ = _run(("llm-prompts", "reviews.repos", "o/a", "=x"), save=False)
-
-    assert screen == "o/a must be a whole number"
-
-
 def test_each_project_path_overrides_its_own_settings(
     isolated_config_dir: Path,
 ) -> None:
@@ -419,7 +386,7 @@ def test_each_project_path_overrides_its_own_settings(
         isolated_config_dir,
         f"{_TOOL}[work]\nmax_in_flight = 3\n"
         '[projects."/a".work]\nmax_in_flight = 1\n'
-        '[projects."/b".quality]\nenabled = true\n',
+        '[projects."/b".work]\nmax_in_flight = 2\n',
     )
 
     screen, app = _run(
@@ -427,18 +394,18 @@ def test_each_project_path_overrides_its_own_settings(
         ("llm-prompts", "projects", "/b", "d"),
         ("llm-prompts", "projects", "a"),
         ("=~/c",),
-        ("llm-prompts", "projects", "~/c", "quality.max_file_lines", "=600"),
+        ("llm-prompts", "projects", "~/c", "work.max_in_flight", "=6"),
     )
 
     assert 'projects."/a".work.max_in_flight = 4' in screen
     assert 'projects."/b" removed' in screen
-    assert 'projects."~/c".quality.max_file_lines = 600' in screen
+    assert 'projects."~/c".work.max_in_flight = 6' in screen
     assert app.return_value is True
     assert app.changed_tables == {"work"}
     assert path.read_text(encoding="utf-8") == (
         f"{_TOOL}[work]\nmax_in_flight = 3\n"
         '[projects."/a".work]\nmax_in_flight = 4\n'
-        '\n[projects."~/c".quality]\nmax_file_lines = 600\n'
+        '\n[projects."~/c".work]\nmax_in_flight = 6\n'
     )
 
 
@@ -447,7 +414,7 @@ def test_an_unset_project_setting_shows_the_global_value(
 ) -> None:
     _write_config(
         isolated_config_dir,
-        f'{_TOOL}[work]\nmax_in_flight = 3\n[projects."/a".quality]\nenabled = true\n',
+        f'{_TOOL}[work]\nmax_in_flight = 3\n[projects."/a".contribute]\nkeep_up_to_date = true\n',
     )
 
     async def labels() -> list[str]:

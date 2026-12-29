@@ -8,8 +8,6 @@ from pathlib import Path
 from cline_hooks.quality.file_length import MAX_FILE_LINES
 
 import llm_prompts
-from llm_prompts.guards.edits.file_structure import MAX_FILES_PER_FOLDER
-from llm_prompts.guards.tools import tool_usage
 from llm_prompts.guards.worktree.checkout_lock import LOCK_TTL_SECONDS
 
 _SRC = Path(llm_prompts.__file__).parent
@@ -43,12 +41,6 @@ def test_no_file_imports_the_bundled_plugins() -> None:
     assert offenders == []
 
 
-def test_tool_usage_takes_startup_block_from_the_plugin_api() -> None:
-    imports = _imports(Path(tool_usage.__file__))
-    assert "cline_hooks.plugin_api.StartupBlock" in imports
-
-
 def test_limits_keep_their_values() -> None:
     assert MAX_FILE_LINES == 400
-    assert MAX_FILES_PER_FOLDER == 8
     assert LOCK_TTL_SECONDS == 300

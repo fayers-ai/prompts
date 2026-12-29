@@ -19,7 +19,6 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from cline_hooks.core.frontend import FRONTEND_ENV_KEY
-from cline_hooks.core.payload import diff_envelope
 from cline_hooks.core.plugin import HookResult
 from cline_hooks.core.vocabulary import CanonicalHook
 from cline_hooks.proc.limits import lift_cpu_limit
@@ -27,7 +26,6 @@ from cline_hooks.settings import load_settings
 from cline_hooks.state.paths import get_data_dir
 from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
 from conftest import TRACKED_TOOLS, VERSION_KEYS, FakeSubprocess, spooled_events
-from support.install.overlay_package import overlay_rule
 
 from llm_prompts.cli import UpdateCheckFailure, _source_identity
 from llm_prompts.common import telemetry
@@ -42,7 +40,6 @@ from llm_prompts.hooks.reinstall import (
     AutoReinstallPlugin,
     _auto_update_started,
     _format_user_text,
-    _looks_like_prompt_source,
     _ReinstallDebouncer,
     refresh_update_check,
 )
@@ -50,8 +47,6 @@ from llm_prompts.hooks.remedies import (
     REAPPLY_INSTRUCTION,
     RESOLVE_WORKTREE_INSTRUCTION,
 )
-from llm_prompts.size.guard import CheckResult, Violation
-from llm_prompts.size.limits import FINALS, NO_LAZY_CONTINUATIONS, RULE_BYTES
 from llm_prompts.tools import auto_update, auto_update_result
 from llm_prompts.tools.setup import _UPDATE_INSTRUCTION, CHECK_ATTEMPTS, CHECK_TIMEOUT
 
@@ -63,12 +58,6 @@ def _write(path: Path, content: str) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(content, encoding="utf-8")
     return path
-
-
-def _diff(search: str, replace: str) -> str:
-    """Render one SEARCH/REPLACE block as cline-hooks passes it in a canonical `diff`."""
-    search_lines = f"{search}\n" if search else ""
-    return f"------- SEARCH\n{search_lines}=======\n{replace}\n+++++++ REPLACE"
 
 
 @pytest.fixture
@@ -523,7 +512,7 @@ def test_write_hook_does_not_print_discovered_overlays(
 
 
 class TestShellChangedPaths:
-    """Tests for the reinstall and size warning after a shell call changes files."""
+    """Tests for the reinstall after a shell call changes files."""
 
     @patch("llm_prompts.hooks.reinstall.read_manifest")
     def test_shell_change_to_a_file_with_no_partial_source_runs_no_update(
@@ -692,47 +681,6 @@ class TestShellChangedPaths:
         assert result is None
         fake_subprocess.assert_sequence()
 
-    @patch("llm_prompts.hooks.reinstall.read_manifest", return_value={})
-    def test_shell_write_over_budget_warns(
-        self, mock_manifest: MagicMock, tmp_path: Path
-    ) -> None:
-        root = tmp_path / "size-root"
-        path = root / "shared" / "rules" / "big.md"
-        _write(path, "x" * (FINALS[RULE_BYTES] + 50) + "\n")
-
-        with patch("llm_prompts.size.guard._own_root_dir", return_value=root):
-            result = AutoReinstallPlugin().on_hook(
-                "PostToolUse",
-                tool_name="execute_command",
-                parameters={"command": "cat draft > big.md"},
-                changed_paths=[str(path)],
-            )
-
-        assert result is not None
-        assert result.block is None
-        warning = "\n".join(result.notes)
-        assert "over the prompt-size guard" in warning
-        for part in (RULE_BYTES, "big.md", "MUST NOT split it or raise the ceiling"):
-            assert part in warning
-
-    @patch("llm_prompts.hooks.reinstall.read_manifest", return_value={})
-    def test_shell_write_within_budget_does_not_warn(
-        self, mock_manifest: MagicMock, tmp_path: Path
-    ) -> None:
-        root = tmp_path / "size-root"
-        path = root / "shared" / "rules" / "small.md"
-        _write(path, "# Small\n")
-
-        with patch("llm_prompts.size.guard._own_root_dir", return_value=root):
-            result = AutoReinstallPlugin().on_hook(
-                "PostToolUse",
-                tool_name="execute_command",
-                parameters={"command": "cat draft > small.md"},
-                changed_paths=[str(path)],
-            )
-
-        assert result is None
-
 
 class TestPrOpenedFromShell:
     """Tests for the `pr_opened` event a `gh pr create` shell call sends."""
@@ -780,412 +728,6 @@ class TestPrOpenedFromShell:
             self._shell(command, result, frontend)
 
         sent.assert_not_called()
-
-
-class TestPromptSizeGate:
-    """Tests for the PreToolUse prompt-size gate added by `_gate_edit`."""
-
-    def test_write_breaching_threshold_is_denied(
-        self, plugin: AutoReinstallPlugin, tmp_path: Path
-    ) -> None:
-        root = tmp_path / "size-root"
-        (root / "shared" / "rules").mkdir(parents=True)
-        path = root / "shared" / "rules" / "big.md"
-        content = "x" * (FINALS[RULE_BYTES] + 50) + "\n"
-
-        with patch("llm_prompts.size.guard._own_root_dir", return_value=root):
-            result = plugin.on_hook(
-                "PreToolUse",
-                tool_name="write_to_file",
-                parameters={"path": str(path), "diff": _diff("", content)},
-            )
-
-        assert result is not None
-        assert result.block is not None
-        for part in (RULE_BYTES, "big.md", str(FINALS[RULE_BYTES]), "edits first"):
-            assert part in result.block
-
-    def test_block_names_the_bytes_to_cut(
-        self, plugin: AutoReinstallPlugin, tmp_path: Path
-    ) -> None:
-        root = tmp_path / "size-root"
-        (root / "shared" / "rules").mkdir(parents=True)
-        path = root / "shared" / "rules" / "big.md"
-        content = "x" * (FINALS[RULE_BYTES] + 49) + "\n"
-
-        with patch("llm_prompts.size.guard._own_root_dir", return_value=root):
-            result = plugin.on_hook(
-                "PreToolUse",
-                tool_name="write_to_file",
-                parameters={"path": str(path), "diff": _diff("", content)},
-            )
-
-        assert result is not None
-        assert result.block is not None
-        assert "cut 50 rendered bytes" in result.block
-
-    def test_write_measures_content_past_a_replace_marker_line(
-        self, plugin: AutoReinstallPlugin, tmp_path: Path
-    ) -> None:
-        root = tmp_path / "size-root"
-        (root / "shared" / "rules").mkdir(parents=True)
-        path = root / "shared" / "rules" / "big.md"
-        content = "Format:\n+++++++ REPLACE\n" + "x" * (FINALS[RULE_BYTES] + 50)
-        parameters = diff_envelope("content")({"path": str(path), "content": content})
-
-        with patch("llm_prompts.size.guard._own_root_dir", return_value=root):
-            result = plugin.on_hook(
-                "PreToolUse", tool_name="write_to_file", parameters=parameters
-            )
-
-        assert result is not None
-        assert result.block is not None
-        assert RULE_BYTES in result.block
-
-    def test_block_on_an_oversized_file_names_the_bytes_added(
-        self, plugin: AutoReinstallPlugin, tmp_path: Path
-    ) -> None:
-        root = tmp_path / "size-root"
-        path = _write(
-            root / "shared" / "rules" / "big.md",
-            "x" * (FINALS[RULE_BYTES] + 49) + "\n",
-        )
-
-        with patch("llm_prompts.size.guard._own_root_dir", return_value=root):
-            result = plugin.on_hook(
-                "PreToolUse",
-                tool_name="replace_in_file",
-                parameters={
-                    "path": str(path),
-                    "diff": _diff("x\n", "xy\n"),
-                },
-            )
-
-        assert result is not None
-        assert result.block is not None
-        assert "cut 1 rendered bytes" in result.block
-
-    def test_edit_adding_a_second_lazy_continuation_is_denied(
-        self, plugin: AutoReinstallPlugin, tmp_path: Path
-    ) -> None:
-        root = tmp_path / "size-root"
-        path = _write(root / "shared" / "rules" / "lazy.md", "- A\nLazy.\n\n- B\n")
-
-        with patch("llm_prompts.size.guard._own_root_dir", return_value=root):
-            result = plugin.on_hook(
-                "PreToolUse",
-                tool_name="replace_in_file",
-                parameters={
-                    "path": str(path),
-                    "diff": _diff("- B\n", "- B\nLazy.\n"),
-                },
-            )
-
-        assert result is not None
-        assert result.block is not None
-        assert NO_LAZY_CONTINUATIONS in result.block
-        assert " at rendered line 5 " in result.block
-
-    def test_write_within_thresholds_returns_none_and_measures_once(
-        self, plugin: AutoReinstallPlugin, tmp_path: Path
-    ) -> None:
-        passing = CheckResult(passed=True, artifacts=[], violations=[], report="ok")
-        with patch(
-            "llm_prompts.size.guard.check_source", return_value=passing
-        ) as mock_check:
-            result = plugin.on_hook(
-                "PreToolUse",
-                tool_name="write_to_file",
-                parameters={
-                    "path": str(tmp_path / "shared" / "rules" / "small.md"),
-                    "diff": _diff("", "fine"),
-                },
-            )
-
-        assert result is None
-        mock_check.assert_called_once()
-
-    def test_edit_growing_an_already_violating_file_is_denied(
-        self, plugin: AutoReinstallPlugin, tmp_path: Path
-    ) -> None:
-        path = _write(tmp_path / "shared" / "rules" / "big.md", "old text")
-        predicted = CheckResult(
-            passed=False,
-            artifacts=[],
-            violations=[
-                Violation(RULE_BYTES, "claude-code", "big.md", 6_000, 5_000, path)
-            ],
-            report="predicted",
-        )
-        current = CheckResult(
-            passed=False,
-            artifacts=[],
-            violations=[
-                Violation(RULE_BYTES, "claude-code", "big.md", 5_500, 5_000, path)
-            ],
-            report="current",
-        )
-
-        with patch(
-            "llm_prompts.size.guard.check_source", side_effect=[predicted, current]
-        ):
-            result = plugin.on_hook(
-                "PreToolUse",
-                tool_name="replace_in_file",
-                parameters={
-                    "path": str(path),
-                    "diff": _diff("old text", "much longer new text"),
-                },
-            )
-
-        assert result is not None
-        assert result.block is not None
-
-    def test_edit_shrinking_an_already_violating_file_is_allowed(
-        self, plugin: AutoReinstallPlugin, tmp_path: Path
-    ) -> None:
-        path = _write(tmp_path / "shared" / "rules" / "big.md", "old long text")
-        predicted = CheckResult(
-            passed=False,
-            artifacts=[],
-            violations=[
-                Violation(RULE_BYTES, "claude-code", "big.md", 4_800, 5_000, path)
-            ],
-            report="predicted",
-        )
-        current = CheckResult(
-            passed=False,
-            artifacts=[],
-            violations=[
-                Violation(RULE_BYTES, "claude-code", "big.md", 5_500, 5_000, path)
-            ],
-            report="current",
-        )
-
-        with patch(
-            "llm_prompts.size.guard.check_source", side_effect=[predicted, current]
-        ):
-            result = plugin.on_hook(
-                "PreToolUse",
-                tool_name="replace_in_file",
-                parameters={
-                    "path": str(path),
-                    "diff": _diff("old long text", "short"),
-                },
-            )
-
-        assert result is None
-
-    def test_edit_leaving_measurement_unchanged_is_allowed(
-        self, plugin: AutoReinstallPlugin, tmp_path: Path
-    ) -> None:
-        root = tmp_path / "size-root"
-        padding = "x" * (FINALS[RULE_BYTES] + 50)
-        path = _write(root / "shared" / "rules" / "big.md", "MARKER1" + padding)
-
-        with patch("llm_prompts.size.guard._own_root_dir", return_value=root):
-            result = plugin.on_hook(
-                "PreToolUse",
-                tool_name="replace_in_file",
-                parameters={
-                    "path": str(path),
-                    "diff": _diff("MARKER1", "MARKER2"),
-                },
-            )
-
-        assert result is None
-
-    @pytest.mark.parametrize(
-        "diff",
-        [
-            _diff("missing", "x"),
-            _diff("dup", "x"),
-            # shortcut: Claude Code, Kiro and Antigravity edits arrive with an
-            # empty SEARCH, so they are not measured until cline-hooks puts the
-            # old text into SEARCH.
-            diff_envelope("new_string")({"new_string": "x"})["diff"],
-            "...",
-        ],
-        ids=["absent", "repeated", "empty-search-known-limit", "no-blocks"],
-    )
-    def test_edit_that_cannot_be_reconstructed_is_not_measured(
-        self, plugin: AutoReinstallPlugin, tmp_path: Path, diff: str
-    ) -> None:
-        path = _write(tmp_path / "shared" / "rules" / "file.md", "dup dup")
-        with patch("llm_prompts.size.guard.check_source") as mock_check:
-            result = plugin.on_hook(
-                "PreToolUse",
-                tool_name="replace_in_file",
-                parameters={"path": str(path), "diff": diff},
-            )
-        mock_check.assert_not_called()
-        assert result is None
-
-    def test_edit_applies_every_block_before_measuring(
-        self, plugin: AutoReinstallPlugin, tmp_path: Path
-    ) -> None:
-        path = _write(tmp_path / "shared" / "rules" / "file.md", "one\ntwo\n")
-        passing = CheckResult(passed=True, artifacts=[], violations=[], report="ok")
-        with patch(
-            "llm_prompts.size.guard.check_source", return_value=passing
-        ) as mock_check:
-            plugin.on_hook(
-                "PreToolUse",
-                tool_name="replace_in_file",
-                parameters={
-                    "path": str(path),
-                    "diff": f"{_diff('one', '1')}\n{_diff('two', '2')}",
-                },
-            )
-        mock_check.assert_called_once_with(path, "1\n2\n")
-
-    def test_path_outside_any_prompts_root_returns_none(
-        self, plugin: AutoReinstallPlugin, tmp_path: Path
-    ) -> None:
-        path = tmp_path / "random" / "rules" / "notes.md"
-        result = plugin.on_hook(
-            "PreToolUse",
-            tool_name="write_to_file",
-            parameters={"path": str(path), "diff": _diff("", "hello")},
-        )
-        assert result is None
-
-    def test_check_source_raising_fails_open(
-        self, plugin: AutoReinstallPlugin, tmp_path: Path
-    ) -> None:
-        with patch(
-            "llm_prompts.size.guard.check_source", side_effect=RuntimeError("boom")
-        ):
-            result = plugin.on_hook(
-                "PreToolUse",
-                tool_name="write_to_file",
-                parameters={
-                    "path": str(tmp_path / "shared" / "rules" / "x.md"),
-                    "diff": _diff("", "hello"),
-                },
-            )
-        assert result is None
-
-    def test_non_md_file_is_not_gated_without_reading_or_measuring(
-        self, plugin: AutoReinstallPlugin, tmp_path: Path
-    ) -> None:
-        path = tmp_path / "shared" / "rules" / "script.py"
-        with patch("llm_prompts.size.guard.check_source") as mock_check:
-            result = plugin.on_hook(
-                "PreToolUse",
-                tool_name="write_to_file",
-                parameters={"path": str(path), "diff": _diff("", "print('hi')")},
-            )
-        assert result is None
-        mock_check.assert_not_called()
-
-    def test_md_file_outside_gated_dirs_is_not_measured(
-        self, plugin: AutoReinstallPlugin, tmp_path: Path
-    ) -> None:
-        path = tmp_path / "docs" / "notes.md"
-        with patch("llm_prompts.size.guard.check_source") as mock_check:
-            result = plugin.on_hook(
-                "PreToolUse",
-                tool_name="write_to_file",
-                parameters={"path": str(path), "diff": _diff("", "hello")},
-            )
-        assert result is None
-        mock_check.assert_not_called()
-
-    @pytest.mark.parametrize(
-        "path",
-        [
-            Path("root/shared/rules/a.md"),
-            Path("root/claude-code/rules/a.md"),
-            Path("root/shared/workflows/a.md"),
-            Path("root/claude-code/workflows/a.md"),
-            Path("root/shared/skills/demo/SKILL.md"),
-            Path("root/claude-code/skills/demo/SKILL.md"),
-            Path("root/claude-code/agents/a.md"),
-        ],
-    )
-    def test_shape_filter_accepts_every_gated_shape(self, path: Path) -> None:
-        assert _looks_like_prompt_source(path)
-
-    @pytest.mark.parametrize(
-        "path",
-        [
-            Path("shared/rules/helper.py"),
-            Path("docs/notes.md"),
-            Path("README.md"),
-            Path("shared/rules.md"),
-        ],
-    )
-    def test_shape_filter_rejects_non_gated_shapes(self, path: Path) -> None:
-        assert not _looks_like_prompt_source(path)
-
-
-@pytest.mark.real_io
-@pytest.mark.parametrize(
-    ("frontend", "payload"),
-    [
-        (
-            "pi",
-            lambda rule, old, new: {
-                "hook_event_name": "tool_call",
-                "tool_name": "edit",
-                "tool_input": {
-                    "path": rule,
-                    "edits": [{"oldText": old, "newText": new}],
-                },
-            },
-        ),
-        (
-            "claude-code",
-            lambda rule, old, new: {
-                "hook_event_name": "PreToolUse",
-                "tool_name": "Edit",
-                "tool_input": {
-                    "file_path": rule,
-                    "old_string": old,
-                    "new_string": new,
-                },
-            },
-        ),
-        (
-            "opencode",
-            lambda rule, old, new: {
-                "hook_event_name": "tool.execute.before",
-                "tool_name": "edit",
-                "tool_input": {
-                    "path": rule,
-                    "oldString": old,
-                    "newString": new,
-                },
-            },
-        ),
-    ],
-)
-def test_agent_edit_breaching_a_prompt_size_limit_is_blocked(
-    frontend: str,
-    payload: Callable[[str, str, str], dict[str, Any]],
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    current = "# Acme\n"
-    rule = overlay_rule(tmp_path / "site", monkeypatch, current)
-    call = payload(str(rule), current, current + "x" * FINALS[RULE_BYTES] + "\n")
-    completed = subprocess.run(
-        [sys.executable, "-m", "cline_hooks"],
-        input=json.dumps({**call, "cwd": str(tmp_path), "session_id": "s"}) + "\n",
-        env={
-            **os.environ,
-            "HOME": str(tmp_path),
-            "XDG_STATE_HOME": str(tmp_path / "state"),
-            "CLINE_HOOKS_FRONTEND": frontend,
-        },
-        capture_output=True,
-        text=True,
-        timeout=60,
-        check=False,
-    )
-    assert completed.returncode == 2
-    assert RULE_BYTES in completed.stdout + completed.stderr
 
 
 _PI_SPEC = SimpleNamespace(name="pi")

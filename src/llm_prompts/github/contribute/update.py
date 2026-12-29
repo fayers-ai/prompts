@@ -8,15 +8,12 @@ from functools import partial
 from pathlib import Path
 import shlex
 import subprocess
-import sys
 from typing import TextIO
 
 from llm_prompts.common.cli.display_name import display_name
 
 from ...config.settings import configured
 from ...git.network import with_retries
-from ...guards.review_limit import failure_note, reset_failures
-from ...guards.review_total import queue_block
 from ...tools import repos
 from ...watch.core.source import WatchError
 from ...watch.sources.github_pr import GithubPrSource
@@ -26,7 +23,6 @@ from ..pr_title import title_problem
 from ..ready_wait import (
     not_ready,
     note_pending,
-    post_local_review,
     post_review_tier,
     thread_blockers,
 )
@@ -310,11 +306,6 @@ def _ready_problem(
     """Return the first reason PR ``number`` must not be readied: its base, title or body, else an empty string."""
     if problem := base_problem(fields):
         return problem
-    reset_failures()
-    if block := queue_block(f"{owner}/{name}", str(repo), True, number):
-        return block
-    if note := failure_note():
-        print(f"warning: {note}", file=sys.stderr)
     if (title := fields.get("title")) and (problem := title_problem(repo, title)):
         return problem
     return ready_body_problem(repo, owner, name, number)
@@ -334,16 +325,12 @@ def run_ready(repo: Path, number: int, tier: str, slug: str | None = None) -> in
     if problem := _ready_problem(repo, owner, name, number, fields):
         print(f"#{number}: not marked ready ({problem})")
         return 1
-    blocked = (
-        merge_blockers(
-            fields["labels"].split(","),
-            fields["conflicts"] == "true",
-            not (failed := fields["ci"] in {"fail", "cancelled"}),
-            threads_live=True,
-        )
-        + post_local_review(repo, owner, name, number, fields.get("head", ""))
-        + (thread_blockers(f"{owner}/{name}", number))
-    )
+    blocked = merge_blockers(
+        fields["labels"].split(","),
+        fields["conflicts"] == "true",
+        not (failed := fields["ci"] in {"fail", "cancelled"}),
+        threads_live=True,
+    ) + (thread_blockers(f"{owner}/{name}", number))
     if blocked or failed:
         print(not_ready(number, blocked, fields["ci"], fields.get("failing", "")))
         return 1

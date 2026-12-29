@@ -1,24 +1,20 @@
 from __future__ import annotations
 
 from contextlib import ExitStack
-from dataclasses import dataclass, field
 import json
 import logging
-from pathlib import Path
 import subprocess
 from typing import TYPE_CHECKING, Any, cast
 from unittest.mock import MagicMock, patch
 
 from cline_hooks.core.vocabulary import PluginScope
-from cline_hooks.handlers import search_scope as search_scope_module
-from cline_hooks.handlers.search_scope import MAX_SCAN_ENTRIES
 import pytest
 
-from llm_prompts.guards.shell import shell_guards as shell_guards_module
 from llm_prompts.guards.shell.shell_guards import ShellGuardsPlugin
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+    from pathlib import Path
 
     from cline_hooks.core.plugin import HookResult
     from pydantic import JsonValue
@@ -87,70 +83,6 @@ def mocker() -> Iterator[_Mocker]:
         yield _Mocker(stack)
 
 
-FAKE_HOME = Path("/fake/home")
-
-
-@pytest.fixture
-def fake_home(monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.setenv("HOME", str(FAKE_HOME))
-    return FAKE_HOME
-
-
-@dataclass
-class FakeDirEntry:
-    name: str
-    path: str
-    is_directory: bool = False
-    is_symlink: bool = False
-
-    def is_dir(self, *, follow_symlinks: bool = True) -> bool:
-        return self.is_directory and (follow_symlinks or not self.is_symlink)
-
-
-@dataclass
-class FakeFilesystem:
-    listings: dict[str, list[FakeDirEntry]] = field(default_factory=dict)
-    gitignores: dict[str, str] = field(default_factory=dict)
-    unreadable: set[str] = field(default_factory=set)
-
-    def add_files(self, directory: str, count: int) -> str:
-        entries = self.listings.setdefault(directory, [])
-        for _ in range(count):
-            name = f"file{len(entries)}.txt"
-            entries.append(FakeDirEntry(name, f"{directory}/{name}"))
-        return directory
-
-    def add_directory(self, parent: str, name: str, *, symlink: bool = False) -> str:
-        path = f"{parent}/{name}"
-        self.listings.setdefault(parent, []).append(
-            FakeDirEntry(name, path, is_directory=True, is_symlink=symlink)
-        )
-        self.listings.setdefault(path, [])
-        return path
-
-    def scandir(self, path: str) -> Iterator[FakeDirEntry]:
-        if path in self.unreadable:
-            raise PermissionError(path)
-        if path not in self.listings:
-            raise FileNotFoundError(path)
-        return iter(self.listings[path])
-
-    def read_text(self, path: Path, **_: str) -> str:
-        if str(path) not in self.gitignores:
-            raise FileNotFoundError(path)
-        return self.gitignores[str(path)]
-
-
-@pytest.fixture
-def fake_filesystem(mocker: _Mocker) -> FakeFilesystem:
-    filesystem = FakeFilesystem()
-    mocker.patch("os.scandir", side_effect=filesystem.scandir)
-    mocker.patch_object(
-        Path, "read_text", autospec=True, side_effect=filesystem.read_text
-    )
-    return filesystem
-
-
 def _pre_shell(
     command: str,
     workspace_roots: list[str],
@@ -171,158 +103,6 @@ def _pre_shell(
 @pytest.mark.parametrize("command", UNSUPPORTED_SYNTAX)
 def test_allows_a_command_bashlex_cannot_parse(command: str) -> None:
     assert _pre_shell(command, []) is None
-
-
-class TestOversizedSearchGuard:
-    def test_blocks_a_search_of_the_home_directory(self, fake_home: Path) -> None:
-        result = _pre_shell("rg foo ~", [])
-        assert result is not None
-        assert result.block is not None
-        assert "MUST narrow" in result.block
-        assert "rg <pattern> <directory>" in result.block
-
-    @pytest.mark.parametrize(
-        ("command", "hint_shown"),
-        [("rg foo", True), ("rg --max-depth 2 foo", False)],
-    )
-    def test_depth_hint_only_when_search_has_no_depth_bound(
-        self,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-        command: str,
-        hint_shown: bool,
-    ) -> None:
-        for index in range(3):
-            (tmp_path / f"f{index}.txt").touch()
-        monkeypatch.setattr(search_scope_module, "MAX_SCAN_ENTRIES", 3)
-        result = _pre_shell(command, [str(tmp_path)])
-        assert result is not None
-        assert result.block is not None
-        assert ("or bound the depth" in result.block) is hint_shown
-
-    def test_names_the_blocked_search_step_in_a_chain(self, fake_home: Path) -> None:
-        result = _pre_shell("ls && rg foo ~", [])
-        assert result is not None
-        assert result.block is not None
-        assert result.block.startswith("Blocked step: `rg foo ~`. Nothing ran.")
-        assert "No other step ran either" in result.block.splitlines()[0]
-
-    def test_names_find_for_a_find_of_the_home_directory(self, fake_home: Path) -> None:
-        result = _pre_shell("find ~ -name foo", [])
-        assert result is not None
-        assert result.block is not None
-        assert "find <directory> -name <pattern>" in result.block
-
-    def test_allows_a_search_of_a_small_workspace(
-        self, fake_filesystem: FakeFilesystem
-    ) -> None:
-        repo = fake_filesystem.add_files("/fake/repo", 1)
-        assert _pre_shell("rg foo", [repo]) is None
-
-    def test_pathless_search_without_workspace_uses_the_process_directory(
-        self, fake_home: Path, mocker: _Mocker
-    ) -> None:
-        mocker.patch("os.getcwd", return_value=str(fake_home))
-        result = _pre_shell("rg foo", [])
-        assert result is not None
-        assert result.block is not None
-
-    @pytest.mark.parametrize(
-        ("command", "scoped"),
-        [
-            ("cd ~ && rg foo | head", "cd ~ && rg foo /fake/repo | head"),
-            ("cd ~ && grep -r foo > out", "cd ~ && grep -r foo /fake/repo > out"),
-            (
-                "cd ~ && rg a; cd / && rg b",
-                "cd ~ && rg a /fake/repo; cd / && rg b /fake/repo",
-            ),
-            ("cd ~ && find -name '*.py'", "cd ~ && find /fake/repo -name '*.py'"),
-            ("cd ~ && rg --files", "cd ~ && rg --files /fake/repo"),
-        ],
-    )
-    def test_scopes_a_pathless_search_outside_the_workspace_to_the_workspace(
-        self,
-        fake_home: Path,
-        fake_filesystem: FakeFilesystem,
-        command: str,
-        scoped: str,
-    ) -> None:
-        repo = fake_filesystem.add_files("/fake/repo", 1)
-        result = _pre_shell(
-            command, [repo], parameters={"command": command, "timeout": 5}
-        )
-        assert result is not None
-        assert result.block is None
-        assert result.updated_input == {"command": scoped, "timeout": 5}
-
-    def test_blocks_a_pathless_search_when_the_workspace_is_oversized_too(
-        self, fake_home: Path, fake_filesystem: FakeFilesystem
-    ) -> None:
-        repo = fake_filesystem.add_files("/fake/repo", MAX_SCAN_ENTRIES)
-        result = _pre_shell("cd ~ && rg foo", [repo])
-        assert result is not None
-        assert result.block is not None
-
-    def test_scopes_a_standalone_search_to_a_workspace_root_when_the_session_directory_is_oversized(
-        self, fake_home: Path, fake_filesystem: FakeFilesystem
-    ) -> None:
-        repo = fake_filesystem.add_files("/fake/repo", 1)
-        result = _pre_shell(
-            "rg foo", [str(fake_home), repo], parameters={"command": "rg foo"}
-        )
-        assert result is not None
-        assert result.updated_input == {"command": "rg foo /fake/repo"}
-
-    def test_block_lists_the_repo_source_directories(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        for name in ("src/a.py", "tests/b.py", ".github/c.yml", "README.md"):
-            (tmp_path / name).parent.mkdir(exist_ok=True)
-            (tmp_path / name).touch()
-        git = ["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@t"]
-        subprocess.run([*git, "init", "-q"], check=True)
-        subprocess.run([*git, "add", "."], check=True)
-        subprocess.run([*git, "commit", "-qm", "x"], check=True)
-        monkeypatch.setattr(search_scope_module, "MAX_SCAN_ENTRIES", 3)
-        result = _pre_shell("rg foo", [str(tmp_path)])
-        assert result is not None
-        assert result.block is not None
-        assert (
-            f"source directories: `{tmp_path / 'src'}`, `{tmp_path / 'tests'}`."
-            in result.block
-        )
-
-    def test_block_lists_small_subdirectories_when_there_is_no_repo(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        for index in range(3):
-            (tmp_path / "big").mkdir(exist_ok=True)
-            (tmp_path / "big" / f"f{index}.txt").touch()
-        (tmp_path / "small").mkdir()
-        (tmp_path / "small" / "a.txt").touch()
-        monkeypatch.setattr(search_scope_module, "MAX_SCAN_ENTRIES", 3)
-        monkeypatch.setattr(shell_guards_module, "MAX_SCAN_ENTRIES", 3)
-        result = _pre_shell("rg foo", [str(tmp_path)])
-        assert result is not None
-        assert result.block is not None
-        assert f"small enough to search: `{tmp_path / 'small'}`." in result.block
-
-    @pytest.mark.parametrize("start_directory", ["ignored", ".hidden"])
-    def test_blocks_a_search_whose_workspace_root_would_skip_the_starting_directory(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, start_directory: str
-    ) -> None:
-        subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-        (tmp_path / ".gitignore").write_text("ignored/\n")
-        start = tmp_path / start_directory
-        start.mkdir()
-        for index in range(3):
-            (start / f"file{index}.txt").touch()
-        monkeypatch.setattr(search_scope_module, "MAX_SCAN_ENTRIES", 3)
-        result = _pre_shell(
-            "rg foo", [str(start), str(tmp_path)], parameters={"command": "rg foo"}
-        )
-        assert result is not None
-        assert result.block is not None
 
 
 def _herdr_list(*linked_paths: str) -> str:

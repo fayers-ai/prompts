@@ -31,10 +31,8 @@ _ALLOWED = frozenset(
         "src/llm_prompts/guards/worktree/checkout_lock.py",
         "tests/benchmark/test_bench_variant.py",
         "tests/eta/test_report.py",
-        "tests/guards/session/test_handoff_ack.py",
         "tests/guards/test_fails_closed.py",
         "tests/guards/worktree/test_checkout_lock.py",
-        "tests/test_commit_guard.py",
         "tests/test_install.py",
         "tests/test_install_pi.py",
     }

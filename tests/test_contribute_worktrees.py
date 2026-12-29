@@ -41,9 +41,6 @@ from llm_prompts.github.contribute import (
     empty_sections_message,
     pr_title,
 )
-from llm_prompts.guards.quality_scope import SINCE_FILE
-from llm_prompts.guards.receipts import add_review, review_key
-from llm_prompts.home import state_dir
 from llm_prompts.tools import auto_update, repos, setup
 
 if TYPE_CHECKING:
@@ -141,16 +138,6 @@ class Project:
             github_api, "base_repo", lambda repo: ("o", Path(repo).name)
         )
         set_contribute(monkeypatch, "_gh_installed", lambda: True)
-        set_contribute(monkeypatch, "post_local_review", self.post_local_review)
-
-    def post_local_review(
-        self, repo: Path, owner: str, name: str, number: int
-    ) -> list[str]:
-        """Record a ``local-review`` post among the gh calls."""
-        self.state = self.load_state()
-        self.state["calls"].append(["local-review", f"{owner}/{name}", str(number)])
-        self.save_state()
-        return []
 
     @property
     def targets(self) -> list[contribute.Target]:
@@ -2365,51 +2352,6 @@ def test_a_pr_create_on_an_unindexed_branch_is_retried_then_names_the_pushed_bra
     assert (message in capsys.readouterr().out) is bool(status)
 
 
-def test_sync_opens_no_new_pr_at_the_review_limit(
-    project: Project, isolated_config_dir: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    (isolated_config_dir / "config.toml").write_text("[reviews]\nmax_in_flight = 1\n")
-    project.state["login"] = "tester"
-    project.save_state()
-    project.add_pr(7, "other")
-    project.ready_worktree("feat/a", "feat: a")
-    capsys.readouterr()
-
-    assert project.run() != 0
-    out = capsys.readouterr().out
-    assert "would push" not in out
-    assert "1 of your reviews in o/repo are open" in out
-
-    assert project.run(apply=True) != 0
-
-    assert project.gh_calls("pr", "create") == []
-    assert project.remote_branches() == []
-    out = capsys.readouterr().out
-    assert (
-        "not opened, 1 of your reviews in o/repo are open, at the limit of 1"
-        " (`max_in_flight` under `[reviews]`)" in out
-    )
-    assert "MUST NOT" not in out
-
-
-def test_sync_adopts_an_existing_pr_at_the_review_limit(
-    project: Project, isolated_config_dir: Path
-) -> None:
-    (isolated_config_dir / "config.toml").write_text("[reviews]\nmax_in_flight = 1\n")
-    project.state["login"] = "tester"
-    project.save_state()
-    project.worktree("feat/a", "feat: a")
-    git(project.repo, "push", "-q", "origin", f"feat/a:{_remote('feat/a')}")
-    project.add_pr(7, _remote("feat/a"))
-    project.run(branch="feat/a")
-    project.run(ready="feat/a")
-
-    assert project.run(apply=True) == 0
-
-    assert project.gh_calls("pr", "create") == []
-    assert [e.pr for e in project.entries()] == [7]
-
-
 def _guarded_origin_head(project: Project, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("CLINE_HOOKS_FRONTEND", "pi")
     git(
@@ -2418,26 +2360,6 @@ def _guarded_origin_head(project: Project, monkeypatch: pytest.MonkeyPatch) -> N
         "refs/remotes/origin/HEAD",
         "refs/remotes/origin/main",
     )
-
-
-def test_sync_in_a_pi_session_pushes_only_a_reviewed_diff(
-    project: Project,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    _guarded_origin_head(project, monkeypatch)
-    project.ready_worktree("feat/a", "feat: a")
-    capsys.readouterr()
-
-    assert project.run(apply=True) != 0
-
-    assert project.remote_branches() == []
-    assert "MUST run the pr-review skill" in capsys.readouterr().out
-    add_review(project.repo, review_key(project.repo, "feat/a"))
-
-    assert project.run(apply=True) == 0
-
-    assert project.remote_branches() == [_remote("feat/a")]
 
 
 def test_a_recorded_why_fills_the_pr_body_sync_opens(project: Project) -> None:
@@ -2778,27 +2700,6 @@ def test_a_push_to_a_labelled_ready_pr_without_a_review_receipt_is_not_readied(
     assert project.load_state()["prs"]["100"]["isDraft"] is True
 
 
-def test_a_push_to_a_labelled_ready_pr_readies_it_again_at_its_tier(
-    project: Project, pushed: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    project.add_pr(
-        100,
-        _remote("feat/a"),
-        isDraft=False,
-        title="feat: a",
-        labels=["review:human"],
-    )
-    _amend(project, pushed, "fix: a")
-    _guarded_origin_head(project, monkeypatch)
-    add_review(project.repo, review_key(project.repo, "feat/a"))
-
-    assert project.run(apply=True) == 0
-
-    calls = project.load_state()["calls"]
-    assert ["pr", "edit", "100", "--add-label", "review:human"] in calls
-    assert project.load_state()["prs"]["100"]["isDraft"] is False
-
-
 def test_a_reviewed_push_to_a_ready_pr_readies_it_again(
     project: Project, pushed: Path
 ) -> None:
@@ -2832,7 +2733,6 @@ def test_a_reviewed_sync_opens_its_pr_ready_for_review(
     calls = project.load_state()["calls"]
     label = calls.index(["pr", "edit", "100", "--add-label", "review:agent"])
     assert calls.index(["pr", "ready", "100"]) > label
-    assert calls.index(["local-review", "o/repo", "100"]) < label
     assert "feat/a: pushed, opened PR #100 ready for review" in (
         capsys.readouterr().out
     )
@@ -2865,7 +2765,6 @@ def test_a_reviewed_sync_labels_an_adopted_pr_and_readies_only_a_draft(
 
     calls = project.load_state()["calls"]
     assert ["pr", "edit", "7", "--add-label", "review:agent"] in calls
-    assert ["local-review", "o/repo", "7"] in calls
     assert (["pr", "ready", "7"] in calls) == is_draft
 
 
@@ -3074,38 +2973,6 @@ def test_a_branch_sending_a_listed_name_to_a_public_remote_is_not_pushed(
     assert "feat/a: not pushed, MUST NOT push to the public remote" in (
         capsys.readouterr().out
     )
-
-
-def test_a_branch_that_fills_a_folder_to_the_file_limit_is_not_pushed(
-    project: Project, isolated_config_dir: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    (isolated_config_dir / "config.toml").write_text(
-        "[quality]\nenabled = true\nagent_gate = true\n", encoding="utf-8"
-    )
-    marker = state_dir(SINCE_FILE)
-    marker.parent.mkdir(parents=True, exist_ok=True)
-    marker.write_text("0", encoding="utf-8")
-    (project.repo / "docs").mkdir()
-    for index in range(8):
-        (project.repo / "docs" / f"d{index}.md").write_text("d\n", encoding="utf-8")
-    git(project.repo, "add", "docs")
-    git(project.repo, "commit", "-q", "-m", "chore: docs")
-    git(project.repo, "push", "-q", "origin", "main")
-    path = project.worktree("feat/a")
-    (path / "pkg").mkdir()
-    for index in range(8):
-        (path / "pkg" / f"m{index}.py").write_text(f"X = {index}\n", encoding="utf-8")
-    git(path, "add", "pkg")
-    git(path, "commit", "-q", "-m", "feat: a")
-    project.run(branch="feat/a")
-    project.run(ready="feat/a")
-
-    assert project.run(apply=True) == 1
-
-    out = capsys.readouterr().out
-    assert project.remote_branches() == []
-    assert "feat/a: not pushed, MUST fix these code-quality findings" in out
-    assert "pkg: folder has 8 files" in out
 
 
 def test_just_runs_on_a_clean_checkout_of_the_tip_then_bench_diff_against_the_base(

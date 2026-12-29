@@ -33,7 +33,6 @@ from jinja2 import (
 )
 
 from .. import frontends
-from ..guards.edits.file_structure import MAX_FILES_PER_FOLDER
 from ..home import user_home
 from ..tools import repos
 from .core.features import build_features
@@ -366,7 +365,6 @@ _JINJA_ENV.globals.update(
     has_command=_has_command,
     setting=_setting,
     env_set=env_set,
-    max_files_per_folder=MAX_FILES_PER_FOLDER,
     repo_url=repos.repo_url,
     ci_url=repos.ci_url,
     ci_repo=repos.CI_REPO,

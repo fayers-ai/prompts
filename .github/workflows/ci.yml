@@ -168,7 +168,6 @@ jobs:
         tests/guards/test_fails_closed.py
         tests/install/test_claude_env.py
         tests/test_config_edit.py
-        tests/test_full_read.py
         tests/test_home.py
         tests/test_install_agents.py
         tests/test_install_antigravity.py

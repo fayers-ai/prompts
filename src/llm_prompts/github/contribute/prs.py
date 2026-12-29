@@ -9,12 +9,9 @@ from pathlib import Path
 import shlex
 import shutil
 import subprocess
-import sys
 import tempfile
 
 from ...git.network import raise_showing_stderr, with_retries
-from ...guards.commit.gate_run import _run_fingerprint, _run_key
-from ...guards.receipts import ReceiptStore
 from .. import api as github_api
 from ..state.pull_requests import PrState as PrState
 from .body import open_pr, pr_body, pr_template
@@ -67,45 +64,6 @@ def _open_pr_number(repo: Path, branch: str) -> int | None:
         return _pr_number_of(repo, branch)
     except (subprocess.CalledProcessError, ValueError):
         return None
-
-
-def _review_limit_block(repo: Path, branch: str) -> str | None:
-    """Return why no new PR for ``branch`` may open while the user's open PRs in ``repo`` reach the review limit."""
-    from ...guards.review_limit import (
-        failure_note,
-        limit_block,
-        open_pr_count,
-        reset_failures,
-    )
-    from ...guards.review_total import queue_block, total_block
-
-    scope = "/".join(github_api.base_repo(repo))
-    reset_failures()
-    count = open_pr_count(str(repo), scope)
-    block = (
-        limit_block(scope, str(repo), count, brief=True) if count is not None else None
-    ) or (
-        total_block(scope, str(repo), brief=True)
-        or queue_block(scope, str(repo), brief=True)
-    )
-    if not block and (note := failure_note()):
-        print(f"warning: {note}", file=sys.stderr)
-    return block if block and _open_pr_number(repo, branch) is None else None
-
-
-def _review_block(repo: Path, branch: str) -> str | None:
-    """Return why ``branch`` may not be pushed from a pi session while its diff has no clean review."""
-    from ...guards.gate import guards_active
-    from ...guards.push.review_block import review_block
-    from ...guards.receipts import gate_label, reviewed, shell_session
-
-    session = shell_session()
-    unreviewed = guards_active() and not reviewed(repo, branch, session)
-    return (
-        review_block("the push", gate_label(repo), repo, branch, session)
-        if unreviewed
-        else None
-    )
 
 
 def _open_pr(
@@ -165,9 +123,7 @@ def check_tip(repo: Path, tip: str, base: str) -> str | None:
     """Run the repo's CI checks on a fresh clone of ``tip``, and return the first failing command with its output tail, or None.
 
     The clone sits apart from the repo's other checkouts, so a justfile finds no
-    sibling checkout to install as editable. A tip with no justfile passes. A tip
-    whose tree holds a fresh passing receipt for `just` skips that step, and the
-    installs too where nothing else runs.
+    sibling checkout to install as editable. A tip with no justfile passes.
     """
     base_sha = _git("rev-parse", base, repo=repo)
     env = {k: v for k, v in os.environ.items() if k not in _DEV_ENV_VARS}
@@ -185,17 +141,7 @@ def check_tip(repo: Path, tip: str, base: str) -> str | None:
         _git("checkout", "--quiet", "--detach", tip, repo=checkout)
         if not any((checkout / name).exists() for name in _JUSTFILES):
             return None
-        tested = ReceiptStore().fresh(
-            repo,
-            _run_fingerprint(checkout, tip),
-            _run_key(repo, str(repo), ["just"]),
-        )
-        commands = _check_commands(checkout, base_sha)
-        if tested and commands[-1] == ["just"]:
-            return None
-        for argv in commands:
-            if tested and argv == ["just"]:
-                continue
+        for argv in _check_commands(checkout, base_sha):
             if shutil.which(argv[0]) is None:
                 return f"`{argv[0]}` is not installed. Install it to run the repo's checks."
             try:

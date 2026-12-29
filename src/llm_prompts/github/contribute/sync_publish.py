@@ -33,8 +33,6 @@ from .issue.branch import branch_issues
 from .models import _LEFTOVER_COMMENT, Commit
 from .prs import (
     _open_pr_number,
-    _review_block,
-    _review_limit_block,
 )
 from .sync_push import _SyncPush
 from .tips import _diff_of
@@ -178,10 +176,6 @@ class _SyncPublish(_SyncPush):
             action = "push"
         else:
             action = ""
-        unreviewed = action and _review_block(self.repo, entry.branch)
-        if unreviewed:
-            self.fail(entry, f"not pushed, {unreviewed}")
-            return None
         return action
 
     def _can_open(self, entry: WorktreeEntry, waiting: Link | None, tip: str) -> bool:
@@ -201,10 +195,7 @@ class _SyncPublish(_SyncPush):
         if pr is not None and pr.state != "OPEN":
             self.say(entry, f"PR #{entry.pr} is {pr.state.lower()}; left alone")
             return True
-        block = _review_limit_block(self.repo, name) if entry.pr is None else None
-        if block:
-            self.fail(entry, f"not opened, {block}")
-        return bool(block)
+        return False
 
     def rebase(self, entry: WorktreeEntry) -> str:
         """Rebase ``entry``'s branch onto the base in a scratch worktree, move its worktree there keeping uncommitted edits, and return the new tip, or "" after a step that stopped."""

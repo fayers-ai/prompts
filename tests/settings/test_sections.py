@@ -44,16 +44,7 @@ def test_settings_are_grouped_into_sections(isolated_config_dir: Path) -> None:
     assert sorted(key for keys in found.values() for key in keys) == sorted(
         f"{setting.table}.{setting.key}" for setting in SETTINGS
     )
-    assert found["Code quality"] == [
-        f"quality.{key}"
-        for key in (
-            "enabled",
-            "agent_gate",
-            "max_file_lines",
-            "max_function_size",
-            "max_complexity",
-        )
-    ]
+    assert found["Agents"] == ["session.plugin_skills", "session.code_mode"]
 
 
 def test_a_tools_nested_table_is_its_own_section(

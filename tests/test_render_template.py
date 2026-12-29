@@ -15,7 +15,6 @@ from jinja2 import TemplateSyntaxError
 from fai_core import Frontend, FrontendCapability, InstallKind, ToolRole
 from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
 from llm_prompts import frontends, install
-from llm_prompts.guards.edits.file_structure import MAX_FILES_PER_FOLDER
 from llm_prompts.render.placeholder.unreplaced import find_unreplaced_variables
 from llm_prompts.render.template import (
     _JINJA_ENV,
@@ -125,11 +124,6 @@ class TestSubstituteVariables:
 
         assert substitute_variables(template, {"AGENT": agent}) == expected
 
-    def test_max_files_per_folder_reads_the_file_structure_limit(self) -> None:
-        assert substitute_variables("{{ max_files_per_folder }}", {}) == str(
-            MAX_FILES_PER_FOLDER
-        )
-
     def test_repo_urls_read_the_registry(self) -> None:
         assert (
             substitute_variables(
@@ -166,17 +160,6 @@ class TestSubstituteVariables:
         assert {*repos.TOOLS, "@gotgenes/pi-permission-system", *overlay_names} <= {
             *names
         }
-
-    def test_review_instructions_copy_states_the_file_structure_limit(self) -> None:
-        instructions = (
-            Path(__file__).resolve().parents[1]
-            / ".github/instructions/review.instructions.md"
-        ).read_text(encoding="utf-8")
-
-        assert (
-            f"folder from {MAX_FILES_PER_FOLDER - 1} to {MAX_FILES_PER_FOLDER} files"
-            in instructions
-        ), f"Update .github/instructions/review.instructions.md in {repos.CI_REPO}."
 
     @pytest.mark.parametrize(
         ("config", "expected"), [("", ""), ("[design]\nadr_review = true\n", "on\n")]

@@ -27,7 +27,6 @@ from ..benchmark.scenarios.checks.judge import (
 from ..benchmark.types import Agent
 from ..common import telemetry
 from ..git.network import run_with_retries
-from ..guards.receipts import add_clean_review, review_key
 from ..size import guard as size_guard
 from . import api as github_api
 from .review.brief import brief
@@ -305,10 +304,6 @@ def review_and_fix(
         rounds += 1
         if not after_fix():
             break
-    if clean:
-        add_clean_review(
-            path, review_key(path), {"reviewer": f"{harness} {agent.judge_model}"}
-        )
     if clean and rounds:
         _push(path, branch)
         _print_pushed(path, number, branch, start)

@@ -49,8 +49,6 @@ def _review(harness: type[Pi | ClaudeCode]) -> MagicMock:
         patch("llm_prompts.github.pr._ask", asked),
         patch("llm_prompts.github.pr._commit_fixes", return_value=True),
         patch("llm_prompts.github.pr._push"),
-        patch("llm_prompts.github.pr.review_key", return_value="fixed diff"),
-        patch("llm_prompts.github.pr.add_clean_review"),
         patch("llm_prompts.github.pr._print_pushed"),
     ):
         pr.review_and_fix(Path("/wt"), 7, "feat/x", "origin/main", lambda: True)

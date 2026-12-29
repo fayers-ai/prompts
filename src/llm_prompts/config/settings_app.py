@@ -6,7 +6,7 @@ import copy
 import dataclasses
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any, ClassVar, cast
+from typing import Any, ClassVar
 
 import tomlkit
 from rich.text import Text
@@ -59,9 +59,6 @@ def _table(config: dict[str, Any], name: str) -> dict[str, Any]:
     return table if isinstance(table, dict) else {}
 
 
-Repos = dict[str, int]
-
-
 def _doc_table(doc: dict[str, Any], name: str) -> dict[str, Any]:
     """Return the table called ``name`` in ``doc``, adding it when missing.
 
@@ -79,14 +76,13 @@ def _doc_table(doc: dict[str, Any], name: str) -> dict[str, Any]:
 def _edited(
     loaded: LoadedConfig,
     edits: dict[Setting, Value],
-    repos: Repos | None,
     entries: dict[str, list[Row]],
     projects: tuple[Projects, Projects],
 ) -> TOMLDocument:
     """Return a copy of the loaded document with each edit applied.
 
-    A setting edited to None is removed. ``repos``, when given, replaces
-    ``reviews.repos``. ``entries`` replaces the rows of each table it names.
+    A setting edited to None is removed. ``entries`` replaces the rows of each
+    table it names.
     ``projects`` holds the loaded and edited ``[projects]`` settings.
 
     Raises:
@@ -99,17 +95,6 @@ def _edited(
             table.pop(setting.key, None)
         else:
             table[setting.key] = new
-    if repos is not None:
-        reviews = _doc_table(doc, "reviews")
-        if not repos:
-            reviews.pop("repos", None)
-        else:
-            limits = _doc_table(reviews, "repos")
-            for scope in [scope for scope in limits if scope not in repos]:
-                del limits[scope]
-            for scope, limit in repos.items():
-                if limits.get(scope) != limit:
-                    limits[scope] = limit
     for name, rows in entries.items():
         apply_rows(doc, name, rows)
     apply_projects(doc, *projects)
@@ -233,7 +218,7 @@ def _tool_text(setting: ToolSetting, value: Any) -> str:
 class Item:
     """What one line of the settings tree shows and edits.
 
-    ``kind`` is group, section, setting, repos, repo, table, entry, field, tool or info.
+    ``kind`` is group, section, setting, table, entry, field, tool or info.
     """
 
     kind: str
@@ -255,8 +240,8 @@ class Item:
 
 
 KEY_WIDTH = 40
-EDITABLE = {"setting", "override", "repo", "field", "tool"}
-LISTS = {"repos": "owner/repo or owner", PROJECTS: PATH_HINT}
+EDITABLE = {"setting", "override", "field", "tool"}
+LISTS = {PROJECTS: PATH_HINT}
 
 
 class SettingsTree(Tree[Item]):
@@ -299,9 +284,6 @@ class SettingsApp(App[bool]):
             for setting in SETTINGS
         }
         self._own = dict(self._initial_own)
-        repos = _table(config, "reviews").get("repos")
-        self._initial_repos: Repos = dict(repos) if isinstance(repos, dict) else {}
-        self._repos = dict(self._initial_repos)
         self._initial_projects = project_settings(config)
         self._projects = {p: dict(v) for p, v in self._initial_projects.items()}
         self._initial_rows = {
@@ -351,17 +333,6 @@ class SettingsApp(App[bool]):
                         help=setting.description,
                     ),
                 )
-        self._fill_repos(
-            own.add(
-                "",
-                Item(
-                    "repos",
-                    "reviews.repos",
-                    help="Review limits for single repos. a adds a repo.",
-                ),
-                expand=True,
-            )
-        )
         help = "Settings for every file and folder under a path. a adds a path."
         self._fill_projects(own.add("", Item(PROJECTS, PROJECTS, help=help)))
         for table in ENTRY_FIELDS:
@@ -420,14 +391,6 @@ class SettingsApp(App[bool]):
         self.query_one("#editor").display = False
         self._relabel()
 
-    def _fill_repos(self, node: TreeNode[Item]) -> None:
-        node.remove_children()
-        for scope in self._repos:
-            node.add_leaf(
-                "",
-                Item("repo", scope, help="Review limit for this repo. d removes it."),
-            )
-
     def _fill_projects(self, node: TreeNode[Item]) -> None:
         node.remove_children()
         for path in self._projects:
@@ -485,16 +448,12 @@ class SettingsApp(App[bool]):
         if item.setting:
             value = self._values(item).get(item.setting)
             return "" if value is None else plain(value)
-        if item.kind == "repo":
-            return str(self._repos[item.name])
         if item.entry_field:
             return item.texts[item.entry_field.key]
         return self._tool_values.get(item.tool_id, "")
 
     def _value(self, item: Item) -> str:
         """Return the text the line shows after its key."""
-        if item.kind == "repos":
-            return "" if self._repos else "none"
         if item.kind == PROJECTS:
             return "" if self._projects else "none"
         if item.kind == "table":
@@ -502,7 +461,7 @@ class SettingsApp(App[bool]):
         if item.kind not in EDITABLE:
             return ""
         text = self._text(item)
-        if text or item.kind == "repo":
+        if text:
             return text
         if item.setting:
             kind = "global" if item.kind == "override" else "default"
@@ -523,12 +482,8 @@ class SettingsApp(App[bool]):
             before = (self._initial_rows[item.table] or [])[row[0]][1]
             keys = [item.entry_field.key] if item.entry_field else list(before)
             return any(item.texts[key].strip() != before[key] for key in keys)
-        if item.kind == "repos":
-            return self._repos != self._initial_repos
         if item.kind == "table":
             return self._rows[item.table] != self._initial_rows[item.table]
-        if item.kind == "repo":
-            return self._initial_repos.get(item.name) != self._repos[item.name]
         if item.setting:
             return self._values(item).get(item.setting) != self._values(
                 item, initial=True
@@ -544,11 +499,9 @@ class SettingsApp(App[bool]):
         return False
 
     def _removed(self) -> int:
-        """Return how many repos and entries of the loaded file were removed."""
-        repos = sum(scope not in self._repos for scope in self._initial_repos) + sum(
-            path not in self._projects for path in self._initial_projects
-        )
-        return repos + sum(
+        """Return how many projects and entries of the loaded file were removed."""
+        projects = sum(path not in self._projects for path in self._initial_projects)
+        return projects + sum(
             len(self._initial_rows[table] or [])
             - sum(origin is not None for origin, _ in self._rows[table] or [])
             for table in ENTRY_FIELDS
@@ -646,13 +599,6 @@ class SettingsApp(App[bool]):
                 self._fill_projects(node)
                 node.expand()
                 self.query_one(SettingsTree).move_cursor(node.children[-1].expand())
-        elif item.kind == "repo":
-            try:
-                self._repos[item.name] = int(text)
-            except ValueError:
-                raise ValueError(f"{item.name} must be a whole number") from None
-        elif item.kind == "repos":
-            self._add_repo(item, text)
         elif item.entry_field:
             item.texts[item.entry_field.key] = text
         elif item.tool and text:
@@ -665,26 +611,6 @@ class SettingsApp(App[bool]):
                 raise ValueError(f"{prefix}: {error}") from None
         if item.tool:
             self._tool_values[item.tool_id] = text
-
-    def _add_repo(self, repos: Item, scope: str) -> None:
-        """Add ``scope`` to the review limits with the global limit, and move the cursor to it.
-
-        Raises:
-            ValueError: When ``scope`` is empty or already listed.
-        """
-        if not scope or scope in self._repos:
-            raise ValueError(
-                "Enter a repo that is not listed yet, as owner/repo or owner"
-            )
-        limit = next(s for s in SETTINGS if s.key == "max_in_flight")
-        value = self._own[limit]
-        self._repos[scope] = (
-            value if isinstance(value, int) else cast("int", limit.default)
-        )
-        node = self._find(repos)
-        if node is not None:
-            self._fill_repos(node)
-            self.query_one(SettingsTree).move_cursor(node.children[-1])
 
     def _commit(self) -> bool:
         """Store the open editor's text, or show why it cannot be stored.
@@ -757,11 +683,9 @@ class SettingsApp(App[bool]):
         item = node.data if node else None
         if node is None or item is None:
             return
-        if item.kind in ("repo", "entry", "project"):
+        if item.kind in ("entry", "project"):
             if item.kind == "project":
                 del self._projects[item.name]
-            elif item.kind == "repo":
-                del self._repos[item.name]
             elif (row := self._origin(item)) is not None:
                 (self._rows[item.table] or []).remove(row)
             parent = node.parent
@@ -845,7 +769,6 @@ class SettingsApp(App[bool]):
         if not self._commit():
             return
         edits = self._edits()
-        repos = None if self._repos == self._initial_repos else self._repos
         entries = {
             table: rows
             for table, rows in self._rows.items()
@@ -853,15 +776,12 @@ class SettingsApp(App[bool]):
         }
         projects = (self._initial_projects, self._projects)
         try:
-            doc = _edited(self._loaded, edits, repos, entries, projects)
+            doc = _edited(self._loaded, edits, entries, projects)
             tool_changes, tool_saves = self._tool_saves()
         except (TypeError, ValueError) as error:
             self._say(str(error), error=True)
             return
         changes = [_describe(setting, value) for setting, value in edits.items()]
-        if repos is not None:
-            limits = ", ".join(f"{scope}={limit}" for scope, limit in repos.items())
-            changes.append(f"reviews.repos = {limits or 'none'}")
         for table, rows in entries.items():
             changes += describe_rows(table, self._initial_rows[table] or [], rows)
         project_edits = project_changes(*projects)

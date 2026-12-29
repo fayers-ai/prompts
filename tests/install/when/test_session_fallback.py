@@ -33,7 +33,7 @@ _RULES = {
         "session_fallback: install\n"
         "---\n"
         "\n"
-        '{% if setting("quality.enabled") %}\n'
+        '{% if setting("design.adr_review") %}\n'
         "# Maintenance mode\n"
         "\n"
         '{% if "cwd" not in frontend.condition_kinds '
@@ -64,7 +64,7 @@ def _install(
 
 def _enable_maintenance(config_dir: Path) -> None:
     (config_dir / "config.toml").write_text(
-        '[quality]\nenabled = true\n[work]\ncomment_prefix = "~/maint"\n',
+        '[design]\nadr_review = true\n[work]\ncomment_prefix = "~/maint"\n',
         encoding="utf-8",
     )
 

@@ -10,10 +10,7 @@ from typing import TYPE_CHECKING
 from cline_hooks.core.plugin import HookResult
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
     from pathlib import Path
-
-    from cline_hooks.handlers.commands import ParsedCommand
 
 
 def undraft_branch(toplevel: Path, branch: str) -> HookResult | None:
@@ -47,36 +44,3 @@ def undraft_branch(toplevel: Path, branch: str) -> HookResult | None:
         " Ready it again with contribute ready."
     )
     return HookResult(notes=[note])
-
-
-def undraft_result(command: ParsedCommand, cwd: str) -> HookResult | None:
-    """Make the ready PR of a branch that `git push` targets a draft."""
-    from llm_prompts.guards.commit.base import _repo
-    from llm_prompts.guards.commit.pushing import _push_refspecs, _push_target
-    from llm_prompts.guards.commit.worktree import _git_out
-    from llm_prompts.guards.git_directory import git_directory, subcommand_at
-
-    words = command.words
-    if (
-        command.name != "git"
-        or words[subcommand_at(words) :][:1] != ["push"]
-        or {"-n", "--dry-run"} & set(words)
-        or not (repo := _repo(git_directory([command], 0, [cwd])))
-    ):
-        return None
-    specs = _push_refspecs(repo[0], words)[1]
-    if {"--all", "--branches", "--mirror"} & set(words):
-        specs = (
-            _git_out(repo[0], "for-each-ref", "--format=%(refname:short)", "refs/heads")
-            or ""
-        ).split()
-    targets = (t[1] for spec in specs if (t := _push_target(repo[0], spec)))
-    return merge_results(undraft_branch(repo[0], b) for b in targets)
-
-
-def merge_results(results: Iterable[HookResult | None]) -> HookResult | None:
-    """Join the notes of ``results`` and keep the first block."""
-    found = [result for result in results if result]
-    block = next((result.block for result in found if result.block), None)
-    notes = [note for result in found for note in result.notes]
-    return HookResult(notes=notes, block=block) if found else None

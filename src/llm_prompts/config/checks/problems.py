@@ -27,16 +27,6 @@ def _count_errors(config: dict[str, Any]) -> list[str]:
     return errors
 
 
-def _afk_factor_errors(config: dict[str, Any]) -> list[str]:
-    table = config.get("afk")
-    if not isinstance(table, dict) or "limit_factor" not in table:
-        return []
-    factor = table["limit_factor"]
-    if isinstance(factor, bool) or not isinstance(factor, (int, float)) or factor <= 0:
-        return [f"afk.limit_factor must be a number above 0, got {factor}"]
-    return []
-
-
 def config_problems(config: dict[str, Any]) -> list[str]:
     """Return every problem in a parsed config that the settings command reports."""
     return (
@@ -46,6 +36,5 @@ def config_problems(config: dict[str, Any]) -> list[str]:
             [f"{s.table}.{s.key}" for s in SETTINGS if isinstance(s.default, tuple)],
             config,
         )
-        + _afk_factor_errors(config)
         + project_errors(config)
     )

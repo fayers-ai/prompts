@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import re
-import subprocess
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -125,13 +124,11 @@ def run_open(
 
     drain_open_queue()
     checkout = checkout_of(slug)
-    return _open_branch(QueuedOpen(slug, str(checkout), "", why, title, tuple(closes)))[
-        0
-    ]
+    return _open_branch(QueuedOpen(slug, str(checkout), "", why, title, tuple(closes)))
 
 
 def drain_open_queue() -> None:
-    """Open each branch the open-PR limit refused earlier, in record order, until one is refused again."""
+    """Open each branch the open-PR limit refused earlier, in record order."""
     from . import contribute
     from .contribute import open_queue
 
@@ -142,9 +139,7 @@ def drain_open_queue() -> None:
         ):
             open_queue.remove(item)
             continue
-        code, queued = _open_branch(item, queue=False)
-        if queued:
-            return
+        code = _open_branch(item)
         open_queue.remove(item)
         if code:
             print(
@@ -153,8 +148,8 @@ def drain_open_queue() -> None:
             )
 
 
-def _open_branch(item: QueuedOpen, *, queue: bool = True) -> tuple[int, bool]:
-    """Open the branch checked out at ``item.checkout``. Return the exit code and whether the limit refused it (queued when ``queue``)."""
+def _open_branch(item: QueuedOpen) -> int:
+    """Open the branch checked out at ``item.checkout``. Return the exit code."""
     from . import contribute
 
     checkout, why, closes = Path(item.checkout), item.why, item.closes
@@ -163,7 +158,7 @@ def _open_branch(item: QueuedOpen, *, queue: bool = True) -> tuple[int, bool]:
     remote, default = base.split("/", 1)
     if branch in ("", default):
         print(f"open: check out a branch other than {default}.", file=sys.stderr)
-        return 1, False
+        return 1
     contribute.fetch_base(checkout, remote)
     log = contribute._git(
         "log", "--reverse", "--format=%H%x09%s", f"{base}..HEAD", repo=checkout
@@ -174,47 +169,33 @@ def _open_branch(item: QueuedOpen, *, queue: bool = True) -> tuple[int, bool]:
     ]
     if not commits:
         print(f"open: {branch} has no commits over {base}.", file=sys.stderr)
-        return 1, False
+        return 1
     try:
         template = pr_template_or_empty(checkout, base)
         body = contribute.pr_body(template, commits, why=why, closes=closes)
         report = body_report(checkout, base, template, body)
     except contribute.PrBodyCheckError as error:
         print(f"open: {error}", file=sys.stderr)
-        return 1, False
-    limit = contribute._review_limit_block(checkout, branch)
+        return 1
     blocks = [
         *report.problems,
         title_problem(checkout, item.title or contribute.pr_title(commits)),
         _stacked_block(checkout, remote, base),
-        contribute._review_block(checkout, branch),
-        _push_gate_block(checkout, branch, base, remote),
-        limit,
+        _push_gate_block(checkout, branch, remote),
     ]
     if any(blocks):
         print(
             *(f"open: {block}" for block in blocks if block), sep="\n", file=sys.stderr
         )
-        if limit and not any(blocks[:-1]):
-            if queue:
-                _queue_open(item._replace(branch=branch))
-            return 1, True
-        return 1, False
-    return _publish(item, branch, base, commits, body), False
+        return 1
+    return _publish(item, branch, base, commits, body)
 
 
-def _push_gate_block(checkout: Path, branch: str, base: str, remote: str) -> str | None:
-    """Return the leak-name or code-quality block that a shell push of ``branch`` would get, else None."""
+def _push_gate_block(checkout: Path, branch: str, remote: str) -> str | None:
+    """Return the leak-name block that a shell push of ``branch`` would get, else None."""
     from ..guards.push.contribute import branch_refspec, push_block
-    from . import contribute
 
-    return push_block(
-        checkout,
-        contribute._git("rev-parse", "HEAD", repo=checkout),
-        base,
-        remote,
-        branch_refspec(branch, branch),
-    )
+    return push_block(checkout, remote, branch_refspec(branch, branch))
 
 
 def _stacked_block(checkout: Path, remote: str, base: str) -> str | None:
@@ -285,32 +266,6 @@ def _publish(
     print(f"#{number}: {'already open' if existed else 'opened as a draft'}")
     _record_opened(checkout, branch, number, why)
     return 0
-
-
-def _queue_open(item: QueuedOpen) -> None:
-    """Push the branch of ``item`` and record it, so a later ``contribute open`` opens it once the limit allows."""
-    from . import contribute
-    from .contribute import open_queue
-
-    try:
-        contribute._git_network(
-            "push",
-            "--set-upstream",
-            f"--force-with-lease={item.branch}",
-            "origin",
-            f"HEAD:{item.branch}",
-            repo=Path(item.checkout),
-        )
-    except subprocess.CalledProcessError as error:
-        print(
-            f"open: not pushed ({contribute.first_stderr_line(error)})",
-            file=sys.stderr,
-        )
-    open_queue.enqueue(item)
-    print(
-        f"open: queued {item.branch}. The next `contribute open` opens it once the limit allows.",
-        file=sys.stderr,
-    )
 
 
 def _record_opened(checkout: Path, branch: str, number: int, why: str) -> None:

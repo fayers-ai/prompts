@@ -7,12 +7,8 @@ import subprocess
 import sys
 from typing import TYPE_CHECKING, Any, NamedTuple, cast
 
-from cline_hooks.quality.file_length import MAX_FILE_LINES
-
 from .. import telemetry_core
 from ..common.exit_reason import ExitReason
-from ..guards.review_limit import DEFAULT_LIMIT
-from ..guards.review_total import TOTAL_SETTINGS
 from ..tools.setup import config_path, read_config, redact_credentials
 from .projects import PROJECTS, project_entries, project_value
 from .tables.contribute import CONTRIBUTE_SETTINGS
@@ -61,19 +57,6 @@ SETTINGS = (
     ),
     Setting("telemetry", "enabled", True, "Send anonymous usage events."),
     Setting(
-        "reviews",
-        "max_in_flight",
-        DEFAULT_LIMIT,
-        "Block gh pr create once you have this many open PRs in a repo.",
-        per_project=True,
-    ),
-    Setting(
-        "reviews",
-        "require_local_review",
-        True,
-        "In a session whose guards run, refuse contribute ready while no clean pr-review covers the PR head.",
-    ),
-    Setting(
         "contribute",
         "keep_up_to_date",
         False,
@@ -81,7 +64,6 @@ SETTINGS = (
         per_project=True,
     ),
     *starmap(Setting, CONTRIBUTE_SETTINGS),
-    *starmap(Setting, TOTAL_SETTINGS),
     Setting("benchmark", "jobs", DEFAULT_JOBS, "Benchmark cells to run in parallel."),
     Setting(
         "design",
@@ -89,41 +71,6 @@ SETTINGS = (
         False,
         "Require an ADR, reviewed by a human, for each large design decision.",
         rendered=True,
-    ),
-    Setting(
-        "quality",
-        "enabled",
-        False,
-        "Check LLM-written code against the code rules in repos created after you turn this on, and in repos listed true under [quality.repos].",
-        per_project=True,
-    ),
-    Setting(
-        "quality",
-        "agent_gate",
-        False,
-        "Block git push while the branch's changes have code-quality findings.",
-        per_project=True,
-    ),
-    Setting(
-        "quality",
-        "max_file_lines",
-        MAX_FILE_LINES,
-        "Longest file the code-quality checks allow in changed code.",
-        per_project=True,
-    ),
-    Setting(
-        "quality",
-        "max_function_size",
-        50,
-        "Largest function the code-quality checks allow where the repo sets no limit. Lines for JavaScript and TypeScript, statements for Python.",
-        per_project=True,
-    ),
-    Setting(
-        "quality",
-        "max_complexity",
-        10,
-        "Highest cyclomatic complexity the code-quality checks allow where the repo sets no limit.",
-        per_project=True,
     ),
     Setting(
         "work",
@@ -176,19 +123,6 @@ SETTINGS = (
         rendered=False,
     ),
     Setting(
-        "scope",
-        "managed",
-        (),
-        "Tool names, besides the ones this setup ships, that a core prompt may name. A write under src/llm_prompts/prompts/ that names an MCP server or npm package outside both is blocked.",
-    ),
-    Setting(
-        "afk",
-        "limit_factor",
-        1.0,
-        "Number to multiply the fork and review limits by while a pi session is AFK, rounded down to at least 1. Above 1 raises the limits and below 1 lowers them.",
-        rendered=True,
-    ),
-    Setting(
         "session",
         "plugin_skills",
         True,
@@ -206,15 +140,12 @@ SETTINGS = (
 SECTIONS = {
     "General": ("update", "telemetry", "design"),
     "Reviews and work": (
-        "reviews",
         "contribute",
         "work",
         "eta",
-        "afk",
         "benchmark",
     ),
-    "Code quality": ("quality",),
-    "Agents": ("session", "scope"),
+    "Agents": ("session",),
 }
 """The settings editor's sections, each with the config tables whose settings it shows."""
 
@@ -320,11 +251,6 @@ def report(config: dict[str, Any]) -> list[str]:
             lines.append(f"{name} = {toml_value(table[setting.key])}")
         else:
             lines.append(f"{name} = {toml_value(setting.default)} (default)")
-        if name == "reviews.max_in_flight" and isinstance(table.get("repos"), dict):
-            lines.extend(
-                f"reviews.repos.{scope} = {toml_value(limit)}"
-                for scope, limit in table["repos"].items()
-            )
     return [
         *lines,
         *(

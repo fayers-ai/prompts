@@ -37,7 +37,7 @@ def test_check_prints_values_with_defaults(
     _write_config(
         isolated_config_dir,
         '[[tools]]\nname = "llm-prompts"\nsource = "https://github.com/example/a.git"\n'
-        '[update]\nauto = false\n[reviews.repos]\n"example/a" = 2\n'
+        "[update]\nauto = false\n"
         '[pi]\nruntime = "node"\n[work.repos]\n"example/b" = 9\n',
     )
 
@@ -54,21 +54,10 @@ def test_check_prints_values_with_defaults(
         "update.auto = false\n"
         "update.channel = latest (default)\n"
         "telemetry.enabled = true (default)\n"
-        "reviews.max_in_flight = 5 (default)\n"
-        "reviews.repos.example/a = 2\n"
-        "reviews.require_local_review = true (default)\n"
         "contribute.keep_up_to_date = false (default)\n"
         "contribute.issue_branch_pattern = (?:^|/)issue-(\\d+)(?:$|[-/]) (default)\n"
-        "reviews.max_in_flight_total = 0 (default)\n"
-        "reviews.total_repos = [] (default)\n"
-        "reviews.max_queued = 0 (default)\n"
         "benchmark.jobs = 4 (default)\n"
         "design.adr_review = false (default)\n"
-        "quality.enabled = false (default)\n"
-        "quality.agent_gate = false (default)\n"
-        "quality.max_file_lines = 400 (default)\n"
-        "quality.max_function_size = 50 (default)\n"
-        "quality.max_complexity = 10 (default)\n"
         "work.max_in_flight = 3 (default)\n"
         "work.own_repos = [] (default)\n"
         "eta.record_task_text = false (default)\n"
@@ -76,8 +65,6 @@ def test_check_prints_values_with_defaults(
         "work.comment_prefix =  (default)\n"
         "work.comment_prefix_repos = [] (default)\n"
         "work.eyes_reaction = false (default)\n"
-        "scope.managed = [] (default)\n"
-        "afk.limit_factor = 1.0 (default)\n"
         "session.plugin_skills = true (default)\n"
         "session.code_mode = false (default)\n"
         "\n"
@@ -270,24 +257,6 @@ def test_check_rejects_a_count_below_one(
     assert f"{name} must be at least 1, got" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("value", ["0", "-0.5", '"2"', "true"])
-def test_check_rejects_an_afk_factor_that_is_not_above_zero(
-    isolated_config_dir: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    value: str,
-) -> None:
-    _write_config(
-        isolated_config_dir,
-        '[[tools]]\nname = "a"\nsource = "https://github.com/example/a.git"\n'
-        f"[afk]\nlimit_factor = {value}\n",
-    )
-
-    assert _run(monkeypatch, "--check") == 1
-
-    assert "afk.limit_factor must be a number above 0" in capsys.readouterr().err
-
-
 def test_in_a_terminal_it_opens_the_editor(
     isolated_config_dir: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -407,7 +376,7 @@ def test_check_lists_project_overrides_and_rejects_bad_ones(
         '[projects."~/git/a".work]\nmax_in_flight = 5\n'
         '[projects."~/git/b".work]\nmax_in_flight = 0\n'
         '[projects."~/git/b".benchmark]\njobs = 2\n'
-        '[projects."git/c".quality]\nenabled = true\n',
+        '[projects."git/c".work]\nmax_in_flight = 2\n',
     )
 
     assert _run(monkeypatch, "--check") == 1
@@ -429,34 +398,30 @@ def test_check_shows_a_list_setting_as_a_toml_list(
     _write_config(
         isolated_config_dir,
         '[[tools]]\nname = "a"\nsource = "https://github.com/example/a.git"\n'
-        '[scope]\nmanaged = ["memory", "docs"]\n',
+        '[work]\nown_repos = ["memory", "docs"]\n',
     )
 
     assert _run(monkeypatch, "--check") in (None, 0)
 
-    assert 'scope.managed = ["memory", "docs"]\n' in capsys.readouterr().out
+    assert 'work.own_repos = ["memory", "docs"]\n' in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("key", ["managed", "own_repos"])
 @pytest.mark.parametrize("value", ["[1]", "3", '["memory", 2]'])
 def test_check_rejects_a_list_setting_that_is_not_names(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     isolated_config_dir: Path,
-    key: str,
     value: str,
 ) -> None:
-    table = "scope" if key == "managed" else "work"
     _write_config(
         isolated_config_dir,
         '[[tools]]\nname = "a"\nsource = "https://github.com/example/a.git"\n'
-        f"[{table}]\n{key} = {value}\n",
+        f"[work]\nown_repos = {value}\n",
     )
 
     assert _run(monkeypatch, "--check") == 1
 
-    error = capsys.readouterr().err
-    assert f"{table}.{key} must be a list of strings" in error
+    assert "work.own_repos must be a list of strings" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(
@@ -470,14 +435,14 @@ def test_check_rejects_a_list_setting_that_is_not_names(
 def test_parse_value_reads_a_list_as_a_toml_array_or_separated_names(
     text: str, expected: list[str]
 ) -> None:
-    setting = next(s for s in SETTINGS if s.key == "managed")
+    setting = next(s for s in SETTINGS if s.key == "own_repos")
 
     assert parse_value(setting, text) == expected
 
 
 @pytest.mark.parametrize("text", ["[1]", "[oops"])
 def test_parse_value_rejects_a_list_that_is_not_names(text: str) -> None:
-    setting = next(s for s in SETTINGS if s.key == "managed")
+    setting = next(s for s in SETTINGS if s.key == "own_repos")
 
     with pytest.raises(ValueError, match="must be a list of strings"):
         parse_value(setting, text)
@@ -516,12 +481,12 @@ def test_set_creates_missing_table_and_file(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    assert _run(monkeypatch, "set", "reviews.max_in_flight=7") in (None, 0)
+    assert _run(monkeypatch, "set", "work.max_in_flight=7") in (None, 0)
 
     assert (isolated_config_dir / "config.toml").read_text(encoding="utf-8") == (
-        "[reviews]\nmax_in_flight = 7\n"
+        "[work]\nmax_in_flight = 7\n"
     )
-    assert _run(monkeypatch, "get", "reviews.max_in_flight") in (None, 0)
+    assert _run(monkeypatch, "get", "work.max_in_flight") in (None, 0)
     assert capsys.readouterr().out.endswith("7\n")
 
 
@@ -532,7 +497,7 @@ def test_set_creates_missing_table_and_file(
         "nope.enabled=true",
         "telemetry.enabled",
         "telemetry.enabled=maybe",
-        "reviews.max_in_flight=many",
+        "work.max_in_flight=many",
     ],
 )
 def test_set_rejects_bad_input_and_leaves_file(

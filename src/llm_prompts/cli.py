@@ -15,8 +15,6 @@ from .common.exit_reason import ExitReason
 from .config.cmd.settings import run_settings_command
 from .github import api as github_api  # ruff: ignore[unused-import]
 from .github.any_repo import checkout_of, require_target, run_open
-from .guards.commit.gate_run import run_test_receipt
-from .guards.receipts import REVIEW_RECEIPTS, record_review
 from .home import move_old_layout as move_old_layout
 from .home import set_root
 from .install import prompts_dir as prompts_dir
@@ -166,17 +164,6 @@ def _run_rule_gate(args: argparse.Namespace) -> int:
     from .rule_gate.cli import run_rule_gate
 
     return run_rule_gate(args)
-
-
-def _run_quality_check(args: argparse.Namespace) -> int:
-    """Run the ``quality-check`` command."""
-    from .guards.quality_gate import quality_block
-    from .guards.receipts import gate_label
-
-    block = quality_block(Path.cwd(), gate_label(Path.cwd()), args.base)
-    if block:
-        print(block)
-    return int(bool(block))
 
 
 def _run_session(args: argparse.Namespace) -> int:
@@ -417,15 +404,6 @@ def _run_command(
         telemetry.send_session(args.stats, args.spooled)
         return None
 
-    if args.command == "review-receipt":
-        return (
-            record_review(Path.cwd(), REVIEW_RECEIPTS[args.receipt], args.commit)
-            or None
-        )
-
-    if args.command == "test-receipt":
-        return run_test_receipt(Path.cwd(), args.run) or None
-
     if args.command:
         run.begin(
             args.dev_command if args.command == "dev" else args.command,
@@ -442,7 +420,6 @@ def _run_command(
         "issue": _run_issue,
         "dev": _run_benchmark,
         "rule-gate": _run_rule_gate,
-        "quality-check": _run_quality_check,
         "session": _run_session,
     }
     if args.command in runners:

@@ -1,4 +1,4 @@
-"""Tests for queuing a ``contribute open`` the open-PR limit refused."""
+"""Tests for what blocks a ``contribute open``."""
 
 from __future__ import annotations
 
@@ -9,7 +9,6 @@ import pytest
 
 from llm_prompts.git import worktrees
 from llm_prompts.github import any_repo, contribute
-from llm_prompts.github.contribute import open_queue
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -17,9 +16,8 @@ if TYPE_CHECKING:
 
 @dataclass
 class Gates:
-    """The limit block the fake GitHub reports, and the branches it opened."""
+    """The push block the fake GitHub reports, and the branches it opened."""
 
-    limit: str | None = "limit reached"
     quality: str | None = None
     opened: list[str] = field(default_factory=list)
 
@@ -45,11 +43,9 @@ def gates(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Gates:
         any_repo, "body_report", lambda *a: type("R", (), {"problems": []})()
     )
     monkeypatch.setattr(any_repo, "_stacked_block", lambda *a: None)
-    monkeypatch.setattr(contribute, "_review_block", lambda *a: None)
     monkeypatch.setattr(
         "llm_prompts.guards.push.contribute.push_block", lambda *a: state.quality
     )
-    monkeypatch.setattr(contribute, "_review_limit_block", lambda *a: state.limit)
     monkeypatch.setattr(contribute, "_git_network", lambda *a, **kw: "")
     monkeypatch.setattr(any_repo, "_record_opened", lambda *a: None)
     monkeypatch.setattr("llm_prompts.guards.pr.undraft.undraft_branch", lambda *a: None)
@@ -62,20 +58,6 @@ def gates(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Gates:
 
     monkeypatch.setattr(contribute, "_open_pr", open_pr)
     return state
-
-
-def test_limit_refusal_is_queued_then_opened_once_the_count_drops(
-    gates: Gates,
-) -> None:
-    assert any_repo.run_open("o/r", "why", None, [3]) == 1
-    queued = open_queue.load()
-    assert [(q.branch, q.closes) for q in queued] == [("feat", (3,))]
-
-    gates.limit = None
-    any_repo.drain_open_queue()
-
-    assert gates.opened == ["feat"]
-    assert open_queue.load() == []
 
 
 def test_stacked_branch_is_blocked(
@@ -97,29 +79,9 @@ def test_stacked_branch_is_blocked(
     )
 
 
-def test_limit_refusal_queues_even_when_the_push_is_rejected(
-    gates: Gates, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    import subprocess
-
-    pushes: list[tuple[str, ...]] = []
-
-    def rejected(*args: str, **kw: object) -> str:
-        pushes.append(args)
-        raise subprocess.CalledProcessError(1, "git", stderr="non-fast-forward")
-
-    monkeypatch.setattr(contribute, "_git_network", rejected)
-
-    assert any_repo.run_open("o/r", "why", None, [3]) == 1
-
-    assert [q.branch for q in open_queue.load()] == ["feat"]
-    assert "--force-with-lease=feat" in pushes[0]
-
-
 def test_open_pushes_nothing_while_the_push_gate_blocks(
     gates: Gates, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    gates.limit = None
     gates.quality = "MUST fix these code-quality findings before git push"
     pushed: list[object] = []
     monkeypatch.setattr(contribute, "_git_network", lambda *a, **kw: pushed.append(a))
@@ -136,7 +98,6 @@ def test_open_refuses_a_title_that_is_not_conventional(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    gates.limit = None
     monkeypatch.setattr(
         "llm_prompts.github.pr_title.subprocess.run",
         lambda *a, **kw: type("R", (), {"stdout": "feat: x\nfix: y\n"})(),
