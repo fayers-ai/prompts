@@ -276,6 +276,14 @@ def _has_command(name: str) -> bool:
 _TRUTHY_ENV_VALUES = frozenset({"1", "true", "yes", "on"})
 
 
+def claude_settings_path() -> Path:
+    """Return the settings file in Claude Code's default folder."""
+    from llm_prompts.install.permissions import settings_in
+
+    claude = frontends.get(ClaudeCode.name)
+    return settings_in(claude, user_home() / claude.base_path)
+
+
 def env_set(name: str) -> bool:
     """Check whether an env var is turned on in the process env or Claude Code settings.
 
@@ -288,9 +296,10 @@ def env_set(name: str) -> bool:
     """
     value = os.environ.get(name)
     if not value:
-        settings_path = user_home() / ClaudeCode.base_path / ClaudeCode.settings_file
         try:
-            value = json.loads(_read_text(settings_path)).get("env", {}).get(name)
+            value = (
+                json.loads(_read_text(claude_settings_path())).get("env", {}).get(name)
+            )
         except (json.JSONDecodeError, OSError):
             return False
     return str(value).strip().lower() in _TRUTHY_ENV_VALUES

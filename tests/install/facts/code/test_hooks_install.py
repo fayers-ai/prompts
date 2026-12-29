@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
+from fai_core import HookInstall
 from fai_core.definitions.ai.frontends.antigravity import Antigravity
 from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
 from fai_core.definitions.ai.frontends.kiro import Kiro
@@ -15,6 +16,8 @@ import pytest
 from support.frontends import new_frontend
 
 from llm_prompts.install import (
+    AGENT_CLASSES,
+    main as install_main,
     patch_kiro_agent_config,
     try_install_hooks_for,
     uninstall,
@@ -89,6 +92,31 @@ def test_a_copy_like_pi_runs_with_its_base_dir_env_set(
         if argv[:2] == ["fai-hooks", "install"]
     ]
     assert call["env"][copy.base_dir_env] == str(tmp_path / "home" / copy.base_path)
+
+
+@pytest.mark.usefixtures("bare_tree")
+def test_installing_a_frontend_that_hooks_in_install_installs_its_hooks(
+    hooks_tool: FakeSubprocess, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    copy = new_frontend(monkeypatch, like=Antigravity)
+    monkeypatch.setattr(copy, "hook_install", HookInstall.IN_INSTALL)
+    monkeypatch.setitem(AGENT_CLASSES, copy.name, AGENT_CLASSES[Antigravity.name])
+
+    install_main([copy.name])
+
+    assert _hook_calls(hooks_tool, "install") == [f"fai-hooks install {copy.name}"]
+
+
+@pytest.mark.usefixtures("bare_tree")
+def test_a_failed_hook_install_of_another_frontend_is_no_pi_failure(
+    hooks_tool: FakeSubprocess, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    copy = new_frontend(monkeypatch, like=Antigravity)
+    monkeypatch.setattr(copy, "hook_install", HookInstall.IN_INSTALL)
+    monkeypatch.setitem(AGENT_CLASSES, copy.name, AGENT_CLASSES[Antigravity.name])
+    hooks_tool.on("fai-hooks", "install", returncode=1)
+
+    assert not install_main([copy.name])
 
 
 def test_a_copy_without_a_hook_install_method_runs_no_command(

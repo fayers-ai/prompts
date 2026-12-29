@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 
 from fai_core.definitions.ai.frontends.pi import Pi
 
+from llm_prompts import frontends
 from llm_prompts.common.colors import paint
 from llm_prompts.common.console import log
 from llm_prompts.home import tilde
@@ -21,7 +22,10 @@ from llm_prompts.render.template import _read_text, clear_read_cache
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-_PI_PACKAGE = "@earendil-works/pi-coding-agent"
+
+def _pi_package() -> str:
+    """Return the npm package name of pi, or "" if its frontend names none."""
+    return frontends.get(Pi.name).cli().npm_package or ""
 
 
 def _version_key(version: str) -> tuple[int, ...]:
@@ -39,7 +43,9 @@ def _pi_package_version(manifest: Path) -> str:
         return ""
     if not isinstance(package, dict):
         return ""
-    return str(package.get("version", "")) if package.get("name") == _PI_PACKAGE else ""
+    return (
+        str(package.get("version", "")) if package.get("name") == _pi_package() else ""
+    )
 
 
 def _path_pi_version(launcher: Path) -> str:
@@ -57,7 +63,7 @@ def _path_pi_version(launcher: Path) -> str:
     version_file = _pi_agent_dir() / "install" / "current-version"
     managed = resolved.is_relative_to(
         _pi_agent_dir().resolve()
-    ) and not resolved.is_relative_to(_pi_package_dir(_PI_PACKAGE).resolve())
+    ) and not resolved.is_relative_to(_pi_package_dir(_pi_package()).resolve())
     return _read_text(version_file).strip() if managed and version_file.exists() else ""
 
 
@@ -73,9 +79,9 @@ def _pinned_pi_install_command(pinned: str) -> list[str]:
     Honours the ``npmCommand`` pi setting. Returns an empty list where the
     command is not npm, so a caller falls back to ``pi update --self``.
     """
-    from llm_prompts.install import _pi_agent_dir
+    from llm_prompts.install import _pi_agent_dir, _settings_path
 
-    settings_path = _pi_agent_dir() / "settings.json"
+    settings_path = _settings_path(Pi.name)
     configured = (
         json.loads(_read_text(settings_path)).get("npmCommand")
         if settings_path.exists()
@@ -89,7 +95,7 @@ def _pinned_pi_install_command(pinned: str) -> list[str]:
         "install",
         "--prefix",
         str((_pi_agent_dir() / "npm").resolve()),
-        f"{_PI_PACKAGE}@{pinned}",
+        f"{_pi_package()}@{pinned}",
         "--legacy-peer-deps",
         "--no-audit",
         "--no-fund",
@@ -125,7 +131,7 @@ def _sync_pi_version(sources: Iterable[str]) -> None:
         (
             version
             for name, version in map(_split_npm_source, sources)
-            if name == _PI_PACKAGE
+            if name == _pi_package()
         ),
         "",
     )
@@ -133,7 +139,7 @@ def _sync_pi_version(sources: Iterable[str]) -> None:
     if not which:
         return
     launcher = Path(which)
-    npm_dir = _pi_package_dir(_PI_PACKAGE)
+    npm_dir = _pi_package_dir(_pi_package())
     npm_version = _pi_package_version(npm_dir / "package.json")
     shadowed = bool(npm_version) and not launcher.resolve().is_relative_to(
         npm_dir.resolve()

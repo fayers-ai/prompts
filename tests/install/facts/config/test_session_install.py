@@ -11,7 +11,7 @@ from fai_core.definitions.ai.frontends.pi import Pi
 import pytest
 from support.frontends import new_frontend
 
-from llm_prompts import claude_models
+from llm_prompts import claude_models, frontends
 from llm_prompts.config.claude.env import try_set_claude_code_env
 from llm_prompts.install import (
     AGENT_CLASSES,
@@ -120,7 +120,7 @@ def _install_copy(
 ) -> Path:
     """Install `copy` into a fake home and return that home."""
     home = tmp_path / "home"
-    home.mkdir()
+    home.mkdir(exist_ok=True)
     if copy.base_dir_env:
         monkeypatch.delenv(copy.base_dir_env, raising=False)
     monkeypatch.setitem(AGENT_CLASSES, copy.name, AGENT_CLASSES[like.name])
@@ -171,3 +171,35 @@ def test_uninstalling_a_pi_copy_removes_its_empty_rules_folder(
         rules.mkdir(parents=True, exist_ok=True)
         uninstall([copy.name])
         assert not rules.exists()
+
+
+@pytest.mark.usefixtures("core_tree")
+@pytest.mark.parametrize("like", [ClaudeCode, Pi], ids=lambda like: like.name)
+def test_an_overlay_that_moves_the_base_folder_gets_every_file_there(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, like: type[Frontend]
+) -> None:
+    monkeypatch.setenv(
+        frontends.TEST_FRONTENDS_ENV,
+        frontends.add_copy_spec("", like.name, like.name, {"base_path": ".acme"}),
+    )
+    moved = frontends.get(like.name)
+    assert moved.settings_file
+    _write(tmp_path / "home" / ".claude.json", {"mcpServers": {"demo": {"url": "u"}}})
+    home = _install_copy(tmp_path, monkeypatch, moved, like)
+    settings = home / ".acme" / moved.settings_file
+    if like is ClaudeCode:
+        try_allow_update_claude_code()
+        assert _RULE in _read(settings)["permissions"]["allow"]
+        assert "CLAUDE_CODE_ENABLE_TODO_TOOLS" in _read(settings)["env"]
+    else:
+        assert _read(settings)["packages"]
+        assert "demo" in _read(home / ".acme" / "mcp.json")["mcpServers"]
+    assert not (home / like.base_path).exists()
+
+    uninstall([moved.name])
+
+    left = _read(settings)
+    assert _RULE not in left.get("permissions", {}).get("allow", [])
+    assert not left.get("packages")
+    assert "statusLine" not in left
+    assert not (home / like.base_path).exists()
