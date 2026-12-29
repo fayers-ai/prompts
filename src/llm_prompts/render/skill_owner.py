@@ -1,17 +1,14 @@
 """Mark the skill directories fai-prompts installs, and remove the marked ones it no longer installs."""
 
 import json
-import shutil
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
-from ..common.console import log
+from .skill.files import marker_lines, remove, write_marker
 
-MARKER = ".llm-prompts"
 COMMANDS_FILE = "skill-commands.json"
-OWN_FILES = ("SKILL.md", MARKER)
-# shortcut: installs before MARKER left these unmarked, drop them once no install predates it.
+# shortcut: installs before the marker file left these unmarked, drop them once no install predates it.
 LEGACY_SKILLS = frozenset(
     {
         "git-tidy",
@@ -84,14 +81,13 @@ def write_commands(
     return [COMMANDS_FILE]
 
 
-def claim(dest: Path, managed: set[str]) -> None:
+def claim(dest: Path, managed: set[str], installed: Iterable[str]) -> None:
     """Mark ``dest`` as a skill directory fai-prompts installed, and add it to ``managed``.
 
     The marker holds the directory name, so a copy under another name is not claimed.
+    It also names the ``installed`` files, so the user's own are told apart.
     """
-    marker = dest / MARKER
-    if not marker.is_file() or marker.read_text(encoding="utf-8") != dest.name:
-        marker.write_text(dest.name, encoding="utf-8")
+    write_marker(dest, installed)
     managed.add(dest.name)
 
 
@@ -100,23 +96,24 @@ def prune(
     managed: set[str],
     record_change: Callable[[str, str, str], None],
     enabled: bool,
+    sources: Sequence[Path] = (),
 ) -> None:
     """Remove each skill directory in ``skills_dir`` fai-prompts installed but no longer manages.
+
+    The user's own files in one stay.
 
     Args:
         skills_dir: Directory holding the installed skills.
         managed: Names of the skills installed this run.
         record_change: Records a removal for the end-of-run summary.
         enabled: Whether this run may remove files.
+        sources: Skill parent directories this run installed from.
     """
     if not enabled or not skills_dir.is_dir():
         return
     for entry in sorted(skills_dir.iterdir()):
         if entry.name in managed or entry.is_symlink() or not entry.is_dir():
             continue
-        marker = entry / MARKER
-        owned = marker.is_file() and marker.read_text(encoding="utf-8") == entry.name
+        owned = marker_lines(entry)[:1] == [entry.name]
         if owned or entry.name in LEGACY_SKILLS:
-            shutil.rmtree(entry)
-            log("debug", f"Removed stale directory: {entry.name}")
-            record_change("Removed", "stale files", entry.name)
+            remove(entry, record_change, [source / entry.name for source in sources])

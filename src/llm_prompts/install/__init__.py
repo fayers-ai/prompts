@@ -88,6 +88,7 @@ from llm_prompts.pi.permission_seed import (
     fix_permission_config as fix_permission_config,
 )
 from llm_prompts.render import skill_owner
+from llm_prompts.render.skill import files as skill_files
 from llm_prompts.render.compat import removed_names, retired_keys
 from llm_prompts.render.core.models import frontend_cross_author_delegates
 from llm_prompts.render.mcp import (
@@ -1729,24 +1730,27 @@ def _link_layered_dir(
     layers: Sequence[Path],
     dest: Path,
     label: str,
+    installed: list[Path],
     reserved: Sequence[str] = (),
     render_part: Callable[[str], str] | None = None,
 ) -> bool:
     """Symlink the entries of the layers into ``dest``, merging directories held by several.
 
-    A later layer overrides an earlier one at the same relative path. Entries of
-    ``dest`` that no layer holds are pruned, except ``reserved`` ones.
+    A later layer overrides an earlier one at the same relative path. A
+    directory that is copied, or is already a real one in ``dest``, is filled
+    entry by entry, so the user's files in it stay.
 
     Args:
         layers: Source directories, lowest priority first.
         dest: Destination directory.
         label: Human-readable label for log messages.
+        installed: List to add each installed file or link to.
         reserved: Entry names to leave alone in ``dest``.
         render_part: Renders each ``*.md`` file, at any depth, into ``dest``
             instead of symlinking it.
 
     Returns:
-        Whether any entry was added, replaced or pruned.
+        Whether any entry was added or replaced.
     """
     changed = False
     names = {
@@ -1768,28 +1772,29 @@ def _link_layered_dir(
             if not target.exists() or _read_text(target) != rendered:
                 _write_text(target, rendered)
                 changed = True
+            installed.append(target)
             continue
-        if len(directories) < 2 and not (render_part and entries[-1].is_dir()):
+        fill = entries[-1].is_dir() and (
+            render_part is not None
+            or in_linked_worktree(entries[-1])
+            or ((dest / name).is_dir() and not (dest / name).is_symlink())
+        )
+        if len(directories) < 2 and not fill:
             action = _install_symlink(
                 entries[-1], dest / name, f"{label} sibling", set()
             )
             changed = changed or action is not None
+            installed.append(dest / name)
             continue
         if (dest / name).is_symlink() or (dest / name).is_file():
             (dest / name).unlink()
         (dest / name).mkdir(exist_ok=True)
         changed = (
-            _link_layered_dir(directories, dest / name, label, render_part=render_part)
+            _link_layered_dir(
+                directories, dest / name, label, installed, render_part=render_part
+            )
             or changed
         )
-    for existing in dest.iterdir():
-        if existing.name in names or existing.name in reserved:
-            continue
-        if existing.is_symlink() or existing.is_file():
-            existing.unlink()
-        else:
-            shutil.rmtree(existing)
-        changed = True
     return changed
 
 
@@ -1840,9 +1845,9 @@ def _materialize_skill_dir(
     ``dest`` becomes a real directory (converted from a symlink/file if needed)
     containing ``content`` as its ``SKILL.md`` plus every other top-level entry
     of ``layers`` symlinked in, so siblings keep tracking upstream. A later
-    layer overrides an earlier one at the same relative path. Any entry in
-    ``dest`` no longer present is pruned, since manifest cleanup never inspects
-    a skill directory's contents.
+    layer overrides an earlier one at the same relative path. A file the last
+    install wrote and this one does not is pruned, since manifest cleanup never
+    inspects a skill directory's contents. The user's own files stay.
 
     Args:
         layers: Skill's source directories, lowest priority first.
@@ -1858,18 +1863,26 @@ def _materialize_skill_dir(
             dest.unlink()
         dest.mkdir(parents=True, exist_ok=True)
 
+        previous = skill_files.installed_files(dest, layers)
         is_new = not (dest / "SKILL.md").exists()
         _write_if_changed(
             dest / "SKILL.md", content, f"{label} '{name}' SKILL.md", "skills"
         )
 
-        if (
-            _link_layered_dir(layers, dest, label, skill_owner.OWN_FILES, render_part)
-            and not is_new
-        ):
+        linked: list[Path] = []
+        changed = _link_layered_dir(
+            layers, dest, label, linked, skill_files.OWN_FILES, render_part
+        )
+        installed = {
+            skill_files.SKILL_FILE,
+            *(path.relative_to(dest).as_posix() for path in linked),
+        }
+        stale = previous - installed - {skill_files.MARKER}
+        skill_files.delete(dest, stale)
+        if (changed or stale) and not is_new:
             _record_change("Updated", "skills", name)
 
-        skill_owner.claim(dest, managed)
+        skill_owner.claim(dest, managed, installed)
     except Exception as e:
         log("error", f"Failed to materialize {label} '{name}': {e}")
 
@@ -1885,7 +1898,9 @@ def _materialize_override_skill(
         overrides: Frontmatter key/value overrides, values already stringified.
         managed: Set to accumulate the installed destination name into.
     """
-    patched = _apply_frontmatter_overrides(_read_text(source / "SKILL.md"), overrides)
+    patched = _read_text(source / "SKILL.md")
+    if overrides:
+        patched = _apply_frontmatter_overrides(patched, overrides)
     _materialize_skill_dir([source], dest, patched, "plugin skill", managed)
 
 
@@ -2037,8 +2052,8 @@ def _install_plugin_skills(
     Plugin skills never overwrite a built-in/overlay skill of the same name, and
     a duplicate name across plugins resolves in config order (first wins). A
     skill with a non-empty override map is materialized as a real directory
-    with a patched ``SKILL.md``; one with no overrides is installed as a plain
-    symlink, unchanged from today's behavior.
+    with a patched ``SKILL.md``, and so is one whose destination holds the user's
+    own files or whose source is copied. Any other is installed as a plain symlink.
 
     Args:
         skill_pairs: ``(name, source_dir, overrides)`` triples from plugin
@@ -2082,7 +2097,11 @@ def _install_plugin_skills(
                 "debug", f"Skipping plugin skill '{name}': requires gate not satisfied."
             )
             continue
-        if overrides:
+        if (
+            overrides
+            or in_linked_worktree(src_dir)
+            or skill_files.user_files(dest_root / name)
+        ):
             _materialize_override_skill(src_dir, dest_root / name, overrides, managed)
         else:
             action = _install_symlink(
@@ -4084,6 +4103,16 @@ def _carry_forward(
     return kept
 
 
+def _is_skill_dir(agent_name: str, path: Path) -> bool:
+    """Tell whether an installed directory is a skill's, which may hold the user's files."""
+    skills_dir = _get_dirs().get(agent_name, {}).get("skills")
+    return (
+        skill_files.is_installed(path)
+        or path.parent.name == "skills"
+        or (skills_dir is not None and same_dir(path.parent, skills_dir))
+    )
+
+
 def _cleanup_stale(
     agent_name: str,
     current_files: list[str],
@@ -4091,6 +4120,7 @@ def _cleanup_stale(
 ) -> None:
     """Remove files that were installed but are no longer managed, and the folders this empties.
 
+    The user's own files in a removed skill folder stay.
     Rules now joined into the agent's single rules file are left out of the
     change summary.
 
@@ -4118,6 +4148,8 @@ def _cleanup_stale(
                 or read_rendered_rule(agent_name, path.name) is None
             ):
                 _record_change("Removed", "stale files", path.name)
+        elif path.is_dir() and _is_skill_dir(agent_name, path):
+            skill_files.remove(path, _record_change)
         elif path.is_dir():
             shutil.rmtree(path)
             log("debug", f"[{agent_name}] Removed stale directory: {path.name}")
@@ -4139,6 +4171,8 @@ def _remove_empty_dir(path: Path) -> None:
 def _remove_manifest_files(agent_name: str, files: list[str]) -> None:
     """Remove files that were installed for an agent.
 
+    The user's own files in a removed skill folder stay.
+
     Args:
         agent_name: Agent whose files to remove.
         files: Installed file paths to remove.
@@ -4149,7 +4183,10 @@ def _remove_manifest_files(agent_name: str, files: list[str]) -> None:
             path.unlink()
             log("info", f"[{agent_name}] Removed file: {path.name}")
         elif path.is_dir():
-            shutil.rmtree(path)
+            if _is_skill_dir(agent_name, path):
+                skill_files.remove(path, _record_change)
+            else:
+                shutil.rmtree(path)
             log("info", f"[{agent_name}] Removed directory: {path.name}")
 
 
@@ -4694,7 +4731,13 @@ def main(
             in (statusline_frontend := frontends.get(skill_agent)).install_paths
         ):
             remove_claude_statusline(statusline_frontend)
-        skill_owner.prune(skills_dir, managed, _record_change, only is None and trusted)
+        skill_owner.prune(
+            skills_dir,
+            managed,
+            _record_change,
+            only is None and trusted,
+            skill_dirs,
+        )
         _check_unmanaged(skills_dir, managed, f"{skill_agent} skills", is_dir=True)
         installed_files[skill_agent].extend(
             str(skills_dir / s)
