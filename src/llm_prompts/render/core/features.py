@@ -18,7 +18,6 @@ if TYPE_CHECKING:
     from fai_core import Frontend
 
 _GUARDS_SOURCE = "llm_prompts/guards"
-_STARTUP_BLOCKS_SOURCE = "llm_prompts/guards/session/startup_blocks.py"
 
 
 class FaiTool(TypedDict):
@@ -71,8 +70,8 @@ def build_features(frontend: type[Frontend], roots: Sequence[Path]) -> FaiFeatur
 
     The tools, commands and features are the items of the ``Tools``, ``Commands``,
     ``Features`` and ``Keys`` header lines of the shipped entry files. Each
-    ``Keys`` item is a feature named ``key:<key>``. The ``guards`` and
-    ``startup-blocks`` features are present where the frontend can stop a tool call.
+    ``Keys`` item is a feature named ``key:<key>``. The ``guards`` feature is
+    present where the frontend can stop a tool call.
 
     Args:
         frontend: The frontend to build for.
@@ -96,7 +95,6 @@ def build_features(frontend: type[Frontend], roots: Sequence[Path]) -> FaiFeatur
             features["features"].setdefault(name, {"source": source})
     if frontend.has(FrontendCapability.TOOL_CALL_GUARDS):
         features["features"]["guards"] = {"source": _GUARDS_SOURCE}
-        features["features"]["startup-blocks"] = {"source": _STARTUP_BLOCKS_SOURCE}
     return features
 
 

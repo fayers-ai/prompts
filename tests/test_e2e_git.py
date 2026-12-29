@@ -166,15 +166,6 @@ class TestPullLocalSourceE2E:
             *([] if on_open_pr else [warning]),
         ]
 
-    def test_e2e_unpublished_leaves_out_recorded_copies(self, clone: Path) -> None:
-        commit_file(clone, "local.txt", "local\n", "local change")
-        identity = git(clone, "log", "-1", "--format=%at%x09%s")
-
-        assert main_sync.unpublished(clone, "origin/main", {identity}) == []
-        assert main_sync.unpublished(clone, "origin/main", set()) == [
-            git(clone, "rev-parse", "--short", "HEAD")
-        ]
-
     @pytest.mark.parametrize("subject", ["local change", "local change (#7)"])
     def test_e2e_unpublished_leaves_out_commits_on_the_followed_branch_past_the_release(
         self, clone: Path, other: Path, subject: str
@@ -186,7 +177,7 @@ class TestPullLocalSourceE2E:
         git(other, "push", "-q", "origin", "main")
         git(clone, "fetch", "-q")
 
-        assert main_sync.unpublished(clone, release, set()) == []
+        assert main_sync.unpublished(clone, release) == []
 
     @pytest.mark.parametrize("identical", [False, True])
     def test_e2e_a_rewritten_main_stays_reachable_from_the_earlier_mains_ref(
@@ -825,6 +816,80 @@ class TestPullLocalSourceE2E:
         assert git(clone, "show", "stash@{0}:local.txt") == "edited"
 
 
+class TestMoveToReleaseE2E:
+    """e2e: a local main ahead of the latest release moves back onto it."""
+
+    @pytest.fixture(autouse=True)
+    def ahead_of_release(self, clone: Path, other: Path) -> None:
+        """Put the clone on an unreleased upstream commit past the v0.2.0 release."""
+        push_commit(other, "release", "release\n")
+        git(other, "tag", "v0.2.0")
+        git(other, "push", "-q", "origin", "v0.2.0")
+        push_commit(other, "unreleased", "unreleased\n")
+        git(clone, "pull", "-q", "--ff-only")
+
+    def test_e2e_a_local_commit_is_kept_and_the_unreleased_ones_are_left(
+        self, clone: Path
+    ) -> None:
+        commit_file(clone, "local.txt", "local\n", "local change")
+        head = git(clone, "rev-parse", "HEAD")
+
+        messages = sync(clone)
+
+        assert messages[0].startswith(
+            "[core] moved to release v0.2.0; left 1 unreleased commit(s)"
+        )
+        assert subjects(clone) == ["local change", "release", "base"]
+        assert (clone / "local.txt").read_text() == "local\n"
+        assert (clone / "shared.txt").read_text() == "release\n"
+        assert git(clone, "rev-parse", main_sync.PRE_SYNC_REF) == head
+
+    def test_e2e_edits_that_would_not_apply_on_the_release_keep_main_at_its_version(
+        self, clone: Path
+    ) -> None:
+        commit_file(clone, "local.txt", "local\n", "local change")
+        head = git(clone, "rev-parse", "HEAD")
+        (clone / "shared.txt").write_text("edited\n")
+
+        outcome = cli._pull_one_local_source("core", str(clone))
+
+        assert outcome.failed == "source_edits_held"
+        assert git(clone, "rev-parse", "HEAD") == head
+        assert (clone / "shared.txt").read_text() == "edited\n"
+        assert git(clone, "stash", "list") == ""
+
+    def test_e2e_a_hand_resolution_is_kept_when_main_moves_to_the_release(
+        self, clone: Path
+    ) -> None:
+        commit_file(clone, "shared.txt", "local\n", "local change")
+        head = git(clone, "rev-parse", "HEAD")
+
+        stopped = cli._pull_one_local_source("core", str(clone))
+
+        assert not stopped.changed
+        assert "main left untouched" in stopped.messages[0]
+        assert git(clone, "rev-parse", "HEAD") == head
+        work = main_sync.resolve_worktree(clone)
+        (work / "shared.txt").write_text("resolved\n")
+        (work / "related.txt").write_text("fix\n")
+        git(work, "add", "shared.txt", "related.txt")
+
+        moved = cli._pull_one_local_source("core", str(clone))
+
+        assert moved.changed
+        assert subjects(clone) == ["local change", "release", "base"]
+        assert (clone / "shared.txt").read_text() == "resolved\n"
+        assert (clone / "related.txt").read_text() == "fix\n"
+        assert not work.exists()
+
+    def test_e2e_the_source_test_runs_after_the_move(self, clone: Path) -> None:
+        commit_file(clone, "local.txt", "local\n", "local change")
+
+        outcome = cli._pull_one_local_source("core", str(clone), test="false")
+
+        assert any("warning: `false` failed" in line for line in outcome.messages)
+
+
 class TestSquashedWorktreeCopyE2E:
     """e2e: a local squash of a worktree is dropped once its PR is squash-merged upstream."""
 
@@ -951,7 +1016,7 @@ class TestMergedCopyE2E:
         git(other, "push", "-q", "origin", "main")
         git(clone, "fetch", "-q")
 
-        result = rebuild.rebuild_local(clone, "origin/main", {}, (), {}, ())
+        result = rebuild.rebuild_local(clone, "origin/main", ())
 
         assert result.mode == "rebuilt", result
         assert result.replayed == 0

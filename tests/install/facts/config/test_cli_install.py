@@ -2,16 +2,12 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import TYPE_CHECKING
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
-from fai_core import ToolRole
-from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
 from fai_core.definitions.ai.frontends.pi import Pi
 import pytest
 
-from llm_prompts.github import pr
 from llm_prompts.pi import models as pi_models
 
 if TYPE_CHECKING:
@@ -25,54 +21,6 @@ def _fresh_catalogue() -> Iterator[None]:
     pi_models.catalogue.cache_clear()
     yield
     pi_models.catalogue.cache_clear()
-
-
-def _review(harness: type[Pi | ClaudeCode]) -> MagicMock:
-    """Run review, fix and re-review as `harness`, returning the agent mock."""
-    asked = MagicMock(
-        side_effect=["1. a.py:1 (high) fix it", "fixed", "OUTCOME review\nCLEAN"]
-    )
-    with (
-        patch("llm_prompts.github.pr.judge_harness", return_value=harness.cli().binary),
-        patch(
-            "llm_prompts.github.pr.AGENTS",
-            {harness.cli().binary: MagicMock(judge_model="m")},
-        ),
-        patch("llm_prompts.github.pr.brief", return_value="brief"),
-        patch("llm_prompts.github.pr._gh", return_value='{"title": "t", "body": "b"}'),
-        patch(
-            "llm_prompts.github.pr._git",
-            side_effect=lambda _p, *a: "" if a[0] == "status" else "diff",
-        ),
-        patch("llm_prompts.github.pr._fetch"),
-        patch("llm_prompts.github.pr._require_pr_head", return_value="abc123"),
-        patch("llm_prompts.github.pr._ask", asked),
-        patch("llm_prompts.github.pr._commit_fixes", return_value=True),
-        patch("llm_prompts.github.pr._push"),
-        patch("llm_prompts.github.pr._print_pushed"),
-    ):
-        pr.review_and_fix(Path("/wt"), 7, "feat/x", "origin/main", lambda: True)
-    return asked
-
-
-def test_reviewer_tools_are_the_native_names_of_the_read_roles() -> None:
-    names = [
-        Pi.native_tools[role]
-        for role in (ToolRole.READ, ToolRole.SEARCH, ToolRole.FIND)
-    ]
-
-    assert _review(Pi).call_args_list[0].args[5] == [
-        Pi.cli().tools_flag,
-        ",".join(names),
-    ]
-
-
-def test_fixer_runs_with_the_headless_flags_of_the_cli_facts() -> None:
-    tools = _review(ClaudeCode).call_args_list[1].args[5]
-
-    assert tools[-len(ClaudeCode.cli().headless_flags) :] == list(
-        ClaudeCode.cli().headless_flags
-    )
 
 
 @pytest.mark.usefixtures("_fresh_catalogue")

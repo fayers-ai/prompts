@@ -8,7 +8,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import suppress
 from functools import cache
 from itertools import takewhile
@@ -26,7 +26,6 @@ _Identity = tuple[str, str]
 GIT_TIMED_OUT = 124
 PRE_SYNC_REF = "refs/llm-prompts/pre-sync"
 EARLIER_MAINS_REF = "refs/llm-prompts/earlier-mains"
-_MERGE_FILE_MAX_CONFLICTS = 127
 RESOLVE_WORKTREE = "llm-prompts-resolve"
 _RESOLUTIONS_REF = "refs/llm-prompts/resolutions"
 _RESOLUTION_FILE = "llm-prompts-resolution"
@@ -73,8 +72,6 @@ class SyncResult(NamedTuple):
     ]
     replayed: int = 0
     detail: str = ""
-    copied: tuple[str, ...] = ()
-    skipped: tuple[str, ...] = ()
     notes: tuple[str, ...] = ()
 
 
@@ -83,14 +80,6 @@ class _OpenPrCommit(NamedTuple):
 
     sha: str
     head: str
-
-
-class Squash(NamedTuple):
-    """Everything a branch changes on ``floor``, to commit as one commit with the author and message of ``first``."""
-
-    tip: str
-    floor: str
-    first: str
 
 
 class LocalCommit(NamedTuple):
@@ -495,54 +484,6 @@ def _local_commits(repo: Path, merge_base: str) -> list[LocalCommit]:
     return commits
 
 
-def empty_merged_copies(repo: Path, base: str, copied: Collection[str]) -> set[str]:
-    """The empty local main commits that are recorded worktree copies, by ``copied`` identity, of a pull request squash-merged into ``base``."""
-    if not copied:
-        return set()
-    try:
-        return _empty_merged_copies(repo, base, copied)
-    except _Bail:
-        return set()
-
-
-def _empty_merged_copies(repo: Path, base: str, copied: Collection[str]) -> set[str]:
-    merge_base = _read(repo, "merge-base", "HEAD", base).strip()
-    empty: dict[str, str] = {}
-    rows = [
-        line.partition("\t")
-        for line in _read(
-            repo,
-            "log",
-            "--format=%H %T %P%x09%at%x09%s",
-            "HEAD",
-            "--not",
-            f"{merge_base}^@",
-        ).splitlines()
-    ]
-    trees = {ids.split()[0]: ids.split()[1] for ids, _, _ in rows}
-    for ids, _, identity in rows:
-        sha, tree, *parents = ids.split()
-        if (
-            sha != merge_base
-            and identity in copied
-            and len(parents) == 1
-            and tree
-            == (
-                trees.get(parents[0])
-                or _read(repo, "rev-parse", f"{parents[0]}^{{tree}}").strip()
-            )
-        ):
-            empty[sha] = identity.partition("\t")[2]
-    if not empty:
-        return set()
-    merged = {
-        _SQUASH_SUFFIX.sub("", subject)
-        for subject in _read(repo, "log", "--format=%s", base).splitlines()
-        if _SQUASH_SUFFIX.search(subject)
-    }
-    return {sha for sha, subject in empty.items() if subject in merged}
-
-
 def _cherry(repo: Path, upstream: str, head: str, mark: str) -> list[str]:
     return [
         line[2:]
@@ -690,11 +631,11 @@ def _open_pr_commits(
     return commits
 
 
-def unpublished(repo: Path, upstream: str, copied: Collection[str]) -> list[str]:
+def unpublished(repo: Path, upstream: str) -> list[str]:
     """The short shas of local main commits that are not on ``upstream``, its upstream branch or an open pull request.
 
     A commit counts as on the upstream branch when the branch holds the same patch or a squash merge with its subject.
-    Recorded worktree copies, by ``copied`` identity, are left out. None are returned when git or the remote cannot be read.
+    None are returned when git or the remote cannot be read.
     """
     try:
         followed = "main@{u}"
@@ -721,9 +662,7 @@ def unpublished(repo: Path, upstream: str, copied: Collection[str]) -> list[str]
                     followed,
                 ).splitlines()
             )
-            if sha in new
-            and rest not in copied
-            and rest.partition("\t")[2] not in squashes
+            if sha in new and rest.partition("\t")[2] not in squashes
         ]
         if not rows:
             return []
@@ -810,9 +749,7 @@ def _same_change(repo: Path, commit: LocalCommit, chain: tuple[str, ...]) -> boo
     return False
 
 
-def _commit_as(
-    repo: Path, tree: str, parent: str, source: str, copy_of: str = ""
-) -> str:
+def _commit_as(repo: Path, tree: str, parent: str, source: str) -> str:
     name, email, date, message = object_cache.author_of(_read, repo, source)
     env = {"GIT_AUTHOR_NAME": name, "GIT_AUTHOR_EMAIL": email, "GIT_AUTHOR_DATE": date}
     commit = _read(
@@ -823,17 +760,7 @@ def _commit_as(
         parent,
         "-F",
         "-",
-        input=_read(
-            repo,
-            "interpret-trailers",
-            "--if-exists",
-            "replace",
-            "--trailer",
-            f"Contribute-Copy: {copy_of}",
-            input=message,
-        )
-        if copy_of
-        else message.rstrip("\n") + "\n",
+        input=message.rstrip("\n") + "\n",
         env=env,
     ).strip()
     object_cache.remember_commit(repo, commit)
@@ -984,35 +911,14 @@ def _landed_as_change(repo: Path, base: str, tip: str, sha: str) -> bool:
         return False
 
 
-def replays_to(
-    repo: Path, parent: str, squash: Squash, result: str, reuse: bool = True
-) -> bool:
-    """Return whether replaying ``squash`` on ``parent``, reusing recorded hand resolutions when ``reuse``, gives ``result``'s tree."""
-    try:
-        tree: str | None
-        try:
-            tree = _merge_tree(repo, squash.floor, parent, squash.tip)
-        except _Conflict:
-            if not reuse:
-                return False
-            tree = _reuse_resolutions(repo, squash.floor, parent, squash.tip)
-    except _Bail:
-        return False
-    return tree == _read(repo, "rev-parse", f"{result}^{{tree}}").strip()
-
-
 def _replay(
     repo: Path,
     tip: str,
     commit: LocalCommit,
-    squash: Squash | None = None,
-    against: str = "upstream",
     keep: Path | None = None,
     reuse: bool = False,
 ) -> str:
-    floor, changes = (
-        (squash.floor, squash.tip) if squash else (f"{commit.sha}^", commit.sha)
-    )
+    floor, changes = f"{commit.sha}^", commit.sha
     staged = _staged_tree(repo, floor, tip, changes) if reuse else None
     try:
         tree = staged or _merge_tree(repo, floor, tip, changes)
@@ -1022,7 +928,7 @@ def _replay(
         )
         if resolved is None or resolved == _trees(repo, tip)[0]:
             message = (
-                f"local commit {commit.sha[:12]} ({commit.subject}) conflicts with {against}"
+                f"local commit {commit.sha[:12]} ({commit.subject}) conflicts with upstream"
                 f" in {', '.join(conflict.paths)}"
             )
             if keep is not None and keep.exists():
@@ -1032,13 +938,7 @@ def _replay(
     tip_tree, floor_tree, changes_tree = _trees(repo, tip, floor, changes)
     if tree == tip_tree and floor_tree != changes_tree:
         return tip
-    return _commit_as(
-        repo,
-        tree,
-        tip,
-        squash.first if squash else commit.sha,
-        squash.tip if squash else "",
-    )
+    return _commit_as(repo, tree, tip, commit.sha)
 
 
 def _replay_or_open_pr_version(

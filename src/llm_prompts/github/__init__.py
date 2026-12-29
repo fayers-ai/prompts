@@ -1,1 +1,1 @@
-"""GitHub pull requests: the API client, contribute and pr."""
+"""Git remote URLs and the cache of GitHub reads."""

@@ -7,12 +7,11 @@ from pathlib import Path
 
 import pytest
 from conftest import FakeSubprocess, run_capturing_exit
-from support.git_repo import git
 
 from llm_prompts import telemetry_core
 from llm_prompts.cli import main
 from llm_prompts.config import tool_settings
-from llm_prompts.config.settings import SETTINGS, configured, parse_value
+from llm_prompts.config.settings import SETTINGS, parse_value
 
 
 @pytest.fixture(autouse=True)
@@ -54,17 +53,9 @@ def test_check_prints_values_with_defaults(
         "update.auto = false\n"
         "update.channel = latest (default)\n"
         "telemetry.enabled = true (default)\n"
-        "contribute.keep_up_to_date = false (default)\n"
-        "contribute.issue_branch_pattern = (?:^|/)issue-(\\d+)(?:$|[-/]) (default)\n"
         "benchmark.jobs = 4 (default)\n"
-        "design.adr_review = false (default)\n"
-        "work.max_in_flight = 3 (default)\n"
         "work.own_repos = [] (default)\n"
-        "eta.record_task_text = false (default)\n"
         "work.own_repos_guard = false (default)\n"
-        "work.comment_prefix =  (default)\n"
-        "work.comment_prefix_repos = [] (default)\n"
-        "work.eyes_reaction = false (default)\n"
         "session.plugin_skills = true (default)\n"
         "session.code_mode = false (default)\n"
         "\n"
@@ -236,25 +227,22 @@ def test_check_rejects_a_benchmark_value_that_is_not_a_table(
     assert "[benchmark] must be a table" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("name", ["benchmark.jobs", "work.max_in_flight"])
 @pytest.mark.parametrize("value", ["0", "-1", '"4"', "true"])
 def test_check_rejects_a_count_below_one(
     isolated_config_dir: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
-    name: str,
     value: str,
 ) -> None:
-    table, key = name.split(".")
     _write_config(
         isolated_config_dir,
         '[[tools]]\nname = "a"\nsource = "https://github.com/example/a.git"\n'
-        f"[{table}]\n{key} = {value}\n",
+        f"[benchmark]\njobs = {value}\n",
     )
 
     assert _run(monkeypatch, "--check") == 1
 
-    assert f"{name} must be at least 1, got" in capsys.readouterr().err
+    assert "benchmark.jobs must be at least 1, got" in capsys.readouterr().err
 
 
 def test_in_a_terminal_it_opens_the_editor(
@@ -343,51 +331,16 @@ def test_a_failed_install_after_saving_exits_with_an_error(
     assert fake_subprocess.commands == [["fai-prompts", "setup"]]
 
 
-@pytest.mark.real_io
-def test_configured_uses_the_longest_project_key_holding_a_path_or_its_worktree(
-    isolated_config_dir: Path, tmp_path: Path
-) -> None:
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    git(repo, "init", "-q", "-b", "main")
-    git(repo, "commit", "-q", "--allow-empty", "-m", "base")
-    worktree = tmp_path / "wt"
-    git(repo, "worktree", "add", "-q", str(worktree))
-    _write_config(
-        isolated_config_dir,
-        f'[work]\nmax_in_flight = 2\n[projects."{tmp_path}".work]\nmax_in_flight = 4\n'
-        f'[projects."{repo / "sub"}".work]\nmax_in_flight = 7\n',
-    )
-
-    assert configured("work.max_in_flight", worktree / "sub" / "new.py") == 7
-    assert configured("work.max_in_flight", repo / "other") == 4
-    assert configured("work.max_in_flight", tmp_path.parent) == 2
-    assert configured("work.max_in_flight") == 2
-
-
-def test_check_lists_project_overrides_and_rejects_bad_ones(
-    isolated_config_dir: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
+def test_check_accepts_an_old_projects_table(
+    isolated_config_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _write_config(
         isolated_config_dir,
         '[[tools]]\nname = "a"\nsource = "https://github.com/example/a.git"\n'
-        '[projects."~/git/a".work]\nmax_in_flight = 5\n'
-        '[projects."~/git/b".work]\nmax_in_flight = 0\n'
-        '[projects."~/git/b".benchmark]\njobs = 2\n'
-        '[projects."git/c".work]\nmax_in_flight = 2\n',
+        '[projects."~/git/a".work]\nmax_in_flight = 5\n',
     )
 
-    assert _run(monkeypatch, "--check") == 1
-
-    captured = capsys.readouterr()
-    assert 'projects."~/git/a".work.max_in_flight = 5\n' in captured.out
-    assert captured.err.splitlines() == [
-        'projects."~/git/b".work.max_in_flight must be at least 1, got 0',
-        'projects."~/git/b".benchmark.jobs is not a per-project setting',
-        'projects."git/c" must be an absolute path or start with ~',
-    ]
+    assert _run(monkeypatch, "--check") in (None, 0)
 
 
 def test_check_shows_a_list_setting_as_a_toml_list(
@@ -481,12 +434,12 @@ def test_set_creates_missing_table_and_file(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    assert _run(monkeypatch, "set", "work.max_in_flight=7") in (None, 0)
+    assert _run(monkeypatch, "set", "benchmark.jobs=7") in (None, 0)
 
     assert (isolated_config_dir / "config.toml").read_text(encoding="utf-8") == (
-        "[work]\nmax_in_flight = 7\n"
+        "[benchmark]\njobs = 7\n"
     )
-    assert _run(monkeypatch, "get", "work.max_in_flight") in (None, 0)
+    assert _run(monkeypatch, "get", "benchmark.jobs") in (None, 0)
     assert capsys.readouterr().out.endswith("7\n")
 
 
@@ -497,7 +450,7 @@ def test_set_creates_missing_table_and_file(
         "nope.enabled=true",
         "telemetry.enabled",
         "telemetry.enabled=maybe",
-        "work.max_in_flight=many",
+        "benchmark.jobs=many",
     ],
 )
 def test_set_rejects_bad_input_and_leaves_file(

@@ -42,9 +42,6 @@ def test_manifest_is_the_items_of_the_entry_file_headers(tmp_path: Path) -> None
             "demo-feature": {"source": source},
             "key:ctrl+x": {"source": source},
             "guards": {"source": "llm_prompts/guards"},
-            "startup-blocks": {
-                "source": "llm_prompts/guards/session/startup_blocks.py"
-            },
         },
     }
 

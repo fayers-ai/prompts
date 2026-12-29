@@ -64,7 +64,7 @@ def test_none_ref_renders_an_uncommitted_prompt_edit(
     render_diff._checkout(_REF, copy)
     rule = copy / "src/llm_prompts/prompts/shared/rules/marker.md"
     marker = "an uncommitted edit marker line"
-    rule.parent.mkdir(exist_ok=True)
+    rule.parent.mkdir(parents=True, exist_ok=True)
     rule.write_text(f"# Marker\n\n{marker}\n")
     monkeypatch.setattr(render_diff, "_REPO", copy)
     tree = render_diff.render_tree(None)

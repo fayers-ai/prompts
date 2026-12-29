@@ -29,16 +29,15 @@ _RULES = {
         "---\n"
         "audience: main\n"
         "roles: lead\n"
-        'load_when: cwd:{{ setting("work.comment_prefix") }}\n'
+        'load_when: cwd:{{ "~/maint" if setting("session.code_mode") }}\n'
         "session_fallback: install\n"
         "---\n"
         "\n"
-        '{% if setting("design.adr_review") %}\n'
+        '{% if setting("session.code_mode") %}\n'
         "# Maintenance mode\n"
         "\n"
-        '{% if "cwd" not in frontend.condition_kinds '
-        'and setting("work.comment_prefix") %}\n'
-        'Only in `{{ setting("work.comment_prefix") }}` or inside it.\n'
+        '{% if "cwd" not in frontend.condition_kinds %}\n'
+        "Only in `~/maint` or inside it.\n"
         "{% endif %}\n"
         "{% endif %}\n"
     ),
@@ -64,8 +63,7 @@ def _install(
 
 def _enable_maintenance(config_dir: Path) -> None:
     (config_dir / "config.toml").write_text(
-        '[design]\nadr_review = true\n[work]\ncomment_prefix = "~/maint"\n',
-        encoding="utf-8",
+        "[session]\ncode_mode = true\n", encoding="utf-8"
     )
 
 

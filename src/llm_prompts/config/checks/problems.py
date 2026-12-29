@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from llm_prompts.config.projects import project_errors
 from llm_prompts.config.settings import COUNTS, SETTINGS, at_least_one
 from llm_prompts.config.values.lists import list_errors
 from llm_prompts.tools.setup import config_errors
@@ -36,5 +35,4 @@ def config_problems(config: dict[str, Any]) -> list[str]:
             [f"{s.table}.{s.key}" for s in SETTINGS if isinstance(s.default, tuple)],
             config,
         )
-        + project_errors(config)
     )

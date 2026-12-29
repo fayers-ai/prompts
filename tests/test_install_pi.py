@@ -237,7 +237,7 @@ class TestPiInstallLayout:
 
     @pytest.mark.usefixtures("core_tree")
     @pytest.mark.parametrize(
-        ("config", "on"), [("", False), ("[design]\nadr_review = true\n", True)]
+        ("config", "on"), [("", False), ("[session]\ncode_mode = true\n", True)]
     )
     def test_a_rendered_setting_turns_a_rule_on_for_main_sessions_only(
         self, tmp_path: Path, config: str, on: bool
@@ -1421,7 +1421,7 @@ class TestPiSeedFiles:
         bash = json.loads(_core_seed().read_text(encoding="utf-8"))["permission"][
             "bash"
         ]
-        for subcommand in ("install", "setup", "update", "uninstall", "contribute"):
+        for subcommand in ("install", "setup", "update", "uninstall"):
             assert bash[f"llm-prompts {subcommand} *"] == "ask"
         assert not any(rule.startswith("llm-prompts check") for rule in bash)
 
@@ -1436,12 +1436,6 @@ class TestPiSeedFiles:
             ("fai-prompts setup -n", "allow"),
             ("fai-prompts setup --dry-run tool", "ask"),
             ("fai-prompts setup", "ask"),
-            ("fai-prompts contribute list", "allow"),
-            ("fai-prompts contribute sync", "allow"),
-            ("fai-prompts contribute update", "allow"),
-            ("fai-prompts contribute sync --apply", "ask"),
-            ("fai-prompts contribute update --apply", "ask"),
-            ("fai-prompts contribute sync --cleanup b", "ask"),
             ("fai-prompts install --help", "allow"),
             ("fai-prompts uninstall -h", "allow"),
             ("fai-prompts install pi", "ask"),

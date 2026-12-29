@@ -1,4 +1,4 @@
-"""How overlay layers combine with core: merged seed JSON, test gates, agent definitions and internal tags."""
+"""How overlay layers combine with core: merged seed JSON, agent definitions and internal tags."""
 
 from __future__ import annotations
 

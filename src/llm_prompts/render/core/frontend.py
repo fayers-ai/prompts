@@ -53,7 +53,7 @@ def _known_names(roots: tuple[Path, ...]) -> dict[str, frozenset[str]]:
     """
     tools: set[str] = set()
     commands: set[str] = set()
-    features: set[str] = {_GUARDS, "startup-blocks"}
+    features: set[str] = {_GUARDS}
     for frontend in frontends.load().values():
         for text in _entry_files(roots, frontend).values():
             header = parse_header(text)

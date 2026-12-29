@@ -74,7 +74,6 @@ from .limits import (
     PROMPT_LINT,
     RULE_BYTES,
     RULE_LINES,
-    SCHEDULES,
     SKILL_BODY_BYTES,
     SKILL_DESCRIPTION_CHARS,
     TEMPLATE_RENDERS,
@@ -759,11 +758,9 @@ def _iter_root_artifacts(root: Path, targets: tuple[str, ...]) -> Iterator[Artif
 def ceiling_for(artifact: Artifact) -> int | None:
     """Return the ceiling in force for an artifact.
 
-    A numeric artifact's ceiling is its metric's final, tightened further by
-    its metric's active schedule step if that step gates this name, then
-    replaced outright by a declared allowance if one applies.
-    `collection_bytes` has no per-name final: its base is the collection
-    schedule's active step, not `FINALS`.
+    A numeric artifact's ceiling is its metric's final, replaced outright by a
+    declared allowance if one applies. `collection_bytes` has no per-name final:
+    its base is the collection schedule's active step, not `FINALS`.
 
     Args:
         artifact: A measured artifact.
@@ -777,23 +774,15 @@ def ceiling_for(artifact: Artifact) -> int | None:
         return None
     if artifact.metric in COLLECTION_CEILING_METRICS:
         return COLLECTION_SCHEDULE.active_threshold()
-    ceiling = FINALS[artifact.metric]
-    schedule = SCHEDULES.get(artifact.metric)
-    active_threshold = (
-        schedule.active_threshold_for(artifact.dest_name) if schedule else None
-    )
-    if active_threshold is not None:
-        ceiling = min(ceiling, active_threshold)
-    return ceiling
+    return FINALS[artifact.metric]
 
 
 def evaluate(artifacts: Iterable[Artifact]) -> list[Violation]:
     """Check measured artifacts against finals, schedules and allowances.
 
-    A numeric artifact's ceiling is its metric's final, tightened further by
-    its metric's active schedule step if that step gates this name, then
-    replaced outright by a declared allowance if one applies. An artifact
-    with no final and no allowance is a bool that must simply be True.
+    A numeric artifact's ceiling is its metric's final, replaced outright by a
+    declared allowance if one applies. An artifact with no final and no
+    allowance is a bool that must simply be True.
 
     Args:
         artifacts: Measured artifacts, e.g. from `iter_artifacts`.

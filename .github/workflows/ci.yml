@@ -178,7 +178,6 @@ jobs:
         tests/test_uninstall.py
         tests/update/test_lock_wait.py
         tests/update/test_old_layout.py
-        tests/watch/sources/test_github_pr.py
 
   uat:
     needs: tested-tree

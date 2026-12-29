@@ -95,7 +95,7 @@ CORE_FILES = {
         "audience: main\n"
         "---\n"
         "\n"
-        '{% if setting("design.adr_review") %}\n'
+        '{% if setting("session.code_mode") %}\n'
         "# ADR review\n"
         "\n"
         "MUST write an ADR.\n"

@@ -20,18 +20,6 @@ from tomlkit import TOMLDocument
 from ..common.exit_reason import ExitReason
 from ..tools.setup import config_path
 from .edit import LoadedConfig, load_doc, save_doc
-from .editor.projects import (
-    PATH_HINT,
-    PER_PROJECT,
-    Projects,
-    Value,
-    apply_projects,
-    check_path,
-    describe_project,
-    plain,
-    project_changes,
-    project_settings,
-)
 from .editor.rows import (
     ENTRY_FIELDS,
     Field,
@@ -41,7 +29,6 @@ from .editor.rows import (
     problems_without_values,
     rows as entry_rows,
 )
-from .projects import PROJECTS
 from .settings import SECTIONS, SETTINGS, Setting, parse_value
 from .tool_settings import (
     Tool,
@@ -52,6 +39,9 @@ from .tool_settings import (
     toml_text,
     value_text,
 )
+from .values.lists import toml_value
+
+Value = bool | int | float | str | list[str] | None
 
 
 def _table(config: dict[str, Any], name: str) -> dict[str, Any]:
@@ -77,13 +67,11 @@ def _edited(
     loaded: LoadedConfig,
     edits: dict[Setting, Value],
     entries: dict[str, list[Row]],
-    projects: tuple[Projects, Projects],
 ) -> TOMLDocument:
     """Return a copy of the loaded document with each edit applied.
 
     A setting edited to None is removed. ``entries`` replaces the rows of each
     table it names.
-    ``projects`` holds the loaded and edited ``[projects]`` settings.
 
     Raises:
         TypeError: When an edited table is not a table.
@@ -97,12 +85,11 @@ def _edited(
             table[setting.key] = new
     for name, rows in entries.items():
         apply_rows(doc, name, rows)
-    apply_projects(doc, *projects)
     return doc
 
 
 def _describe(setting: Setting, value: Value) -> str:
-    text = plain(setting.default if value is None else value)
+    text = toml_value(setting.default if value is None else value)
     return f"{setting.table}.{setting.key} = {text}" + (
         " (default)" if value is None else ""
     )
@@ -240,8 +227,7 @@ class Item:
 
 
 KEY_WIDTH = 40
-EDITABLE = {"setting", "override", "field", "tool"}
-LISTS = {PROJECTS: PATH_HINT}
+EDITABLE = {"setting", "field", "tool"}
 
 
 class SettingsTree(Tree[Item]):
@@ -279,13 +265,11 @@ class SettingsApp(App[bool]):
         self._loaded = loaded
         self._tools = [_load_tool(tool) for tool in tools]
         config = loaded.doc.unwrap()
-        self._initial_own = {
+        self._initial_own: dict[Setting, Value] = {
             setting: _table(config, setting.table).get(setting.key)
             for setting in SETTINGS
         }
         self._own = dict(self._initial_own)
-        self._initial_projects = project_settings(config)
-        self._projects = {p: dict(v) for p, v in self._initial_projects.items()}
         self._initial_rows = {
             table: entry_rows(config, table) for table in ENTRY_FIELDS
         }
@@ -333,8 +317,6 @@ class SettingsApp(App[bool]):
                         help=setting.description,
                     ),
                 )
-        help = "Settings for every file and folder under a path. a adds a path."
-        self._fill_projects(own.add("", Item(PROJECTS, PROJECTS, help=help)))
         for table in ENTRY_FIELDS:
             help = f"a adds a {table[:-1]}, d removes one, shift+up and shift+down move one."
             self._fill_table(own.add("", Item("table", table, table=table, help=help)))
@@ -391,28 +373,11 @@ class SettingsApp(App[bool]):
         self.query_one("#editor").display = False
         self._relabel()
 
-    def _fill_projects(self, node: TreeNode[Item]) -> None:
-        node.remove_children()
-        for path in self._projects:
-            project = node.add("", Item("project", path, help="d removes this path."))
-            for setting in PER_PROJECT:
-                help = f"{setting.description}\nEmpty uses the global value."
-                name = f"{setting.table}.{setting.key}"
-                project.add_leaf("", Item("override", name, setting, path, help=help))
-
-    def _values(self, item: Item, *, initial: bool = False) -> dict[Setting, Value]:
-        """Return the values ``item``'s setting is kept in: its path's, or the global ones."""
-        if item.kind != "override":
-            return self._initial_own if initial else self._own
-        if initial:
-            return self._initial_projects.get(item.table, {})
-        return self._projects[item.table]
-
-    def _current(self, item: Item, setting: Setting) -> Value:
-        """Return the value a setting line takes, falling back to the global value, then the default."""
-        for value in (self._values(item).get(setting), self._own[setting]):
-            if value is not None:
-                return value
+    def _current(self, setting: Setting) -> Value:
+        """Return the value a setting line takes, falling back to the default."""
+        value = self._own[setting]
+        if value is not None:
+            return value
         default = setting.default
         return list(default) if isinstance(default, tuple) else default
 
@@ -446,16 +411,14 @@ class SettingsApp(App[bool]):
     def _text(self, item: Item) -> str:
         """Return the editor text of an editable line, empty for its default."""
         if item.setting:
-            value = self._values(item).get(item.setting)
-            return "" if value is None else plain(value)
+            value = self._own[item.setting]
+            return "" if value is None else toml_value(value)
         if item.entry_field:
             return item.texts[item.entry_field.key]
         return self._tool_values.get(item.tool_id, "")
 
     def _value(self, item: Item) -> str:
         """Return the text the line shows after its key."""
-        if item.kind == PROJECTS:
-            return "" if self._projects else "none"
         if item.kind == "table":
             return str(len(self._rows[item.table] or []))
         if item.kind not in EDITABLE:
@@ -464,8 +427,7 @@ class SettingsApp(App[bool]):
         if text:
             return text
         if item.setting:
-            kind = "global" if item.kind == "override" else "default"
-            return f"{plain(self._current(item, item.setting))} ({kind})"
+            return f"{toml_value(self._current(item.setting))} (default)"
         if item.tool:
             return f"{shown(item.tool.default)} (default)"
         return item.entry_field.hint if item.entry_field else ""
@@ -485,23 +447,14 @@ class SettingsApp(App[bool]):
         if item.kind == "table":
             return self._rows[item.table] != self._initial_rows[item.table]
         if item.setting:
-            return self._values(item).get(item.setting) != self._values(
-                item, initial=True
-            ).get(item.setting)
-        if item.kind == PROJECTS:
-            return project_changes(self._initial_projects, self._projects) != []
-        if item.kind == "project":
-            return self._projects[item.name] != self._initial_projects.get(
-                item.name, {}
-            )
+            return self._own[item.setting] != self._initial_own[item.setting]
         if item.tool:
             return self._tool_values[item.tool_id] != self._initial_tools[item.tool_id]
         return False
 
     def _removed(self) -> int:
-        """Return how many projects and entries of the loaded file were removed."""
-        projects = sum(path not in self._projects for path in self._initial_projects)
-        return projects + sum(
+        """Return how many entries of the loaded file were removed."""
+        return sum(
             len(self._initial_rows[table] or [])
             - sum(origin is not None for origin, _ in self._rows[table] or [])
             for table in ENTRY_FIELDS
@@ -510,7 +463,7 @@ class SettingsApp(App[bool]):
     def _label(self, item: Item, width: int) -> Text:
         """Return the line's label, with its value starting after ``width`` columns of key."""
         value = self._value(item)
-        default = value.endswith(("(default)", "(global)")) or (
+        default = value.endswith("(default)") or (
             item.entry_field is not None and not self._text(item)
         )
         text = Text(("* " if self._is_edited(item) else "  ") + f"{item.key:<{width}} ")
@@ -554,11 +507,7 @@ class SettingsApp(App[bool]):
         if item is None or item.kind not in EDITABLE:
             return
         if item.setting and isinstance(item.setting.default, bool):
-            values = self._values(item)
-            if item.kind == "override" and item.setting in values:
-                del values[item.setting]
-            else:
-                values[item.setting] = not self._current(item, item.setting)
+            self._own[item.setting] = not self._current(item.setting)
             self._relabel()
         elif item.tool and item.tool.kind == "boolean":
             value = self._tool_values[item.tool_id] or shown(item.tool.default)
@@ -567,11 +516,11 @@ class SettingsApp(App[bool]):
         else:
             self._edit(item, self._text(item))
 
-    def _edit(self, item: Item, text: str, placeholder: str = "") -> None:
+    def _edit(self, item: Item, text: str) -> None:
         self._editing = item
         editor = self.query_one("#editor", Input)
         editor.value = text
-        editor.placeholder = placeholder or f"{item.key}: empty uses the default"
+        editor.placeholder = f"{item.key}: empty uses the default"
         editor.display = True
         editor.focus()
         self._say(f"Editing {item.key}. Enter keeps it, esc cancels.")
@@ -588,17 +537,7 @@ class SettingsApp(App[bool]):
             ValueError: When the text is not a value the line takes.
         """
         if item.setting:
-            values = self._values(item)
-            values[item.setting] = parse_value(item.setting, text) if text else None
-            if item.kind == "override" and not text:
-                del values[item.setting]
-        elif item.kind == PROJECTS:
-            check_path(text, self._projects)
-            self._projects[text] = {}
-            if node := self._find(item):
-                self._fill_projects(node)
-                node.expand()
-                self.query_one(SettingsTree).move_cursor(node.children[-1].expand())
+            self._own[item.setting] = parse_value(item.setting, text) if text else None
         elif item.entry_field:
             item.texts[item.entry_field.key] = text
         elif item.tool and text:
@@ -629,15 +568,6 @@ class SettingsApp(App[bool]):
         self._relabel()
         return True
 
-    def _find(self, item: Item) -> TreeNode[Item] | None:
-        stack = list(self.query_one(SettingsTree).root.children)
-        while stack:
-            node = stack.pop()
-            if node.data is item:
-                return node
-            stack.extend(node.children)
-        return None
-
     def on_input_submitted(self) -> None:
         self._commit()
 
@@ -656,12 +586,6 @@ class SettingsApp(App[bool]):
     def action_add(self) -> None:
         node = self._cursor()
         if node is None or node.data is None:
-            return
-        top: TreeNode[Item] | None = node
-        while top is not None and (top.data is None or top.data.kind not in LISTS):
-            top = top.parent
-        if top is not None and top.data is not None:
-            self._edit(top.data, "", LISTS[top.data.kind])
             return
         table = self._table_node(node)
         if table is None or table.data is None:
@@ -683,10 +607,8 @@ class SettingsApp(App[bool]):
         item = node.data if node else None
         if node is None or item is None:
             return
-        if item.kind in ("entry", "project"):
-            if item.kind == "project":
-                del self._projects[item.name]
-            elif (row := self._origin(item)) is not None:
+        if item.kind == "entry":
+            if (row := self._origin(item)) is not None:
                 (self._rows[item.table] or []).remove(row)
             parent = node.parent
             index = list(parent.children).index(node) if parent else 0
@@ -774,9 +696,8 @@ class SettingsApp(App[bool]):
             for table, rows in self._rows.items()
             if rows is not None and rows != self._initial_rows[table]
         }
-        projects = (self._initial_projects, self._projects)
         try:
-            doc = _edited(self._loaded, edits, entries, projects)
+            doc = _edited(self._loaded, edits, entries)
             tool_changes, tool_saves = self._tool_saves()
         except (TypeError, ValueError) as error:
             self._say(str(error), error=True)
@@ -784,16 +705,7 @@ class SettingsApp(App[bool]):
         changes = [_describe(setting, value) for setting, value in edits.items()]
         for table, rows in entries.items():
             changes += describe_rows(table, self._initial_rows[table] or [], rows)
-        project_edits = project_changes(*projects)
-        changes += [describe_project(*change) for change in project_edits]
-        dropped = [
-            d
-            for p, s, _ in project_edits
-            if s is None
-            for d in self._initial_projects[p]
-        ]
-        edited = [*edits, *(s for _, s, _ in project_edits if s is not None), *dropped]
-        self.changed_tables = set(entries) | {s.table for s in edited if s.rendered}
+        self.changed_tables = set(entries) | {s.table for s in edits if s.rendered}
         self.push_screen(
             ReviewScreen(
                 self._loaded, changes + tool_changes, doc, tool_saves, self._tool_saved

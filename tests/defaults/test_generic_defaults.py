@@ -15,9 +15,6 @@ _ROOTS = (_SRC / "prompts", _SRC / "guards", _SRC / "config")
 
 _CHECKS = {
     "fai name": re.compile(rf"\b{re.escape(OWNER)}\b|fayers-default"),
-    "llm-prompts skill part": re.compile(
-        r"`llm-prompts` skill(?:'s)? `(?!edit\.md|setup\.md|issue-rules\.md)"
-    ),
     "origin/main": re.compile(r"\borigin/main\b"),
     # files that only the fai CI repo's own layout holds
     "fai CI file": re.compile(r"\b(?:shared-files|repo-settings)\.json\b"),
@@ -26,7 +23,6 @@ _CHECKS = {
 # Paths, relative to `src/llm_prompts`, that may match a check.
 _ALLOWED: dict[str, tuple[str, ...]] = {
     "fai name": (),
-    "llm-prompts skill part": (),
     "origin/main": (),
     "fai CI file": (),
 }

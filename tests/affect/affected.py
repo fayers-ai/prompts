@@ -25,7 +25,6 @@ RUN_EVERYTHING = (
     "tsconfig.json",
     "biome.json",
     "tests/conftest.py",
-    "tests/fake_gh.py",
     "tests/worker_share.py",
     "tests/support/",
     "tests/slot/",

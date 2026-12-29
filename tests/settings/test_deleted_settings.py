@@ -27,6 +27,7 @@ fold_shape = "result"
 pace_minutes = "15 5"
 [eta]
 branch_types = "fix=fix feat=feature"
+record_task_text = true
 [forks]
 max_live = 3
 [maintenance]

@@ -24,10 +24,8 @@ from cline_hooks.proc.limits import lift_cpu_limit
 
 from .. import frontends
 from ..common.python_argv import python_argv
-from ..eta.actuals import record_stop
 from ..guards.pr.create import creates_pr, parse_line
 from ..guards.gate import UpdateSafePlugin, session_frontend
-from ..render.core.features import session_features
 from ..render.manifest import read_manifest
 from ..tools.setup import CHANGELOG_PREFIX, _UPDATE_INSTRUCTION
 from .remedies import (
@@ -688,9 +686,6 @@ class AutoReinstallPlugin(UpdateNoticeMixin, UpdateSafePlugin):
                 headless=kwargs.get("headless"),
             )
 
-        if hook_name == "SubagentStop" and kwargs.get("agent_id"):
-            record_stop(str(kwargs["agent_id"]))
-
         if hook_name in ("SessionEnd", "SubagentStop"):
             if not (
                 kwargs.get("agent_id")
@@ -738,13 +733,12 @@ class AutoReinstallPlugin(UpdateNoticeMixin, UpdateSafePlugin):
         return HookResult(notes=[full_update_note(full)])
 
     def _send_pr_opened(self, kwargs: dict[str, object]) -> None:
-        """Send a `pr_opened` event after a `gh pr create` that printed a PR URL, except where the frontend sends it itself."""
+        """Send a `pr_opened` event after a `gh pr create` that printed a PR URL."""
         parameters = kwargs.get("parameters")
         command = parameters.get("command") if isinstance(parameters, dict) else None
         if (
             isinstance(command, str)
             and _PR_URL.search(str(kwargs.get("tool_result") or ""))
-            and "pr-telemetry" not in session_features(_frontend_name())["features"]
             and creates_pr(command)
         ):
             from ..common import telemetry

@@ -2,20 +2,14 @@
 
 from __future__ import annotations
 
-from itertools import starmap
 import subprocess
 import sys
-from typing import TYPE_CHECKING, Any, NamedTuple, cast
+from typing import Any, NamedTuple, cast
 
 from .. import telemetry_core
 from ..common.exit_reason import ExitReason
 from ..tools.setup import config_path, read_config, redact_credentials
-from .projects import PROJECTS, project_entries, project_value
-from .tables.contribute import CONTRIBUTE_SETTINGS
 from .values.lists import as_list, parse_list, toml_value
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 DEFAULT_JOBS = 4
 
@@ -39,7 +33,6 @@ class Setting(NamedTuple):
     default: Value
     description: str
     rendered: bool = False
-    per_project: bool = False
 
 
 SETTINGS = (
@@ -56,70 +49,19 @@ SETTINGS = (
         "Release to follow: latest (the newest) or lts (the rolling lts tag).",
     ),
     Setting("telemetry", "enabled", True, "Send anonymous usage events."),
-    Setting(
-        "contribute",
-        "keep_up_to_date",
-        False,
-        "Make contribute sync rebase each open PR onto its base, even where the PR only lags the base. Off by default: sync rebases a PR only when it conflicts with its base.",
-        per_project=True,
-    ),
-    *starmap(Setting, CONTRIBUTE_SETTINGS),
     Setting("benchmark", "jobs", DEFAULT_JOBS, "Benchmark cells to run in parallel."),
-    Setting(
-        "design",
-        "adr_review",
-        False,
-        "Require an ADR, reviewed by a human, for each large design decision.",
-        rendered=True,
-    ),
-    Setting(
-        "work",
-        "max_in_flight",
-        3,
-        "Asks a session works on at once. It queues the rest.",
-        rendered=True,
-        per_project=True,
-    ),
     Setting(
         "work",
         "own_repos",
         (),
-        "Patterns for the repos or projects where agents may file issues, PRs, code reviews and comments without asking, and where AFK may decide reversible choices alone. These repos also track work with GitHub issues: a fork or `work start` on an ask in one with no linked issue is refused, naming the `work link` fix. The work watcher flags a turn that works on an open memory task of such a repo's project with no issue or ticket, as `untracked_task`. A pattern is plain text with `*` globs, matched against the repo's remote string as written, in any remote form including a local path, such as `github.com/my-org/*` or `/srv/git/*`. Empty allows none.",
+        "Patterns for the repos or projects where agents may file issues, PRs, code reviews and comments without asking. A pattern is plain text with `*` globs, matched against the repo's remote string as written, in any remote form including a local path, such as `github.com/my-org/*` or `/srv/git/*`. Empty allows none.",
         rendered=True,
-    ),
-    Setting(
-        "eta",
-        "record_task_text",
-        False,
-        "Whether each finished fork's ETA actuals row keeps the first 2000 characters of its task text, for matching similar tasks. False records only the task length.",
-        rendered=False,
     ),
     Setting(
         "work",
         "own_repos_guard",
         False,
         "Whether the shell guard blocks `gh` calls that file, change, close or merge an issue, PR, review or comment in a repo that no `own_repos` pattern matches. True turns the guard on. It does nothing while `own_repos` is empty.",
-        rendered=False,
-    ),
-    Setting(
-        "work",
-        "comment_prefix",
-        "",
-        "Text the shell guard adds to the start of each comment or review body that a `gh` call writes in a repo matching `comment_prefix_repos`, such as `[bot] `. Include any space you want after it. A body with no way to rewrite it, from a file or stdin, is blocked until it starts with the prefix. Empty turns the check off.",
-        rendered=False,
-    ),
-    Setting(
-        "work",
-        "comment_prefix_repos",
-        (),
-        "Patterns for the repos where `comment_prefix` applies, in the form of `own_repos` patterns. Empty turns the check off.",
-        rendered=False,
-    ),
-    Setting(
-        "work",
-        "eyes_reaction",
-        False,
-        "Whether `watch gh-pr` adds an eyes reaction to each PR comment and review it reports, in a repo matching `comment_prefix_repos`, once per item. Off turns it off.",
         rendered=False,
     ),
     Setting(
@@ -138,11 +80,9 @@ SETTINGS = (
 )
 
 SECTIONS = {
-    "General": ("update", "telemetry", "design"),
+    "General": ("update", "telemetry"),
     "Reviews and work": (
-        "contribute",
         "work",
-        "eta",
         "benchmark",
     ),
     "Agents": ("session",),
@@ -157,22 +97,17 @@ DEPRECATED_ALIASES = {
 """Each setting that moved, with the old ``table.key`` that ``configured`` still reads when the new key is unset."""
 
 
-def configured(name: str, path: str | Path | None = None) -> bool | int | float | str:
-    """Return a scalar setting's value for ``path`` from ``[projects]``, else from its table in the config file, else its default.
+def configured(name: str) -> bool | int | float | str:
+    """Return a scalar setting's value from its table in the config file, else its default.
 
     Args:
         name: The setting as ``table.key``.
-        path: The file or directory the value applies to. None reads only the global value.
 
     Raises:
         KeyError: When no setting has that name.
     """
     setting = {f"{s.table}.{s.key}": s for s in SETTINGS}[name]
     config = read_config()
-    if path is not None:
-        override = project_value(name, path, config)
-        if override is not None:
-            return override
     value = _config_value(config, setting.table, setting.key, _MISSING)
     if value is _MISSING and name in DEPRECATED_ALIASES:
         old_table, old_key = DEPRECATED_ALIASES[name].split(".")
@@ -253,16 +188,12 @@ def report(config: dict[str, Any]) -> list[str]:
             lines.append(f"{name} = {toml_value(setting.default)} (default)")
     return [
         *lines,
-        *(
-            f'{PROJECTS}."{key}".{name} = {toml_value(value)}'
-            for key, name, value in project_entries(config)
-        ),
         "",
         f"Telemetry install id: {telemetry_core.install_id() or 'none'}",
     ]
 
 
-COUNTS = ("benchmark.jobs", "work.max_in_flight")
+COUNTS = ("benchmark.jobs",)
 
 
 def _has_terminal() -> bool:

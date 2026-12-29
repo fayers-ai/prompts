@@ -162,7 +162,7 @@ class TestSubstituteVariables:
         }
 
     @pytest.mark.parametrize(
-        ("config", "expected"), [("", ""), ("[design]\nadr_review = true\n", "on\n")]
+        ("config", "expected"), [("", ""), ("[session]\ncode_mode = true\n", "on\n")]
     )
     def test_setting_branches_on_the_config_file(
         self, config: str, expected: str
@@ -172,7 +172,7 @@ class TestSubstituteVariables:
 
         assert (
             substitute_variables(
-                '{% if setting("design.adr_review") %}\non\n{% endif %}\n', {}
+                '{% if setting("session.code_mode") %}\non\n{% endif %}\n', {}
             )
             == expected
         )

@@ -23,7 +23,6 @@ REPO_SETTINGS = {
         "the repos agents may write to without asking, whose work needs a linked issue"
     ),
     "work.own_repos_guard": "whether the shell guard enforces own_repos",
-    "work.comment_prefix_repos": "the repos whose comments the guard prefixes",
 }
 """Each setting about repos, projects or owners, with the one fact it holds."""
 

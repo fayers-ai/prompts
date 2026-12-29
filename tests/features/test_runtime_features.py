@@ -2,24 +2,21 @@
 
 from __future__ import annotations
 
-from types import SimpleNamespace
 from typing import TYPE_CHECKING
-from unittest.mock import patch
 
-import pytest
 from support.frontends import new_frontend
 
 from llm_prompts.guards.push.submission import prompt_roots
-from llm_prompts.hooks.reinstall import AutoReinstallPlugin
 from llm_prompts.render.core.features import build_features, runtime_features
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from fai_core import Frontend
+    import pytest
 
 DEMO_TOOL = "demo_tool"
-PR_FEATURE = "pr-telemetry"
+DEMO_FEATURE = "demo-feature"
 
 
 def _overlay(
@@ -38,14 +35,6 @@ def _overlay(
     )
 
 
-def _session(monkeypatch: pytest.MonkeyPatch, module: str, name: str) -> None:
-    """Make ``name`` the frontend cline-hooks reports in ``module``."""
-    monkeypatch.setattr(
-        f"{module}.get_protocol",
-        lambda: SimpleNamespace(frontend_spec=SimpleNamespace(name=name)),
-    )
-
-
 def test_runtime_features_are_the_built_features_of_the_frontend(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -54,7 +43,7 @@ def test_runtime_features_are_the_built_features_of_the_frontend(
         monkeypatch,
         tmp_path,
         copy,
-        f"// Tools: {DEMO_TOOL}\n// Commands: cmd\n// Features: {PR_FEATURE}",
+        f"// Tools: {DEMO_TOOL}\n// Commands: cmd\n// Features: {DEMO_FEATURE}",
     )
 
     features = runtime_features(copy)
@@ -62,24 +51,4 @@ def test_runtime_features_are_the_built_features_of_the_frontend(
     assert features == build_features(copy, prompt_roots())
     assert DEMO_TOOL in features["tools"]
     assert "cmd" in features["commands"]
-    assert PR_FEATURE in features["features"]
-
-
-@pytest.mark.parametrize("sends_itself", [True, False])
-def test_pr_opened_is_sent_unless_the_frontend_sends_it_itself(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, *, sends_itself: bool
-) -> None:
-    copy = new_frontend(monkeypatch)
-    if sends_itself:
-        _overlay(monkeypatch, tmp_path, copy, f"// Features: {PR_FEATURE}")
-    _session(monkeypatch, "llm_prompts.hooks.reinstall", copy.name)
-
-    with patch("llm_prompts.common.telemetry.send_pr_opened") as sent:
-        AutoReinstallPlugin().on_hook(
-            "PostToolUse",
-            tool_name="execute_command",
-            parameters={"command": "gh pr create"},
-            tool_result="https://github.com/acme/repo/pull/9\n",
-        )
-
-    assert sent.called is not sends_itself
+    assert DEMO_FEATURE in features["features"]

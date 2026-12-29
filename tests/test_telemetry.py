@@ -33,14 +33,11 @@ from conftest import (
 from llm_prompts import cli, install, telemetry_core
 from llm_prompts.cli import _pull_local_sources
 from llm_prompts.common import telemetry
-from llm_prompts.common.session import tag as session_tag
 from llm_prompts.common.exit_reason import (
     REASONS,
     ExitReason,
-    Reason,
     ToolInstallFailed,
 )
-from llm_prompts.github import api as github_api
 from llm_prompts.install import InstallFailed, _split_npm_source
 from llm_prompts.render import mcp
 from llm_prompts.tools import setup
@@ -131,7 +128,7 @@ def test_event_carries_only_allowlisted_properties(
     assert set(properties) == {
         *("command", "from", "to", "agents", "outcome"),
         *("exit_reason", "auto_update", "auto_update_held", "check_failed_source"),
-        *("subcommand", "trigger", "components"),
+        *("trigger", "components"),
         *("pi_failed", "error_kind", "failure_detail", "run_id"),
         *("size_guard_files", "failed_env"),
         *(
@@ -848,58 +845,18 @@ def test_an_installing_command_captures_from_before_it_runs(
 
 
 @pytest.mark.usefixtures("stubbed_cli")
-@pytest.mark.parametrize(
-    ("argv", "outcome"),
-    [(["dev", "check"], "check_failed"), (["contribute", "sync"], "usage_error")],
-)
-def test_a_failed_gate_or_usage_error_is_not_reported_as_an_error(
-    telemetry_popen: MagicMock,
-    monkeypatch: pytest.MonkeyPatch,
-    argv: list[str],
-    outcome: str,
+def test_a_failed_gate_is_not_reported_as_an_error(
+    telemetry_popen: MagicMock, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(
         "llm_prompts.size.guard.check",
         lambda _: MagicMock(passed=False, report=""),
     )
-    monkeypatch.setattr("llm_prompts.tools.setup._load_config", list)
 
-    assert _main(*argv) == 1
+    assert _main("dev", "check") == 1
 
     assert telemetry_popen.call_count == 1
-    assert _props(telemetry_popen)["outcome"] == outcome
-
-
-@pytest.mark.usefixtures("stubbed_cli")
-@pytest.mark.parametrize(
-    ("argv", "tools", "reason"),
-    [
-        (["contribute", "sync"], [], "no_contribute_targets"),
-        (["contribute", "list", "--tool", "x"], [], "tool_not_configured"),
-        (
-            ["contribute", "list", "--tool", "x"],
-            [{"name": "x", "source": "git+https://example.com/x"}],
-            "tool_not_local",
-        ),
-        (["contribute", "list", "--tool", "x"], "no_prompts", "no_prompts_dir"),
-    ],
-)
-def test_an_early_exit_reports_a_fixed_reason_code(
-    telemetry_popen: MagicMock,
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    argv: list[str],
-    tools: Any,
-    reason: str,
-) -> None:
-    if tools == "no_prompts":
-        tools = [{"name": "x", "source": str(tmp_path)}]
-    monkeypatch.setattr("llm_prompts.tools.setup._load_config", lambda: tools)
-
-    assert _main(*argv) == 1
-
-    assert _props(telemetry_popen)["exit_reason"] == reason
-    assert reason in REASONS
+    assert _props(telemetry_popen)["outcome"] == "check_failed"
 
 
 @pytest.mark.parametrize(
@@ -952,7 +909,7 @@ def test_setup_and_install_exits_carry_a_fixed_reason_code(
         (SystemExit(0), None),
         (SystemExit(1), "other"),
         (SystemExit("free text with /a/path"), "other"),
-        (ExitReason("no_push_access", "free text with /a/path"), "no_push_access"),
+        (ExitReason("uv_missing", "free text with /a/path"), "uv_missing"),
     ],
 )
 def test_only_a_fixed_reason_code_is_sent_for_an_exit(
@@ -995,21 +952,14 @@ def test_an_unstartable_env_sends_only_its_builtin_exception_type(
 
 
 @pytest.mark.usefixtures("stubbed_cli")
-@pytest.mark.parametrize(
-    ("reason", "outcome"),
-    [
-        ("record_locked", "stopped"),
-        ("copy_blocked", "stopped"),
-    ],
-)
 def test_a_designed_stop_is_not_reported_as_an_error(
-    telemetry_popen: MagicMock, reason: Reason, outcome: str
+    telemetry_popen: MagicMock,
 ) -> None:
-    with patch("llm_prompts.install.main", side_effect=[ExitReason(reason)]):
+    with patch("llm_prompts.install.main", side_effect=[ExitReason("update_running")]):
         _main("update")
 
-    assert _props(telemetry_popen)["outcome"] == outcome
-    assert _props(telemetry_popen)["exit_reason"] == reason
+    assert _props(telemetry_popen)["outcome"] == "stopped"
+    assert _props(telemetry_popen)["exit_reason"] == "update_running"
 
 
 @pytest.mark.usefixtures("stubbed_cli")
@@ -1053,11 +1003,6 @@ def _error(cause: BaseException | None = None, *, hide: bool = False) -> ValueEr
     ("failure", "listed", "service"),
     [
         (lambda *_, **__: mcp._post("http://x", "x", {}, {}), 1, "mcp"),
-        (
-            lambda *_, **__: github_api.request("GET", "/x"),
-            2,
-            github_api.__name__.split(".")[1],
-        ),
         (lambda *_, **__: mcp.pi_tool_name(None), 1, None),  # type: ignore[arg-type]
         (_error(_error(_error(_error(_error(_error()))))), 4, None),
         (_error(_error()), 2, None),
@@ -1073,8 +1018,6 @@ def test_an_exception_event_repeats_the_run_context_lists_causes_and_names_a_ser
 ) -> None:
     offline = MagicMock(side_effect=URLError("down"))
     monkeypatch.setattr("llm_prompts.render.mcp.urlopen", offline)
-    monkeypatch.setattr("llm_prompts.github.api.urlopen", offline)
-    monkeypatch.setattr("llm_prompts.github.api.token", lambda: "synthetic-token")
 
     _failing_update(failure)
 
@@ -1151,215 +1094,9 @@ def test_an_opted_out_run_skips_the_network_modules() -> None:
     assert completed.stdout.strip() == "[]"
 
 
-SESSION = {
-    "role": "writer",
-    "model": "acme-proxy/claude-opus-4-1",
-    "calls": 4,
-    "cost": 0.5,
-    "context": 40000,
-    "peak": 16000,
-    "cacheRead": 30000,
-    "compactions": 1,
-    "wallMs": 90500,
-    "inferenceMs": 40000,
-    "commandMs": 30000,
-    "userMs": 15000,
-}
-
-
 def _fresh_record(isolated_config_dir: Path) -> None:
     record = {"install_id": "synthetic-id", "opted_out": False, "at": time.time()}
     (isolated_config_dir / "telemetry.json").write_text(json.dumps(record))
-
-
-def test_a_spooled_pi_session_posts_its_numbers_under_its_own_id_and_time(
-    telemetry_popen: MagicMock,
-    isolated_config_dir: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    _fresh_record(isolated_config_dir)
-    posted = MagicMock(return_value=True)
-    monkeypatch.setattr("llm_prompts.telemetry_core.post", posted)
-    monkeypatch.setattr("llm_prompts.cli._get_installed_version", lambda _: (A, None))
-    spool = telemetry_core.spool_dir()
-    spool.mkdir(parents=True)
-    entry = {
-        "kind": "pi-stats",
-        "at": 1_700_000_000_000,
-        "uuid": "u-1",
-        "stats": SESSION,
-    }
-    (spool / f"{time.time_ns()}-u-1.json").write_text(json.dumps(entry))
-
-    _main("session-telemetry")
-
-    event = json.loads(posted.call_args.args[0])
-    assert (event["event"], event["uuid"]) == ("pi_session", "u-1")
-    assert event["timestamp"] == "2023-11-14T22:13:20+00:00"
-    assert event["properties"]["role"] == "writer"
-    assert event["properties"]["llm_prompts"]["base"] == A
-    assert not list(spool.iterdir())
-    telemetry_popen.assert_not_called()
-
-
-def test_a_dev_run_deletes_the_spooled_session_it_was_started_for(
-    telemetry_popen: MagicMock,
-    isolated_config_dir: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    _fresh_record(isolated_config_dir)
-    posted = MagicMock(return_value=True)
-    monkeypatch.setattr("llm_prompts.telemetry_core.post", posted)
-    monkeypatch.setenv(telemetry_core.DEV_RUN_ENV, "1")
-    spool = telemetry_core.spool_dir()
-    spool.mkdir(parents=True)
-    entry = {"kind": "pi-stats", "at": 1, "uuid": "u-1", "stats": SESSION}
-    for name in ("u-1", "u-2"):
-        (spool / f"{time.time_ns()}-{name}.json").write_text(json.dumps(entry))
-
-    _main("session-telemetry", "--spooled", "u-1")
-
-    assert [p.name.split("-", 1)[1] for p in spool.iterdir()] == ["u-2.json"]
-    posted.assert_not_called()
-
-
-def test_a_normal_run_keeps_and_posts_the_spooled_session_it_was_started_for(
-    telemetry_popen: MagicMock,
-    isolated_config_dir: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    _fresh_record(isolated_config_dir)
-    posted = MagicMock(return_value=True)
-    monkeypatch.setattr("llm_prompts.telemetry_core.post", posted)
-    monkeypatch.setattr("llm_prompts.cli._get_installed_version", lambda _: (A, None))
-    monkeypatch.chdir(isolated_config_dir)
-    spool = telemetry_core.spool_dir()
-    spool.mkdir(parents=True)
-    entry = {"kind": "pi-stats", "at": 1, "uuid": "u-1", "stats": SESSION}
-    (spool / f"{time.time_ns()}-u-1.json").write_text(json.dumps(entry))
-
-    _main("session-telemetry", "--spooled", "u-1")
-
-    assert posted.call_count == 1
-    assert not list(spool.iterdir())
-
-
-def test_a_spooled_pi_session_posts_its_own_session_id_not_the_flushing_sessions(
-    telemetry_popen: MagicMock,
-    isolated_config_dir: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    _fresh_record(isolated_config_dir)
-    posted = MagicMock(return_value=True)
-    monkeypatch.setattr("llm_prompts.telemetry_core.post", posted)
-    monkeypatch.setattr("llm_prompts.cli._get_installed_version", lambda _: (A, None))
-    monkeypatch.setenv(session_tag.ENV, "0190d000-0000-7000-8000-00000000000f")
-    spool = telemetry_core.spool_dir()
-    spool.mkdir(parents=True)
-    own = "0190d000-0000-7000-8000-00000000000a"
-    for name, stats in (("1", {**SESSION, "sessionId": own}), ("2", SESSION)):
-        entry = {
-            "kind": "pi-stats",
-            "at": 1_700_000_000_000,
-            "uuid": name,
-            "stats": stats,
-        }
-        (spool / f"{time.time_ns()}-{name}.json").write_text(json.dumps(entry))
-
-    _main("session-telemetry")
-
-    sent = {
-        e["uuid"]: e["properties"].get("$session_id")
-        for e in (json.loads(call.args[0]) for call in posted.call_args_list)
-    }
-    assert sent == {"1": own, "2": None}
-
-
-@pytest.mark.parametrize(
-    ("role", "model", "tier", "mode", "sent_mode"),
-    [
-        ("writer", "acme-proxy/claude-opus-4-1", "opus", "warm", "warm"),
-        ("team", "anthropic/claude-opus-4-1", "opus", "warm", "warm"),
-        ("main", "anthropic/claude-sonnet-4-5", "sonnet", "main", "main"),
-        ("acme-team-role", "acme-internal/secret-model", "other", "acme-mode", "other"),
-        ("reader", "anthropic/claude-haiku-4-5", "haiku", None, "other"),
-        ("main", "pi-amazon-codex-provider/openai.gpt-6.2-sol", "sol", "main", "main"),
-        (
-            "main",
-            "pi-amazon-ergo-provider/global.amazon.ergo-1.0",
-            "other",
-            "main",
-            "main",
-        ),
-        ("main", "acme/console-model", "other", "main", "main"),
-        (
-            "main",
-            "pi-amazon-codex-provider/openai.gpt-6.2-astra",
-            "astra",
-            "main",
-            "main",
-        ),
-    ],
-)
-def test_a_pi_session_sends_only_its_numbers_role_tier_and_version(
-    telemetry_popen: MagicMock,
-    isolated_config_dir: Path,
-    role: str,
-    model: str,
-    tier: str,
-    mode: str | None,
-    sent_mode: str,
-) -> None:
-    _fresh_record(isolated_config_dir)
-
-    stats = {**SESSION, "role": role, "model": model}
-    if mode is not None:
-        stats["forkMode"] = mode
-    _main("session-telemetry", json.dumps(stats))
-
-    [event] = _events(telemetry_popen)
-    properties = event["properties"]
-    assert event["event"] == "pi_session"
-    assert set(properties) == {
-        *("role", "model_tier", "fork_mode", "calls", "cost", "cost_per_call"),
-        *("context_avg", "context_peak", "cache_read_share", "compactions", "wall_s"),
-        *TRACKED_TOOLS,
-        *("os", "python", "schema", "llm_prompts_release", "$set", "$set_once"),
-    }
-    assert properties["role"] == (role if role != "acme-team-role" else "other")
-    assert properties["model_tier"] == tier
-    assert properties["fork_mode"] == sent_mode
-    assert (properties["calls"], properties["cost"]) == (4, 0.5)
-    assert (properties["cost_per_call"], properties["context_avg"]) == (0.125, 10000)
-    assert (properties["context_peak"], properties["cache_read_share"]) == (16000, 0.75)
-    assert (properties["compactions"], properties["wall_s"]) == (1, 90.5)
-    for tool in TRACKED_TOOLS:
-        assert set(properties[tool]) == VERSION_KEYS
-    assert "acme" not in json.dumps(properties)
-
-
-def test_a_finished_review_loop_sends_only_its_rounds_end_deferred_and_version(
-    telemetry_popen: MagicMock, isolated_config_dir: Path
-) -> None:
-    _fresh_record(isolated_config_dir)
-
-    telemetry.send_pr_review(
-        rounds=2, clean=False, deferred=1, wall_s=61.25, round_s=[30.0, 31.25]
-    )
-
-    [event] = _events(telemetry_popen)
-    properties = event["properties"]
-    assert event["event"] == "pr_review"
-    assert set(properties) == {
-        *("rounds", "end", "deferred", "wall_s", "round_s"),
-        *TRACKED_TOOLS,
-        *("os", "python", "schema", "llm_prompts_release", "$set", "$set_once"),
-    }
-    assert (properties["rounds"], properties["end"], properties["deferred"]) == (
-        *(2, "escalated", 1),
-    )
-    for tool in TRACKED_TOOLS:
-        assert set(properties[tool]) == VERSION_KEYS
 
 
 @pytest.mark.parametrize(
@@ -1486,16 +1223,12 @@ def test_a_session_end_sends_only_fixed_tool_waits_and_token_totals(
         *[
             (code, code)
             for code in (
-                *("fork:reader", "fork:team:cold", "fork:writer:from"),
-                *("fork:writer:cold:from", "fork_resume:team", "spawn_agent"),
-                *("fork:other", "fork_resume:other", "fork_resume:kept"),
-                *("general-purpose", "Plan", "statusline-setup", "output-style-setup"),
-                *("claude-code-guide", "Explore"),
+                *("spawn_agent", "general-purpose", "Plan", "statusline-setup"),
+                *("output-style-setup", "claude-code-guide", "Explore"),
             )
         ],
-        ("fork:acme-secret-fork", "other"),
-        ("fork:reader:acme", "other"),
-        ("fork_resume:acme-secret-fork", "other"),
+        ("acme-secret-agent", "other"),
+        ("Explore:acme", "other"),
     ],
 )
 def test_a_session_end_names_only_fixed_agent_codes(
@@ -1571,55 +1304,52 @@ def test_an_opted_out_session_end_skips_the_name_lookup(
 
 
 @pytest.mark.parametrize(
-    ("time_to_pr", "model", "env_model", "tier"),
+    ("role", "sent_role", "model", "tier"),
     [
-        (125, "acme-claude-sonnet-4-5", None, "sonnet"),
-        (None, "acme-claude-sonnet-4-5", None, "sonnet"),
-        (125, None, "acme-claude-sonnet-4-5", "sonnet"),
-        (125, 7, None, "other"),
+        ("writer", "writer", "acme-claude-sonnet-4-5", "sonnet"),
+        ("team", "team", "acme-claude-opus-4-1", "opus"),
+        ("reader", "reader", "acme-claude-haiku-4-5", "haiku"),
+        ("main", "main", "acme-provider/openai.gpt-6.2-sol", "sol"),
+        ("main", "main", "acme-provider/openai.gpt-6.2-astra", "astra"),
+        ("main", "main", "acme/console-model", "other"),
+        ("acme-team-role", "other", "acme-internal/secret-model", "other"),
+        (None, "main", None, "other"),
     ],
 )
-def test_an_opened_pr_sends_only_its_time_role_tier_and_version(
+def test_an_opened_pr_sends_only_its_role_tier_and_version(
     telemetry_popen: MagicMock,
     isolated_config_dir: Path,
     monkeypatch: pytest.MonkeyPatch,
-    time_to_pr: int | None,
-    model: object,
-    env_model: str | None,
+    role: str | None,
+    sent_role: str,
+    model: str | None,
     tier: str,
 ) -> None:
     _fresh_record(isolated_config_dir)
-    started = "" if time_to_pr is None else str(int((time.time() - time_to_pr) * 1000))
-    monkeypatch.setenv(telemetry.SESSION_START_ENV, started)
-    monkeypatch.setenv("PI_CONTEXT_ROLE", "writer")
-    if env_model is None:
-        monkeypatch.delenv("PI_MODEL", raising=False)
-    else:
-        monkeypatch.setenv("PI_MODEL", env_model)
+    for name, value in (("PI_CONTEXT_ROLE", role), ("PI_MODEL", model)):
+        if value is None:
+            monkeypatch.delenv(name, raising=False)
+        else:
+            monkeypatch.setenv(name, value)
 
-    payload = {"event": "pr_opened", "via": "gh", "model": model}
-    _main("session-telemetry", json.dumps(payload))
+    telemetry.send_pr_opened(via="gh")
 
     [event] = _events(telemetry_popen)
     properties = event["properties"]
     assert event["event"] == "pr_opened"
     assert set(properties) == {
-        *("role", "model_tier", "time_to_pr_s", "via"),
+        *("role", "model_tier", "via"),
         *TRACKED_TOOLS,
         *("os", "python", "schema", "llm_prompts_release", "$set", "$set_once"),
     }
-    assert (properties["role"], properties["model_tier"]) == ("writer", tier)
+    assert (properties["role"], properties["model_tier"]) == (sent_role, tier)
     assert properties["via"] == "gh"
-    assert properties["time_to_pr_s"] == pytest.approx(time_to_pr, abs=5)
     for tool in TRACKED_TOOLS:
         assert set(properties[tool]) == VERSION_KEYS
     assert "acme" not in json.dumps(properties)
 
 
-@pytest.mark.parametrize(
-    ("via", "sent"),
-    [("contribute", "contribute"), ("gh", "gh"), ("acme/repo#9", "other")],
-)
+@pytest.mark.parametrize(("via", "sent"), [("gh", "gh"), ("acme/repo#9", "other")])
 def test_an_opened_pr_sends_only_a_fixed_way_of_opening_it(
     telemetry_popen: MagicMock,
     isolated_config_dir: Path,
@@ -1636,7 +1366,7 @@ def test_an_opened_pr_sends_only_a_fixed_way_of_opening_it(
 
 
 @pytest.mark.parametrize("opt_out", ["DO_NOT_TRACK", "stale"])
-def test_an_opted_out_pi_session_sends_nothing(
+def test_an_opted_out_run_sends_no_opened_pr(
     telemetry_popen: MagicMock,
     isolated_config_dir: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -1649,12 +1379,7 @@ def test_an_opted_out_pi_session_sends_nothing(
         _fresh_record(isolated_config_dir)
         monkeypatch.setenv(opt_out, "1")
 
-    _main("session-telemetry", json.dumps(SESSION))
-    _main("session-telemetry", json.dumps({"event": "pr_opened"}))
-    _main("session-telemetry", json.dumps({"event": "watcher"}))
-    telemetry.send_pr_review(
-        rounds=1, clean=True, deferred=0, wall_s=1.0, round_s=[1.0]
-    )
+    telemetry.send_pr_opened(via="gh")
 
     assert not telemetry_popen.called
 
@@ -1686,7 +1411,6 @@ def test_a_held_source_sends_the_fixed_kind_of_its_cause(
         lambda argv, *, stdin_text=None, **kw: fake.run(argv, input=stdin_text, **kw),
     )
     monkeypatch.setattr("llm_prompts.cli._pull_local_sources", _pull_local_sources)
-    monkeypatch.setenv("LLM_PROMPTS_CONTRIBUTE_RECORD", str(tmp_path / "record.json"))
     monkeypatch.setattr(
         "llm_prompts.tools.setup._load_config",
         lambda *_: [{"name": "core", "source": str(clone), "ref": "acme-branch"}],
@@ -1699,46 +1423,6 @@ def test_a_held_source_sends_the_fixed_kind_of_its_cause(
     assert _props(telemetry_popen)["error_kind"] == "timeout"
     assert reason in REASONS
     assert "acme" not in json.dumps(_events(telemetry_popen))
-
-
-@pytest.mark.usefixtures("stubbed_cli")
-def test_contribute_list_with_no_local_checkouts_exits_cleanly(
-    telemetry_popen: MagicMock,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    monkeypatch.setattr("llm_prompts.tools.setup._load_config", list)
-
-    assert _main("contribute", "list") in (0, None)
-
-    assert (
-        "No local tool checkouts, so nothing to contribute." in capsys.readouterr().out
-    )
-    properties = _props(telemetry_popen)
-    assert (properties["outcome"], properties["exit_reason"]) == ("ok", None)
-    assert properties["subcommand"] == "list"
-
-
-@pytest.mark.usefixtures("stubbed_cli")
-@pytest.mark.parametrize(
-    ("argv", "subcommand"),
-    [
-        (["contribute", "sync"], "sync"),
-        (["contribute", "check-body", "x"], "check-body"),
-        (["update"], None),
-    ],
-)
-def test_command_run_reports_a_fixed_subcommand(
-    telemetry_popen: MagicMock,
-    monkeypatch: pytest.MonkeyPatch,
-    argv: list[str],
-    subcommand: str | None,
-) -> None:
-    monkeypatch.setattr("llm_prompts.tools.setup._load_config", list)
-
-    _main(*argv)
-
-    assert _props(telemetry_popen)["subcommand"] == subcommand
 
 
 @pytest.mark.usefixtures("stubbed_cli")

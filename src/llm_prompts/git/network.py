@@ -6,11 +6,10 @@ import json
 import os
 import re
 import subprocess
-import sys
 from time import sleep
 from datetime import UTC, datetime
 from collections.abc import Callable
-from typing import Any, NoReturn
+from typing import Any
 
 from pathlib import Path
 
@@ -34,8 +33,6 @@ TRANSIENT_FAILURE = re.compile(
     re.IGNORECASE,
 )
 NETWORK_ATTEMPTS = 3
-PR_CREATE_ATTEMPTS = 5
-UNINDEXED_HEAD = re.compile(r"(?i)head sha can't be blank|no commits between")
 RETRY_DELAY_SECONDS = 1.0
 
 
@@ -63,19 +60,8 @@ def rate_limit_wait(stderr: str, now: datetime | None = None) -> float | None:
     return max((at - (now or datetime.now(UTC))).total_seconds(), 0.0)
 
 
-def raise_showing_stderr(error: subprocess.CalledProcessError) -> NoReturn:
-    """Print a failed call's stderr, then raise its error."""
-    sys.stderr.write(stderr_text(error))
-    raise error
-
-
-def with_retries[T](
-    call: Callable[[], T],
-    *,
-    attempts: int = NETWORK_ATTEMPTS,
-    also: re.Pattern[str] | None = None,
-) -> T:
-    """Run a network call and return its result, retrying timeouts, transient failures and failures ``also`` matches with backoff."""
+def with_retries[T](call: Callable[[], T], *, attempts: int = NETWORK_ATTEMPTS) -> T:
+    """Run a network call and return its result, retrying timeouts and transient failures with backoff."""
     for attempt in range(1, attempts):
         try:
             return call()
@@ -83,7 +69,7 @@ def with_retries[T](
             pass
         except subprocess.CalledProcessError as error:
             stderr = failure_text(error)
-            if not (TRANSIENT_FAILURE.search(stderr) or also and also.search(stderr)):
+            if not TRANSIENT_FAILURE.search(stderr):
                 raise
             wait = rate_limit_wait(stderr)
             if wait is not None:
@@ -93,24 +79,6 @@ def with_retries[T](
                 continue
         sleep(RETRY_DELAY_SECONDS * attempt)
     return call()
-
-
-def retry_rate_limit[T](call: Callable[[], T], attempts: int = NETWORK_ATTEMPTS) -> T:
-    """Run a call and return its result, waiting out a rate limit and retrying, never any other failure."""
-    for _ in range(attempts - 1):
-        try:
-            return call()
-        except subprocess.CalledProcessError as error:
-            wait = rate_limit_wait(failure_text(error))
-            if wait is None or wait > RATE_LIMIT_MAX_WAIT_SECONDS:
-                raise
-            sleep(wait)
-    return call()
-
-
-def with_pr_create_retries(create: Callable[[], str]) -> str:
-    """Run a PR create and return its result, also retrying while GitHub has not yet indexed the pushed head."""
-    return with_retries(create, attempts=PR_CREATE_ATTEMPTS, also=UNINDEXED_HEAD)
 
 
 def run_with_retries(

@@ -30,7 +30,6 @@ _ALLOWED = frozenset(
         "docs/reference.md",
         "src/llm_prompts/guards/worktree/checkout_lock.py",
         "tests/benchmark/test_bench_variant.py",
-        "tests/eta/test_report.py",
         "tests/guards/test_fails_closed.py",
         "tests/guards/worktree/test_checkout_lock.py",
         "tests/test_install.py",
@@ -76,7 +75,7 @@ def _files() -> list[str]:
 
 
 def _commands() -> list[str]:
-    parser, _, _ = build_parser(argparse.ArgumentParser(add_help=False))
+    parser = build_parser(argparse.ArgumentParser(add_help=False))
     kind = argparse._SubParsersAction
     return sorted(next(a for a in parser._actions if isinstance(a, kind)).choices)
 

@@ -10,11 +10,11 @@ from typing import TYPE_CHECKING, NamedTuple
 
 from llm_prompts.tools.setup import TEST_TIMEOUT
 
-if TYPE_CHECKING:
-    from collections.abc import Sequence
-    from pathlib import Path
+from llm_prompts.common.exit_reason import Reason, error_kind
 
-    from llm_prompts.common.exit_reason import Reason
+if TYPE_CHECKING:
+    from collections.abc import Collection, Sequence
+    from pathlib import Path
 
 from llm_prompts import cli
 
@@ -61,7 +61,6 @@ def _pull_one_local_source(
     name: str, source: str, test: str = "", ref: str = ""
 ) -> _PullOutcome:
     """Pull a single local-path tool source, warning when its main then holds commits on no open PR."""
-    from llm_prompts.git import worktrees
     from llm_prompts.git.main_sync import UPSTREAM, unpublished
     from llm_prompts.tools.setup import _expand
 
@@ -69,7 +68,7 @@ def _pull_one_local_source(
     repo = _expand(source)
     if outcome.failed or not (repo / ".git").is_dir():
         return outcome
-    if not (shas := unpublished(repo, UPSTREAM, worktrees.copied_identities(repo))):
+    if not (shas := unpublished(repo, UPSTREAM)):
         return outcome
     warning = (
         f"[{display_name(name)}] warning: main holds {len(shas)} commit(s) on no open PR"
@@ -93,14 +92,12 @@ def _sync_local_source(
     Returns:
         Whether the source moved, and message lines describing the pull outcome.
     """
-    from llm_prompts.git import worktrees
     from llm_prompts.git.fetch_auth import credentials_rejected, fetch_source
     from llm_prompts.git.main_sync import (
         GIT_TIMED_OUT,
         PRE_SYNC_REF,
         UPSTREAM,
         SyncResult,
-        empty_merged_copies,
         keep_edits,
         point_upstream,
         run_git,
@@ -144,9 +141,7 @@ def _sync_local_source(
 
     if not fetch_failed and (drops := unreleased(repo)):
         release = run_git(repo, "symbolic-ref", "--short", UPSTREAM).stdout.strip()
-        synced = keep_edits(
-            repo, lambda: rebuild_local(repo, UPSTREAM, {}, drops, {}, [])
-        )
+        synced = keep_edits(repo, lambda: rebuild_local(repo, UPSTREAM, drops))
         if synced.mode == "held":
             return held(synced)
         if synced.mode == "stopped":
@@ -173,41 +168,7 @@ def _sync_local_source(
             moved += _source_test_warnings(name, repo, test)
         return _PullOutcome(name, True, moved)
     if count == 0:
-        if fetch_failed:
-            return fetch_failure
-        if not (
-            empty := empty_merged_copies(
-                repo, UPSTREAM, worktrees.copied_identities(repo)
-            )
-        ):
-            return unchanged
-        synced = keep_edits(
-            repo, lambda: rebuild_local(repo, UPSTREAM, {}, empty, {}, [])
-        )
-        if synced.mode == "held":
-            return held(synced)
-        if synced.mode == "stopped":
-            return _PullOutcome(
-                name,
-                False,
-                [f"[{display_name(name)}] main not updated: {synced.detail}"],
-            )
-        if synced.mode == "failed":
-            return _PullOutcome(
-                name,
-                False,
-                [
-                    f"[{display_name(name)}] could not drop empty commits",
-                    f"  {synced.detail}",
-                ],
-                failed="source_cleanup_failed",
-            )
-        dropped = f"[{display_name(name)}] dropped {len(empty)} empty copies of merged commits; undo with: git reset --keep {PRE_SYNC_REF}"
-        return _PullOutcome(
-            name,
-            True,
-            [dropped, *(f"[{display_name(name)}] {note}" for note in synced.notes)],
-        )
+        return fetch_failure if fetch_failed else unchanged
     pull = run_git(repo, "merge", "--ff-only", "--quiet", UPSTREAM)
     if pull.returncode == 0:
         return _PullOutcome(
@@ -255,3 +216,55 @@ def _sync_local_source(
     return _PullOutcome(
         name, True, messages, failed="source_fetch_failed" if fetch_failed else None
     )
+
+
+def _pull_local_sources(
+    failed: dict[str, Reason] | None = None,
+    hold: Collection[str] = (),
+    kinds: dict[str, str] | None = None,
+) -> set[str]:
+    """Pull upstream changes for all local-path tool sources, one thread per source.
+
+    Args:
+        failed: Collects why each tool source that could not be pulled failed, by name.
+        hold: Names of tool sources to leave unpulled.
+        kinds: Collects the telemetry error kind of each tool source that could not be pulled, by name.
+
+    Returns:
+        The names of the tool sources that actually moved.
+    """
+    from functools import partial
+
+    from llm_prompts.tools.setup import (
+        _load_config,
+        _run_parallel_ordered,
+        config_path,
+    )
+
+    if not config_path().exists():
+        return set()
+
+    failed = failed if failed is not None else {}
+    kinds = kinds if kinds is not None else {}
+    outcomes = _run_parallel_ordered(
+        [
+            partial(
+                cli._pull_one_local_source,
+                str(tool.get("name", "")),
+                str(tool.get("source", "")),
+                str(tool.get("test", "")),
+                str(tool.get("ref", "")),
+            )
+            for tool in _load_config()
+            if tool.get("name") not in hold
+        ]
+    )
+    for outcome in outcomes:
+        for line in outcome.messages:
+            print(line)
+        if outcome.failed:
+            failed[outcome.name] = outcome.failed
+            kinds[outcome.name] = error_kind(
+                outcome.failed, "\n".join(outcome.messages)
+            )
+    return {outcome.name for outcome in outcomes if outcome.changed}

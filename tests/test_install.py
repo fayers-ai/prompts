@@ -2964,7 +2964,7 @@ class TestPiVersionDrift:
                 "1.10.0",
                 (
                     "[fai-prompts] pi 1.10.0 is newer than tested 1.2.0 - if extensions break, "
-                    "report it with the llm-prompts skill (report-issue.md)"
+                    "report it at https://github.com/fayers-ai/prompts/issues"
                 ),
             ),
             ("1.2.0\n", None),

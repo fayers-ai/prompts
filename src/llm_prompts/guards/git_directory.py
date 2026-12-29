@@ -1,10 +1,8 @@
-"""Where a shell line's git call runs, and what kind of checkout that is."""
+"""Where a shell line's git call runs."""
 
 from __future__ import annotations
 
 import os
-import subprocess
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 from cline_hooks.handlers.search_scope import effective_cwd
@@ -13,7 +11,6 @@ if TYPE_CHECKING:
     from cline_hooks.handlers.commands import ParsedCommand
 
 IN_PROGRESS = ("rebase-merge", "rebase-apply", "MERGE_HEAD", "CHERRY_PICK_HEAD")
-_CHECKOUT_LINES = 3
 _GIT_VALUE_OPTIONS = (
     "-C",
     "-c",
@@ -55,25 +52,3 @@ def git_directory(commands: list[ParsedCommand], index: int, roots: list[str]) -
                 )
             )
     return directory
-
-
-def checkout(directory: str) -> tuple[Path, Path, Path] | None:
-    """Return the top level, git directory and common git directory of the repo holding the directory, or None."""
-    result = subprocess.run(
-        [
-            "git",
-            "-C",
-            directory,
-            "rev-parse",
-            "--show-toplevel",
-            "--absolute-git-dir",
-            "--git-common-dir",
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    lines = result.stdout.splitlines()
-    if result.returncode != 0 or len(lines) != _CHECKOUT_LINES:
-        return None
-    return Path(lines[0]), Path(lines[1]), Path(directory, lines[2]).resolve()
