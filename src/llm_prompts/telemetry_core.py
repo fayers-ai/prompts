@@ -9,7 +9,6 @@ import platform
 import re
 import sys
 import time
-import tomllib
 import traceback
 import uuid
 from collections.abc import Iterator
@@ -80,7 +79,7 @@ def enabled() -> bool:
         return False
     try:
         settings = read_config().get("telemetry", {})
-    except (OSError, tomllib.TOMLDecodeError):
+    except (OSError, ValueError):
         return False
     return isinstance(settings, dict) and settings.get("enabled", True) is True
 
@@ -120,7 +119,7 @@ def dev_run() -> bool:
         return False
     try:
         tools = read_config().get("tools", [])
-    except (OSError, tomllib.TOMLDecodeError):
+    except (OSError, ValueError):
         return True
     sources = {
         Path(str(t.get("source"))).expanduser().resolve()

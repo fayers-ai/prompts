@@ -13,6 +13,7 @@ from fai_core.definitions.signal.notifiers.herdr import Herdr
 
 from llm_prompts import home
 from llm_prompts.common.cli.display_name import display_name
+from llm_prompts.config.file import config_problem
 from llm_prompts.tools.plugins import (
     _SKILL_FILE,
     _SKILLS_DIR,
@@ -119,6 +120,7 @@ def refresh_command_skills(plugins: list[dict[str, Any]] | None = None) -> bool:
     """Regenerate each command skill whose binary changed, and install new ones.
 
     Failures are logged and never raised, so a session start can call this.
+    A broken config file is a failure, as an install would use the default settings.
 
     Returns:
         True when a new skill was installed.
@@ -127,6 +129,9 @@ def refresh_command_skills(plugins: list[dict[str, Any]] | None = None) -> bool:
     from llm_prompts.install import main as install_main
     from llm_prompts.render.manifest import read_manifest
 
+    if problem := config_problem():
+        log("warn", f"command skill refresh failed: {problem}")
+        return False
     try:
         configured = _load_plugins() if plugins is None else plugins
         fresh = [

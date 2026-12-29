@@ -112,7 +112,7 @@ def _session_limits() -> tuple[int, int]:
                 encoding="utf-8"
             )
         )
-    except (OSError, tomllib.TOMLDecodeError):
+    except (OSError, ValueError):
         table = {}
     session = table.get("session")
     session = session if isinstance(session, dict) else {}

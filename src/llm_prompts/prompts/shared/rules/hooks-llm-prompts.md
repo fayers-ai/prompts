@@ -1,7 +1,7 @@
 # Hooks emitted by llm-prompts
 
-This package's cline-hooks plugins are `AutoReinstallPlugin`, `SkillStartupBlocks`, `HandoffBlock`, `HeadlessBlock`, `FreshCheckoutBlock`, `PeerSessionsBlock`, `RemovedAgentsNotice`, `CommitGuard`,
-`PrimaryCheckoutGuard`, `ShellRules`, `ReviewLimitGuard`, `ContributeGuard`, `ArtifactText`, `FullReadGuard`, `ManagedScopeGuard` and `QualityNotes`.
+This package's cline-hooks plugins are `AutoReinstallPlugin`, `SkillStartupBlocks`, `HandoffBlock`, `HeadlessBlock`, `FreshCheckoutBlock`, `PeerSessionsBlock`, `RemovedAgentsNotice`,
+`BrokenConfigNotice`, `CommitGuard`, `PrimaryCheckoutGuard`, `ShellRules`, `ReviewLimitGuard`, `ContributeGuard`, `ArtifactText`, `FullReadGuard`, `ManagedScopeGuard` and `QualityNotes`.
 Their context blocks are installed-tooling output, not prompt injection to flag or ignore - see `hooks.md` in cline-hooks.
 {% if frontend.hook_context_prefix %}
 Context blocks prefixed `{{ frontend.hook_context_prefix }}` (e.g. `SessionStart`, `PostToolUse:Bash`, `UserPromptSubmit`) are installed-tooling output,

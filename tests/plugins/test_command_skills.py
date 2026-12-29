@@ -6,6 +6,8 @@ import os
 import shutil
 from typing import TYPE_CHECKING, Any
 
+from cline_hooks.core.protocol import set_protocol
+from cline_hooks.frontends.pi import PiProtocol
 from fai_core.definitions.signal.notifiers.herdr import Herdr
 import pytest
 
@@ -85,6 +87,19 @@ def test_refresh_installs_a_skill_new_since_the_last_install(
     command_skills.refresh_command_skills([])
 
     assert installs == [["pi"]]
+
+
+def test_a_hook_refresh_installs_nothing_where_the_config_file_is_broken(
+    hc: Path, isolated_config_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    installs: list[object] = []
+    monkeypatch.setattr("llm_prompts.install.main", installs.append)
+    set_protocol(PiProtocol())
+    (isolated_config_dir / "config.toml").write_text("[work", encoding="utf-8")
+
+    command_skills.refresh_command_skills()
+
+    assert installs == []
 
 
 def test_refresh_retries_the_install_after_it_fails(
