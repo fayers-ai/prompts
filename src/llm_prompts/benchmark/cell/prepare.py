@@ -26,7 +26,7 @@ from llm_prompts.benchmark.cell.home_dirs import (
     link_home_dirs,
 )
 from llm_prompts.benchmark.cell.shared import SharedStores, ignoring, rewrite_paths
-from llm_prompts.benchmark.paths import live_home, new_cell_root
+from llm_prompts.benchmark.paths import live_home, new_cell_root, sockets
 from llm_prompts.benchmark.types import Cell, McpServer, PreparedCell
 
 COMMIT_MESSAGE = "chore: add demo project"
@@ -186,16 +186,21 @@ def prepare(
 
 
 def snapshot(base: PreparedCell) -> Path:
-    """Copy the home, workspace and memory database of a prepared cell into a new cell root."""
+    """Copy the home, workspace and memory database of a prepared cell into a new cell root, without sockets."""
+    memory_files = shutil.ignore_patterns("memory.db*", "memory.log")
     root = new_cell_root()
     try:
         shutil.copytree(
             base.home,
             root / "home",
             symlinks=True,
-            ignore=shutil.ignore_patterns("memory.db*", "memory.log"),
+            ignore=lambda folder, names: (
+                memory_files(folder, names) | sockets(folder, names)
+            ),
         )
-        shutil.copytree(base.workspace, root / "workspace", symlinks=True)
+        shutil.copytree(
+            base.workspace, root / "workspace", symlinks=True, ignore=sockets
+        )
         memory.copy_database(base.memory, root / "home" / "memory.db")
     except BaseException:
         shutil.rmtree(root)

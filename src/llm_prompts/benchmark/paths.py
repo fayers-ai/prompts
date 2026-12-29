@@ -133,6 +133,11 @@ def work_dir() -> Path:
     return root
 
 
+def sockets(folder: str, names: list[str]) -> set[str]:
+    """Return the ``names`` in ``folder`` that are sockets, which ``shutil.copytree`` cannot copy."""
+    return {name for name in names if (Path(folder) / name).is_socket()}
+
+
 def new_cell_root() -> Path:
     """Create and return a new empty directory for one cell."""
     return Path(
