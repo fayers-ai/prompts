@@ -985,6 +985,7 @@ class TestClaudeCodeManagedDirs:
 
 
 class TestCollectSources:
+    @pytest.mark.usefixtures("core_tree")
     def test_claude_code_includes_coordinator_agent(self) -> None:
         from llm_prompts.cli import _collect_sources
 

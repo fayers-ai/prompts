@@ -1,4 +1,4 @@
-"""Tests for update, headless and skill-owner text that follows the session."""
+"""Tests for update and headless text that follows the session."""
 
 from __future__ import annotations
 
@@ -14,15 +14,12 @@ import pytest
 from support.frontends import new_frontend
 
 from llm_prompts.hooks import reinstall
-from llm_prompts.hooks.gates.skill_owner import skill_owner_block
-from llm_prompts.hooks.headless_block import HeadlessBlock
 from llm_prompts.hooks.reinstall import AutoReinstallPlugin, _is_headless
 from llm_prompts.tools import auto_update_result
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from cline_hooks.core.plugin import HookResult
     from fai_core import Frontend
 
 RELOAD_TOOL = "reload_now"
@@ -112,7 +109,6 @@ def test_a_session_frontend_with_a_headless_env_var_is_headless(
     monkeypatch.setenv(var, min(values))
 
     assert _is_headless()
-    assert HeadlessBlock().startup_blocks([])
 
 
 def test_another_frontends_headless_var_does_not_make_a_session_headless(
@@ -123,7 +119,6 @@ def test_another_frontends_headless_var_does_not_make_a_session_headless(
     monkeypatch.setenv("CLAUDE_CODE_ENTRYPOINT", "sdk-cli")
 
     assert not _is_headless()
-    assert HeadlessBlock().startup_blocks([]) == []
 
 
 def test_a_headless_task_start_starts_no_update_check(
@@ -139,51 +134,3 @@ def test_a_headless_task_start_starts_no_update_check(
 
     assert result is None
     assert not ran.called
-
-
-def _skill_edit(tmp_path: Path) -> HookResult | None:
-    core = tmp_path / "core" / "src" / "llm_prompts" / "prompts"
-    overlay = tmp_path / "overlay-src" / "src" / "acme_prompts" / "prompts"
-    owned = overlay / "shared" / "skills" / "chat-watch" / "SKILL.md"
-    owned.parent.mkdir(parents=True)
-    owned.write_text("# w\n", encoding="utf-8")
-    core.mkdir(parents=True)
-    edited = (
-        tmp_path
-        / "wt"
-        / "src"
-        / "llm_prompts"
-        / "prompts"
-        / "shared"
-        / "skills"
-        / "chat-watch"
-        / "SKILL.md"
-    )
-    return skill_owner_block(edited, [core, overlay])
-
-
-def test_skill_owner_block_says_to_fork_with_target_where_the_frontend_can(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    copy = new_frontend(monkeypatch)
-    _session(monkeypatch, copy, tmp_path, "// Tools: fork (params: target)")
-
-    result = _skill_edit(tmp_path)
-
-    assert result is not None
-    assert result.block is not None
-    assert "fork with target set to" in result.block
-
-
-def test_skill_owner_block_says_to_work_in_that_checkout_where_it_cannot_fork(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    copy = new_frontend(monkeypatch)
-    _session(monkeypatch, copy, tmp_path, "// Tools: fork (params: branch)")
-
-    result = _skill_edit(tmp_path)
-
-    assert result is not None
-    assert result.block is not None
-    assert "target" not in result.block
-    assert "session in that checkout" in result.block

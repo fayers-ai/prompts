@@ -2,17 +2,14 @@
 
 from __future__ import annotations
 
-import json
 import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
-from types import ModuleType
 from typing import Any, Literal
 
 import pytest
-from conftest import load_skill_script, skill_script_path
 
 from llm_prompts import cli
 from llm_prompts.git import graceful, main_sync
@@ -20,9 +17,6 @@ from llm_prompts.git.replay import rebuild
 from llm_prompts.git.sync import repo_state
 from llm_prompts.hooks import remedies
 from llm_prompts.tools import plugins, setup
-
-_SCRIPT = skill_script_path("git-usage", "rewrite_range.py")
-
 
 pytestmark = pytest.mark.real_io
 
@@ -122,72 +116,6 @@ def push_commit(other: Path, name: str, content: str) -> None:
 def sync(clone: Path) -> list[str]:
     """Run the local-source pull on the clone and return its messages."""
     return cli._pull_one_local_source("core", str(clone)).messages
-
-
-class TestRewriteRangeE2E:
-    """e2e: rewrite_range.py drives a real `git rebase -i`."""
-
-    @pytest.fixture
-    def mod(self, monkeypatch: pytest.MonkeyPatch) -> ModuleType:
-        """Load the rewrite_range script as a module."""
-        monkeypatch.syspath_prepend(str(_SCRIPT.parent))
-        return load_skill_script("git-usage", "rewrite_range.py")
-
-    def test_e2e_reorders_and_squashes_real_commits(
-        self,
-        mod: ModuleType,
-        clone: Path,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        base = git(clone, "rev-parse", "HEAD")
-        for name in "bcd":
-            commit_file(clone, f"{name}.txt", name, f"feat: {name.upper()}")
-        shas = git(clone, "log", "--reverse", "--format=%H", f"{base}..HEAD").split()
-        plan = [
-            {"sha": shas[1], "verb": "pick"},
-            {"sha": shas[0], "verb": "pick"},
-            {"sha": shas[2], "verb": "squash", "message": "feat: B and D"},
-        ]
-        plan_path = tmp_path / "plan.json"
-        plan_path.write_text(json.dumps(plan))
-        monkeypatch.chdir(clone)
-        monkeypatch.setattr(sys, "argv", ["rewrite_range.py", str(plan_path), base])
-
-        with pytest.raises(SystemExit) as exited:
-            mod.main()
-
-        assert exited.value.code == 0
-        assert subjects(clone) == ["feat: B and D", "feat: C", "base"]
-        assert git(clone, "status", "--porcelain") == ""
-
-    def test_e2e_message_overrides_follow_plan_order(
-        self,
-        mod: ModuleType,
-        clone: Path,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        base = git(clone, "rev-parse", "HEAD")
-        for name in "bcde":
-            commit_file(clone, f"{name}.txt", name, f"feat: {name.upper()}")
-        shas = git(clone, "log", "--reverse", "--format=%H", f"{base}..HEAD").split()
-        verbs = [("reword", None), ("reword", "feat: renamed C")]
-        verbs += [("squash", None), ("squash", "feat: group")]
-        plan = [
-            {"sha": sha, "verb": verb, **({"message": msg} if msg else {})}
-            for sha, (verb, msg) in zip(shas, verbs, strict=True)
-        ]
-        plan_path = tmp_path / "plan.json"
-        plan_path.write_text(json.dumps(plan))
-        monkeypatch.chdir(clone)
-        monkeypatch.setattr(sys, "argv", ["rewrite_range.py", str(plan_path), base])
-
-        with pytest.raises(SystemExit) as exited:
-            mod.main()
-
-        assert exited.value.code == 0
-        assert subjects(clone) == ["feat: group", "feat: B", "base"]
 
 
 class TestPullLocalSourceE2E:

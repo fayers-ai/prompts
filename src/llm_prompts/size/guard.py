@@ -333,21 +333,8 @@ def _line_artifacts(
 
 
 # Source globs whose files may share sentences, as each loads without the
-# others: every agent role prompt with the reply format it restates, and the
-# steps several skills each restate.
-_COPY_GROUPS: tuple[tuple[str, ...], ...] = (
-    (
-        "*/agents/*.md",
-        "shared/includes/team-member-tail.md",
-        "shared/rules/anti-yap.md",
-    ),
-    ("pi/skills/pi-help/SKILL.md", "shared/rules/000-rule-sources.md"),
-    (
-        "shared/skills/pre-implementation/SKILL.md",
-        "shared/skills/session-end/SKILL.md",
-        "shared/workflows/pre-start.md",
-    ),
-)
+# others: every agent role prompt.
+_COPY_GROUPS: tuple[tuple[str, ...], ...] = (("*/agents/*.md",),)
 
 
 def _copy_key(relative: Path) -> str:

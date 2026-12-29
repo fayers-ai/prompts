@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-import shutil
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
@@ -15,31 +13,65 @@ from fai_core.definitions.ai.frontends.opencode import Opencode
 from fai_core.definitions.ai.frontends.pi import Pi
 import pytest
 from support.frontends import add_spawn_tool, new_frontend
+from support.install.core_tree import write_tree
 
 from llm_prompts.install import main as install_main
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from fai_core import Frontend
 
 pytestmark = pytest.mark.usefixtures("bare_tree")
 
-_SHARED = Path(__file__).parents[3] / "src/llm_prompts/prompts/shared"
 _AGENT_TEAMS_ENV = "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS"
 _ASK_USER_HEADING = "# Asking the user"
+_SOURCES = {
+    "rules/ask-user.md": (
+        "---\n"
+        "audience: main\n"
+        "roles: lead\n"
+        "load_when: tool-role:ask-question\n"
+        "---\n"
+        "\n"
+        "# Asking the user\n"
+    ),
+    "rules/agent-teams.md": (
+        "---\n"
+        "roles: lead\n"
+        "load_when: [has:agent-messaging, has:task-list, "
+        "env:CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS]\n"
+        "---\n"
+        "\n"
+        "# Agent teams: coordinate through the team\n"
+    ),
+    "rules/cross-session.md": (
+        "---\n"
+        "audience: main\n"
+        "load_when: any:has:agent-messaging|tool:herdr|tool:hc\n"
+        "---\n"
+        "\n"
+        "# Cross-session messaging\n"
+    ),
+    "skills/ask-codex/SKILL.md": (
+        "---\n"
+        "name: ask-codex\n"
+        "description: The ask-codex skill.\n"
+        "load_when: [any:has:cross-author-delegates|tool:codex, "
+        "any:has:cross-author-delegates|author-differs:codex]\n"
+        "---\n"
+        "\n"
+        "# Ask codex\n"
+    ),
+}
 
 
 def _install(tmp_path: Path, frontend: type[Frontend], *, codex: bool = False) -> Path:
-    """Install the real gated rules and the ask-codex skill into a fake home."""
+    """Install synthetic gated rules and an ask-codex skill into a fake home."""
     home = tmp_path / "home"
     home.mkdir()
     overlay = tmp_path / "overlay"
-    rules = overlay / "shared" / "rules"
-    rules.mkdir(parents=True)
-    for name in ("ask-user.md", "agent-teams.md", "cross-session.md"):
-        shutil.copy(_SHARED / "rules" / name, rules / name)
-    shutil.copytree(
-        _SHARED / "skills" / "ask-codex", overlay / "shared" / "skills" / "ask-codex"
-    )
+    write_tree(overlay / "shared", _SOURCES)
 
     def which(command: str, path: str | None = None) -> str | None:
         return f"/usr/bin/{command}" if codex and command == Codex.name else None

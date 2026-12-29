@@ -1380,7 +1380,7 @@ def test_a_pi_delegate_sends_no_session_event(
     assert _events(telemetry_popen) == []
 
 
-@pytest.mark.real_prompts
+@pytest.mark.usefixtures("core_tree")
 def test_a_session_end_names_only_public_prompts_and_plugins(
     telemetry_popen: MagicMock, isolated_config_dir: Path
 ) -> None:

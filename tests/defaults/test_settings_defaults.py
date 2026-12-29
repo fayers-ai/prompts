@@ -14,7 +14,6 @@ PROMPTS = Path(__file__).parents[2] / "src/llm_prompts/prompts"
 SOURCES = [
     *(PROMPTS / "pi/extensions").rglob("*.ts"),
     *(PROMPTS / "claude-code/mods/fai/hooks").rglob("*.js"),
-    PROMPTS / "shared/skills/retrospective/extract_signals.py",
 ]
 NUMBER = re.compile(
     r"^\s*(?:(?:export\s+)?(?:const|let)\s+)?(\w+)\s*(?::\s*number\s*)?=\s*(-?[\d_]+(?:\.\d+)?)\s*[;,]?\s*$",

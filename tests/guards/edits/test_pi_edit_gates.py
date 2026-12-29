@@ -9,6 +9,7 @@ import subprocess
 import sys
 
 import pytest
+from support.install.overlay_package import overlay_rule
 
 import llm_prompts
 from llm_prompts.size.limits import FINALS, MAX_LINE_CHARS, RULE_LINES
@@ -83,20 +84,14 @@ def test_size_guard_blocks_a_prompt_source_write(body: str, metric: str) -> None
     assert_blocked(run, SIZE_BLOCK, metric)
 
 
-def test_skill_owner_gate_blocks_a_write_to_another_sources_skill(
-    tmp_path: Path,
+def test_size_guard_blocks_a_prompt_source_edit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    skill = tmp_path / "otherpkg/prompts/shared/skills/git-usage/SKILL.md"
+    heading = "# Acme\n"
+    rule = overlay_rule(tmp_path / "site", monkeypatch, heading)
+    body = f"{SENTENCE}\n" * (FINALS[RULE_LINES] + 1)
+    edit = {"oldText": heading, "newText": f"{heading}\n{body}"}
 
-    run = pi_call("write", skill, content="# git-usage\n")
+    run = pi_call("edit", rule, edits=[edit])
 
-    assert_blocked(run, "Blocked: the skill git-usage belongs to the prompt source")
-
-
-def test_size_guard_blocks_a_prompt_source_edit() -> None:
-    heading = "# Rule Sources\n"
-    edit = {"oldText": heading, "newText": f"{heading}\n{LONG_LINE}\n"}
-
-    run = pi_call("edit", RULES / "000-rule-sources.md", edits=[edit])
-
-    assert_blocked(run, SIZE_BLOCK, "no_long_lines")
+    assert_blocked(run, SIZE_BLOCK, RULE_LINES)

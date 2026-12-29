@@ -76,15 +76,6 @@ def _add_issue_parser(
     _add_flag_arguments(create, required=False)
     _add_effort_arguments(create, required=False)
     create.add_argument(
-        "--run-taggers",
-        action="store_true",
-        help="Run the taggers in a minimal-context subprocess on the cheap model.",
-    )
-    create.add_argument(
-        "--override-reason",
-        help="Why flags you give replace the --run-taggers output. Required with them.",
-    )
-    create.add_argument(
         "--checked-duplicates",
         action="store_true",
         help="Confirm you checked the possible duplicates that were listed.",

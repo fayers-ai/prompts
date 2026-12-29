@@ -42,7 +42,7 @@ def test_no_vars_file_or_loader_remains() -> None:
 
 
 @pytest.mark.real_prompts
-def test_every_frontend_installs_its_rules_from_the_shipped_prompts(
+def test_no_frontend_installs_a_core_rule(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr("llm_prompts.install.shutil.which", lambda *_a, **_kw: None)
@@ -53,4 +53,5 @@ def test_every_frontend_installs_its_rules_from_the_shipped_prompts(
     assert manifest_path().is_file()
     dirs = _get_dirs()
     for name in CHECKED_TARGETS:
-        assert list(dirs[name]["rules"].glob("*.md")), name
+        for rule in dirs[name]["rules"].glob("*.md"):
+            assert rule.read_text(encoding="utf-8").strip() == "", rule

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 import shutil
 from typing import TYPE_CHECKING
 
@@ -12,16 +11,38 @@ from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
 from fai_core.definitions.ai.frontends.pi import Pi
 import pytest
 from support.frontends import new_frontend
+from support.install.core_tree import write_tree
 from support.install.home import install_into
 
 from llm_prompts import install
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from fai_core import Frontend
 
 pytestmark = pytest.mark.usefixtures("bare_tree")
 
-_RULES = Path(__file__).parents[3] / "src/llm_prompts/prompts/shared/rules"
+_RULES = {
+    "headless.md": "---\nload_when: ui:none\n---\n\n# Headless run\n\nBody.\n",
+    "maintenance-mode.md": (
+        "---\n"
+        "audience: main\n"
+        "roles: lead\n"
+        'load_when: cwd:{{ setting("maintenance.dir") }}\n'
+        "session_fallback: install\n"
+        "---\n"
+        "\n"
+        '{% if setting("maintenance.enabled") %}\n'
+        "# Maintenance mode\n"
+        "\n"
+        '{% if "cwd" not in frontend.condition_kinds '
+        'and setting("maintenance.dir") %}\n'
+        'Only in `{{ setting("maintenance.dir") }}` or inside it.\n'
+        "{% endif %}\n"
+        "{% endif %}\n"
+    ),
+}
 _HEADLESS_HEADING = "# Headless run"
 _LIMITING = "`~/maint` or inside it"
 _CONDITIONAL = "conditional-rules.json"
@@ -30,16 +51,13 @@ _CONDITIONAL = "conditional-rules.json"
 def _install(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, frontend: type[Frontend]
 ) -> Path:
-    """Install the real headless and maintenance-mode rules, maintenance turned on."""
+    """Install synthetic headless and maintenance-mode rules, maintenance turned on."""
     home = tmp_path / "home"
     home.mkdir()
     core = tmp_path / "core"
     shutil.copytree(install.prompts_dir("llm_prompts"), core)
     monkeypatch.setattr("llm_prompts.install.prompts_dir", lambda _module: core)
-    rules = core / "shared" / "rules"
-    rules.mkdir(parents=True, exist_ok=True)
-    for name in ("headless.md", "maintenance-mode.md"):
-        shutil.copy(_RULES / name, rules / name)
+    write_tree(core / "shared" / "rules", _RULES)
     install_into(tmp_path, monkeypatch, frontend, home, [])
     return home
 

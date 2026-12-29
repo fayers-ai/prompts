@@ -14,7 +14,6 @@ from llm_prompts.github import api
 from llm_prompts.issues import fields
 from llm_prompts.issues.remote import enforce
 
-REAL_TAGGERS = enforce.run_taggers
 REAL_FINISH = enforce.finish
 if TYPE_CHECKING:
     from pathlib import Path
@@ -40,11 +39,6 @@ def setup(
 
     monkeypatch.setattr(fields, "create_issue", create_issue)
     monkeypatch.setattr(enforce, "duplicates", lambda *_a: [])
-    monkeypatch.setattr(
-        enforce,
-        "run_taggers",
-        lambda *_a: enforce.Tags(frozenset({"Breaks feature"}), 50, frozenset()),
-    )
     monkeypatch.setattr(enforce, "finish", lambda *_a: "Backlog")
     return made
 
@@ -67,7 +61,7 @@ def test_duplicates_refuse_without_confirmation(
     assert setup == []
 
 
-def test_checked_duplicates_files_with_tagger_output(
+def test_checked_duplicates_files_the_issue(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     setup: list[fields.NewIssue],
@@ -76,7 +70,8 @@ def test_checked_duplicates_files_with_tagger_output(
     code = _run(
         monkeypatch,
         *ARGS,
-        *("--body-file", "-", "--checked-duplicates", "--run-taggers"),
+        *("--body-file", "-", "--checked-duplicates", "--flag", "Breaks feature"),
+        *("--no-effort-flags", "--lines", "50"),
     )
     assert code in (0, None)
     assert setup[0].flags == frozenset({"Breaks feature"})
@@ -86,68 +81,15 @@ def test_checked_duplicates_files_with_tagger_output(
     assert "scoring workflow" in out
 
 
-def test_override_needs_a_reason(
+def test_default_refuses_without_flags(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     setup: list[fields.NewIssue],
 ) -> None:
-    code = _run(
-        monkeypatch,
-        *ARGS,
-        *("--body-file", "-", "--run-taggers", "--flag", "Costly"),
-    )
-    assert code == 1
-    assert "--override-reason" in capsys.readouterr().err
-    assert setup == []
-
-
-def test_override_with_reason_prints_both_sets(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    setup: list[fields.NewIssue],
-) -> None:
-    code = _run(
-        monkeypatch,
-        *ARGS,
-        *("--body-file", "-", "--run-taggers", "--flag", "Costly"),
-        *("--override-reason", "seen it"),
-    )
-    assert code in (0, None)
-    assert setup[0].flags == frozenset({"Costly"})
-    assert setup[0].lines == 50
-    out = capsys.readouterr().out
-    assert "tagger:" in out
-    assert "override:" in out
-
-
-def test_tagger_failure_fails_closed(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    setup: list[fields.NewIssue],
-) -> None:
-    def fail(*_a: object) -> enforce.Tags:
-        raise enforce.TaggerError("no model")
-
-    monkeypatch.setattr(enforce, "run_taggers", fail)
-    assert _run(monkeypatch, *ARGS, "--body-file", "-", "--run-taggers") == 1
-    assert "no model" in capsys.readouterr().err
-    assert setup == []
-
-
-def test_default_refuses_without_flags_and_never_runs_taggers(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    setup: list[fields.NewIssue],
-) -> None:
-    def spawned(*_a: object) -> enforce.Tags:
-        raise AssertionError("taggers must not run")
-
-    monkeypatch.setattr(enforce, "run_taggers", spawned)
     assert _run(monkeypatch, *ARGS, "--body-file", "-") == 1
     err = capsys.readouterr().err
     assert "priority-tagger.md" in err
     assert "effort-tagger.md" in err
-    assert "--run-taggers" in err
     assert setup == []
 
 
@@ -166,30 +108,8 @@ def test_default_files_with_given_flags_and_no_reason(
     assert setup[0].lines == 30
 
 
-def test_ask_runs_with_minimal_context(monkeypatch: pytest.MonkeyPatch) -> None:
-    from llm_prompts.benchmark.agents import AGENTS
-    from llm_prompts.benchmark.scenarios.checks.judge import judge_harness
-
-    argv = AGENTS[judge_harness("auto")].judge_argv("x")
-    assert "--system-prompt" in argv
-    assert {"--no-session-persistence", "--no-session"} & set(argv)
-
-
 def test_keywords_drop_stop_words() -> None:
     assert enforce.keywords("Stop the crash on start") == ["stop", "crash", "start"]
-
-
-def test_run_taggers_parses_replies(monkeypatch: pytest.MonkeyPatch) -> None:
-    replies = iter(['["Costly"]', 'ok {"lines": 200, "effort_flags": ["Agent only"]}'])
-    monkeypatch.setattr(enforce, "_ask", lambda _prompt: next(replies))
-    tags = REAL_TAGGERS("T", "B")
-    assert tags == enforce.Tags(frozenset({"Costly"}), 200, frozenset({"Agent only"}))
-
-
-def test_run_taggers_rejects_unknown_flag(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(enforce, "_ask", lambda _prompt: '["Nope"]')
-    with pytest.raises(enforce.TaggerError):
-        REAL_TAGGERS("T", "B")
 
 
 @pytest.mark.parametrize(
@@ -220,7 +140,7 @@ def test_create_sets_a_status_only_where_none_is_set(
     code = _run(
         monkeypatch,
         *ARGS,
-        *("--body-file", "-", "--run-taggers", "--parent", "3"),
+        *("--body-file", "-", "--no-flags", "--no-effort-flags", "--parent", "3"),
     )
     assert code in (0, None)
     assert ({"i": "I", "s": "B"} in calls) == (not set_status)
@@ -228,36 +148,3 @@ def test_create_sets_a_status_only_where_none_is_set(
     assert posted == [
         ("POST", "/repos/fayers-ai/prompts/issues/3/sub_issues", {"sub_issue_id": 99})
     ]
-
-
-def test_ask_uses_the_cheap_model(monkeypatch: pytest.MonkeyPatch) -> None:
-    import subprocess
-    from types import SimpleNamespace
-
-    from llm_prompts.benchmark.agents import AGENTS
-
-    seen: list[str] = []
-    agent = SimpleNamespace(
-        user_model="cheap",
-        judge_model="costly",
-        judge_argv=lambda _p: ["agent"],
-        judge_env=lambda model, _t: {"M": model},
-        parse=lambda _lines, _t: SimpleNamespace(error="", final_text="[]"),
-    )
-
-    def run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
-        seen.append(argv[-1])
-        return subprocess.CompletedProcess(argv, 0, "", "")
-
-    monkeypatch.setattr("shutil.which", lambda _n: "/bin/x")
-    agents = dict.fromkeys(AGENTS, agent)
-    monkeypatch.setattr("llm_prompts.benchmark.agents.AGENTS", agents)
-    monkeypatch.setattr(subprocess, "run", run)
-    assert enforce._ask("p") == "[]"
-    assert seen == ["cheap"]
-
-
-def test_ask_fails_closed_without_an_agent(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("shutil.which", lambda _n: None)
-    with pytest.raises(enforce.TaggerError, match="on PATH"):
-        enforce._ask("p")

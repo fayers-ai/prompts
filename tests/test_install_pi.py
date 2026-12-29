@@ -36,7 +36,6 @@ from llm_prompts.install import (
     _split_npm_source,
     _validate_rule_conditions,
     get_managed_dirs,
-    prompts_dir,
     uninstall,
 )
 from llm_prompts.install import main as install_main
@@ -2406,14 +2405,14 @@ class TestSharedAgents:
 
 
 class TestAgentPiOnlyTools:
-    @pytest.mark.real_prompts
+    @pytest.mark.usefixtures("core_tree")
     @pytest.mark.parametrize(
         ("target", "excluded"), [(Pi.name, True), (ClaudeCode.name, False)]
     )
     def test_reviewer_withholds_pi_only_tools_from_pi_alone(
-        self, tmp_path: Path, target: str, excluded: bool
+        self, tmp_path: Path, core_prompts: Path, target: str, excluded: bool
     ) -> None:
-        root = prompts_dir("llm_prompts")
+        root = core_prompts
         dialect = _agent_dialect(frontends.get(target), root, [], strict_skills=False)
         variables = {"AGENT": target}
 
@@ -2594,6 +2593,7 @@ class TestRoles:
             ("roles: 'reasoner,reviewer'\n", {"reasoner", "reviewer"}),
         ],
     )
+    @pytest.mark.usefixtures("core_tree")
     def test_roles_parse_with_core_default(
         self, frontmatter: str, expected: set[str]
     ) -> None:
@@ -2691,6 +2691,7 @@ class TestPiRoleRules:
         _install(home, tmp_path / "installed.json", [overlay])
         return home / ".pi" / "agent"
 
+    @pytest.mark.usefixtures("core_tree")
     def test_lead_agents_md_holds_core_and_lead_rules_only(
         self, herdsman_home: Path
     ) -> None:
@@ -2699,6 +2700,7 @@ class TestPiRoleRules:
         assert "CORE-MARKER" in lead
         assert "WORKER-MARKER" not in lead
 
+    @pytest.mark.usefixtures("core_tree")
     def test_every_rule_is_written_as_a_shared_file(self, herdsman_home: Path) -> None:
         rules = herdsman_home / "rules"
         assert "WORKER-MARKER" in (rules / "zz_worker.md").read_text(encoding="utf-8")
@@ -2952,9 +2954,9 @@ class TestPiReaderRules:
 
 
 class TestPiRoleSizes:
-    @pytest.mark.real_prompts
+    @pytest.mark.usefixtures("core_tree")
     def test_measured_bytes_equal_the_installed_expansion(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, core_prompts: Path
     ) -> None:
         monkeypatch.delenv("PI_CODING_AGENT_DIR", raising=False)
         overlay = _rule_overlay(
@@ -2971,7 +2973,7 @@ class TestPiRoleSizes:
             "llm_prompts.install.shutil.which",
             side_effect=lambda c: "/usr/bin/herdr" if c == "herdr" else _REAL_WHICH(c),
         ):
-            result = check([prompts_dir("llm_prompts"), overlay], targets=("pi",))
+            result = check([core_prompts, overlay], targets=("pi",))
 
         measured: dict[str, int] = {}
         for a in result.artifacts:

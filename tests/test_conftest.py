@@ -175,7 +175,7 @@ def test_unmarked_test_reads_the_synthetic_prompts_tree() -> None:
 def test_real_prompts_test_reads_the_packaged_prompts_tree() -> None:
     tree = install.prompts_dir("llm_prompts")
 
-    assert (tree / "shared" / "rules" / "coding.md").is_file()
+    assert (tree / "pi/settings.json").is_file()
 
 
 _INNER_RUN = "LLM_PROMPTS_TEST_INNER_GIT_DIR_RUN"

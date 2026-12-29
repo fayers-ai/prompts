@@ -15,7 +15,6 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
-from fai_core import Frontend, FrontendCapability
 from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
 from fai_core.definitions.ai.frontends.kiro import Kiro
 from fai_core.definitions.ai.frontends.pi import Pi
@@ -62,7 +61,6 @@ from llm_prompts.render.template import (
     _read_text,
     env_set,
     render_template,
-    resolve_frontmatter,
     split_frontmatter,
     strip_gating_keys,
 )
@@ -162,6 +160,7 @@ class TestPassesGate:
             ("load_when: custom-kind", {"when:custom-kind"}),
         ],
     )
+    @pytest.mark.usefixtures("core_tree")
     def test_deprecated_gate_is_decided_at_install(
         self, tmp_path: Path, key: str, roles: set[str]
     ) -> None:
@@ -354,83 +353,6 @@ class TestInstallSkillsGating:
             for path in skill.rglob("*")
             if path.is_file() and path.name not in {"SKILL.md", ".llm-prompts"}
         } == {"a.txt": "overlay", "ref/one.md": "1", "ref/two.md": "2", "ref/x": "o"}
-
-
-class TestLiveHandoffInstall:
-    SKILLS = prompts_dir("llm_prompts") / "shared" / "skills"
-    LIVE_POINTER = "/live.md`"
-
-    def _install(self, tmp_path: Path, agent: str) -> Path:
-        _install_skills(
-            [self.SKILLS],
-            tmp_path / "agents" / "skills",
-            agent,
-        )
-        return tmp_path / "agents" / "skills" / "handoff"
-
-    @pytest.mark.parametrize("agent", ["claude-code", "pi"])
-    def test_with_herdr_on_path_the_skill_sends_the_handoff_live(
-        self, tmp_path: Path, herdr_stub: Path, agent: str
-    ) -> None:
-        installed = self._install(tmp_path, agent)
-
-        assert self.LIVE_POINTER in (installed / "SKILL.md").read_text(encoding="utf-8")
-        assert "HANDOFF-ACK" in (installed / "live.md").read_text(encoding="utf-8")
-
-    @pytest.mark.parametrize(
-        ("agent", "new_session_only"), [("claude-code", True), ("pi", True)]
-    )
-    def test_compact_now_frontends_limit_live_handoff_to_new_sessions(
-        self, tmp_path: Path, herdr_stub: Path, agent: str, new_session_only: bool
-    ) -> None:
-        text = (self._install(tmp_path, agent) / "SKILL.md").read_text(encoding="utf-8")
-
-        assert ("when starting a new session," in text) is new_session_only
-
-    @pytest.mark.parametrize(
-        ("agent", "names_compact_now"), [("claude-code", True), ("pi", True)]
-    )
-    def test_compact_now_frontends_name_the_compact_now_tool(
-        self, tmp_path: Path, herdr_stub: Path, agent: str, names_compact_now: bool
-    ) -> None:
-        text = (self._install(tmp_path, agent) / "SKILL.md").read_text(encoding="utf-8")
-
-        assert ("compact_now" in text) is names_compact_now
-
-    def test_pi_writes_handoff_md_outside_herdr(
-        self, tmp_path: Path, herdr_stub: Path
-    ) -> None:
-        text = (self._install(tmp_path, "pi") / "SKILL.md").read_text(encoding="utf-8")
-
-        assert "Only for a disk handoff or outside Herdr and herdr-core, write" in text
-
-    @pytest.mark.parametrize(
-        ("agent", "uses_send_message"), [("claude-code", True), ("pi", False)]
-    )
-    def test_only_claude_code_sends_the_handoff_with_send_message(
-        self, tmp_path: Path, herdr_stub: Path, agent: str, uses_send_message: bool
-    ) -> None:
-        text = (self._install(tmp_path, agent) / "live.md").read_text(encoding="utf-8")
-
-        assert ("`SendMessage`" in text) is uses_send_message
-        assert text.endswith("\n")
-
-    @pytest.mark.parametrize("agent", ["claude-code", "pi"])
-    def test_without_herdr_the_skill_has_no_live_pointer(
-        self, tmp_path: Path, agent: str
-    ) -> None:
-        installed = self._install(tmp_path, agent)
-
-        assert self.LIVE_POINTER not in (installed / "SKILL.md").read_text(
-            encoding="utf-8"
-        )
-
-    def test_installing_only_looks_for_herdr_without_running_it(
-        self, tmp_path: Path, herdr_stub: Path
-    ) -> None:
-        self._install(tmp_path, "pi")
-
-        assert not herdr_stub.exists()
 
 
 class TestInstallPluginSkills:
@@ -1235,7 +1157,7 @@ class TestMainShippedPrompts:
         ):
             install_main(["claude-code"])
 
-        assert (home / ".claude" / "skills").exists()
+        assert (home / ".claude" / "rules" / "llm-prompts.md").is_file()
 
 
 @pytest.mark.usefixtures("fake_subprocess")
@@ -2486,124 +2408,6 @@ class TestPathsScoping:
         )
         assert "---" not in output
         assert output.endswith("\n")
-
-
-class TestShippedTestingRule:
-    RULE = (
-        Path(__file__).parent.parent / "src/llm_prompts/prompts/shared/rules/testing.md"
-    )
-
-    def _globs(self) -> list[str]:
-        split = split_frontmatter(self.RULE.read_text(encoding="utf-8"))
-        assert split is not None
-        frontmatter = resolve_frontmatter(split[0])
-        assert frontmatter is not None
-        return [p.strip() for p in frontmatter["paths"].split(",") if p.strip()]
-
-    def _render(self, tmp_path: Path, target: str) -> str:
-        return render_template(str(self.RULE), target)
-
-    def test_claude_code_scopes_every_glob(self, tmp_path: Path) -> None:
-        output = self._render(tmp_path, "claude-code")
-        assert output.startswith("---\npaths:\n")
-        for glob in self._globs():
-            assert f'  - "{glob}"' in output
-
-    def test_kiro_scopes_every_glob(self, tmp_path: Path) -> None:
-        output = self._render(tmp_path, "kiro")
-        assert "inclusion: fileMatch" in output
-        for glob in self._globs():
-            assert f"'{glob}'" in output
-
-
-class TestShippedCodingShellRule:
-    RULE = (
-        Path(__file__).parent.parent
-        / "src/llm_prompts/prompts/shared/rules/coding-shell.md"
-    )
-
-    @pytest.mark.parametrize(
-        "code_mode", [{}, {"CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": "1"}]
-    )
-    @pytest.mark.parametrize(
-        ("target", "expected"),
-        [
-            (
-                "claude-code",
-                (
-                    "  Run a long command with Bash `run_in_background` where other"
-                    " work remains, else in the foreground with an explicit `timeout`."
-                ),
-            ),
-            (
-                "pi",
-                (
-                    "  Run a long command through `process` per the rule below, else"
-                    " in the foreground with an explicit `timeout`."
-                ),
-            ),
-            (
-                "kiro",
-                "  Run long commands in the foreground with an explicit `timeout`.",
-            ),
-        ],
-    )
-    def test_the_sleep_bullet_keeps_its_line_breaks(
-        self,
-        tmp_path: Path,
-        target: str,
-        expected: str,
-        code_mode: dict[str, str],
-    ) -> None:
-        with (
-            patch.dict("os.environ", code_mode, clear=True),
-            patch.object(Path, "home", return_value=tmp_path),
-        ):
-            lines = render_template(str(self.RULE), target).splitlines()
-
-        assert expected in lines
-
-
-class TestCodingShellProcessLines:
-    RULE = TestShippedCodingShellRule.RULE
-    LINE = "A `process` regex pattern is a JavaScript RegExp"
-
-    def _render(self, tmp_path: Path, target: str) -> str:
-        with (
-            patch.dict("os.environ", {}, clear=True),
-            patch.object(Path, "home", return_value=tmp_path),
-        ):
-            return render_template(str(self.RULE), target)
-
-    def test_the_process_lines_follow_the_background_process_capability(
-        self, tmp_path: Path
-    ) -> None:
-        # A frontend with the capability but no role bundles still gets the lines.
-        class Fake(Frontend):
-            name = "fake"
-            display_name = "Fake"
-            rules_label = "AGENTS.md"
-            capabilities = frozenset({FrontendCapability.PROCESS_TOOL})
-
-        with patch("llm_prompts.frontends.get", return_value=Fake):
-            output = self._render(tmp_path, Pi.name)
-
-        assert self.LINE in output
-        assert "Run a long command through `process`" in output
-
-    def test_a_frontend_without_the_capability_gets_no_process_lines(
-        self, tmp_path: Path
-    ) -> None:
-        class Fake(Frontend):
-            name = "fake"
-            display_name = "Fake"
-            rules_label = "AGENTS.md"
-            capabilities = frozenset[FrontendCapability]()
-
-        with patch("llm_prompts.frontends.get", return_value=Fake):
-            output = self._render(tmp_path, Pi.name)
-
-        assert self.LINE not in output
 
 
 class TestGetSourceForManagedFile:

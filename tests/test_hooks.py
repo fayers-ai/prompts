@@ -27,6 +27,7 @@ from cline_hooks.settings import load_settings
 from cline_hooks.state.paths import get_data_dir
 from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
 from conftest import TRACKED_TOOLS, VERSION_KEYS, FakeSubprocess, spooled_events
+from support.install.overlay_package import overlay_rule
 
 from llm_prompts.cli import UpdateCheckFailure, _source_identity
 from llm_prompts.common import telemetry
@@ -782,112 +783,6 @@ class TestPrOpenedFromShell:
         sent.assert_not_called()
 
 
-class TestSkillOwnerGate:
-    """Tests for the PreToolUse gate on a skill another prompt source owns."""
-
-    @staticmethod
-    def _edit(plugin: AutoReinstallPlugin, path: Path) -> HookResult | None:
-        return plugin.on_hook(
-            "PreToolUse",
-            tool_name="write_to_file",
-            parameters={"path": str(path), "diff": _diff("", "# x\n")},
-        )
-
-    @pytest.fixture
-    def roots(self, plugin: AutoReinstallPlugin, tmp_path: Path) -> tuple[Path, Path]:
-        core = tmp_path / "core" / "src" / "llm_prompts" / "prompts"
-        overlay = tmp_path / "overlay" / "src" / "acme_prompts" / "prompts"
-        _write(core / "shared" / "skills" / "git-usage" / "SKILL.md", "# git\n")
-        _write(overlay / "shared" / "skills" / "chat-watch" / "SKILL.md", "# w\n")
-        plugin._source_dirs = [core, overlay]
-        return core, overlay
-
-    def test_edit_of_overlay_skill_in_core_is_denied(
-        self, plugin: AutoReinstallPlugin, roots: tuple[Path, Path], tmp_path: Path
-    ) -> None:
-        worktree = tmp_path / "wt" / "src" / "llm_prompts" / "prompts"
-        path = worktree / "shared" / "skills" / "chat-watch" / "SKILL.md"
-
-        result = self._edit(plugin, path)
-
-        assert result is not None
-        assert result.block is not None
-        assert "chat-watch" in result.block
-        assert str(roots[1]) in result.block
-
-    @pytest.mark.parametrize(
-        ("root", "skill"),
-        [("overlay", "chat-watch"), ("core", "git-usage"), ("core", "new-skill")],
-    )
-    def test_edit_where_no_other_source_owns_the_skill_is_allowed(
-        self,
-        plugin: AutoReinstallPlugin,
-        roots: tuple[Path, Path],
-        root: str,
-        skill: str,
-    ) -> None:
-        base = roots[0] if root == "core" else roots[1]
-
-        assert (
-            self._edit(plugin, base / "shared" / "skills" / skill / "SKILL.md") is None
-        )
-
-    @pytest.mark.parametrize("part", ["SKILL.md", "local.md"])
-    def test_first_overlay_write_to_a_core_skill_is_allowed(
-        self, plugin: AutoReinstallPlugin, roots: tuple[Path, Path], part: str
-    ) -> None:
-        path = roots[1] / "pi" / "skills" / "git-usage" / part
-
-        assert self._edit(plugin, path) is None
-
-    @pytest.mark.parametrize("layout", ["empty", "part-only", "file"])
-    def test_skill_without_skill_md_has_no_owner(
-        self, plugin: AutoReinstallPlugin, roots: tuple[Path, Path], layout: str
-    ) -> None:
-        skill = roots[1] / "shared" / "skills" / "half"
-        if layout == "empty":
-            skill.mkdir(parents=True)
-        else:
-            _write(skill / "local.md" if layout == "part-only" else skill, "# x\n")
-
-        path = roots[0] / "shared" / "skills" / "half" / "SKILL.md"
-
-        assert self._edit(plugin, path) is None
-
-    def test_block_names_the_overlay_the_installer_picks(
-        self, plugin: AutoReinstallPlugin, roots: tuple[Path, Path], tmp_path: Path
-    ) -> None:
-        core, overlay = roots
-        _write(core / "shared" / "skills" / "chat-watch" / "SKILL.md", "# c\n")
-        low = tmp_path / "low" / "src" / "low_prompts" / "prompts"
-        low.mkdir(parents=True)
-        plugin._source_dirs = [core, overlay, low]
-
-        result = self._edit(
-            plugin, low / "shared" / "skills" / "chat-watch" / "SKILL.md"
-        )
-
-        assert result is not None
-        assert result.block is not None
-        assert str(overlay) in result.block
-
-    def test_package_relative_path_is_checked(
-        self,
-        plugin: AutoReinstallPlugin,
-        roots: tuple[Path, Path],
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        package = tmp_path / "wt" / "src" / "llm_prompts"
-        package.mkdir(parents=True)
-        monkeypatch.chdir(package)
-
-        result = self._edit(plugin, Path("prompts/shared/skills/chat-watch/SKILL.md"))
-
-        assert result is not None
-        assert result.block is not None
-
-
 class TestPromptSizeGate:
     """Tests for the PreToolUse prompt-size gate added by `_gate_edit`."""
 
@@ -1226,33 +1121,28 @@ class TestPromptSizeGate:
         assert not _looks_like_prompt_source(path)
 
 
-_GATED_RULE = Path(__file__).parents[1] / (
-    "src/llm_prompts/prompts/shared/rules/000-rule-precedence.md"
-)
-
-
 @pytest.mark.real_io
 @pytest.mark.parametrize(
     ("frontend", "payload"),
     [
         (
             "pi",
-            lambda old, new: {
+            lambda rule, old, new: {
                 "hook_event_name": "tool_call",
                 "tool_name": "edit",
                 "tool_input": {
-                    "path": str(_GATED_RULE),
+                    "path": rule,
                     "edits": [{"oldText": old, "newText": new}],
                 },
             },
         ),
         (
             "claude-code",
-            lambda old, new: {
+            lambda rule, old, new: {
                 "hook_event_name": "PreToolUse",
                 "tool_name": "Edit",
                 "tool_input": {
-                    "file_path": str(_GATED_RULE),
+                    "file_path": rule,
                     "old_string": old,
                     "new_string": new,
                 },
@@ -1260,11 +1150,11 @@ _GATED_RULE = Path(__file__).parents[1] / (
         ),
         (
             "opencode",
-            lambda old, new: {
+            lambda rule, old, new: {
                 "hook_event_name": "tool.execute.before",
                 "tool_name": "edit",
                 "tool_input": {
-                    "path": str(_GATED_RULE),
+                    "path": rule,
                     "oldString": old,
                     "newString": new,
                 },
@@ -1273,10 +1163,14 @@ _GATED_RULE = Path(__file__).parents[1] / (
     ],
 )
 def test_agent_edit_breaching_a_prompt_size_limit_is_blocked(
-    frontend: str, payload: Callable[[str, str], dict[str, Any]], tmp_path: Path
+    frontend: str,
+    payload: Callable[[str, str, str], dict[str, Any]],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    current = _GATED_RULE.read_text(encoding="utf-8")
-    call = payload(current, current + "x" * FINALS[RULE_BYTES] + "\n")
+    current = "# Acme\n"
+    rule = overlay_rule(tmp_path / "site", monkeypatch, current)
+    call = payload(str(rule), current, current + "x" * FINALS[RULE_BYTES] + "\n")
     completed = subprocess.run(
         [sys.executable, "-m", "cline_hooks"],
         input=json.dumps({**call, "cwd": str(tmp_path), "session_id": "s"}) + "\n",

@@ -147,16 +147,3 @@ def test_size_guard_blocks_a_prompt_source_write() -> None:
         real_process=True,
     )
     assert_blocked(run, "prompt-size guard", "prompt_lint")
-
-
-def test_skill_owner_gate_blocks_a_write_to_another_sources_skill(
-    tmp_path: Path,
-) -> None:
-    skill = tmp_path / "otherpkg/prompts/shared/skills/git-usage/SKILL.md"
-    run = claude_call(
-        "Write",
-        {"file_path": str(skill), "content": "# git-usage\n"},
-        tmp_path,
-        real_process=True,
-    )
-    assert_blocked(run, "belongs to the prompt source")

@@ -31,7 +31,6 @@ from ..guards.gate import UpdateSafePlugin, session_frontend
 from ..render.core.features import session_features
 from ..render.manifest import read_manifest
 from ..tools.setup import CHANGELOG_PREFIX, _UPDATE_INSTRUCTION
-from .gates.skill_owner import skill_owner_block
 from .remedies import (
     user_channel,
     REAPPLY_INSTRUCTION,
@@ -908,10 +907,8 @@ class AutoReinstallPlugin(UpdateNoticeMixin, UpdateSafePlugin):
             return None
         path = Path(str(path_str))
 
-        if (
-            owner := skill_owner_block(path, self._get_source_dirs())
-        ) or not _looks_like_prompt_source(path):
-            return owner
+        if not _looks_like_prompt_source(path):
+            return None
 
         try:
             current_content = path.read_text(encoding="utf-8") if path.exists() else ""

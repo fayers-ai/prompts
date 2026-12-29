@@ -133,7 +133,6 @@ from llm_prompts.render.template import (
 from llm_prompts.size.prompt_lint import CHECKS, REPLY_CHECKS
 from . import overlay_memo
 from .dirs import _env_for, build_dirs, in_files, path_key, same_dir
-from .agent.traits import append_trait_lines
 from .agent.variants import (
     _PI_SWITCHED_ROLES,
     _append_frontmatter_tokens,
@@ -2182,9 +2181,7 @@ def _expand_agent_variants(
     return [
         (
             f"{n}.md",
-            append_trait_lines(
-                apply(*s, main=m, name=n), s.model_value, variables or {}
-            ),
+            apply(*s, main=m, name=n),
         )
         for n, s, m in named
     ]

@@ -3,11 +3,9 @@
 from __future__ import annotations
 
 import faulthandler
-import importlib.util
 import io
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -19,7 +17,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from email.message import Message
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, Self, cast, TYPE_CHECKING
+from typing import Any, Self, cast
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -30,6 +28,7 @@ from support.hooks.data_dir import (
     isolated_cline_hooks_data_dir,  # ruff: ignore[unused-import]
 )
 from support.contribute_patch import set_contribute
+from support.install.core_tree import AGENT_ROLES, CORE_FILES, write_tree
 from support.just_stub import just_on_path  # ruff: ignore[unused-import]
 from support.http.bridge import rest_over_fake_subprocess  # ruff: ignore[unused-import]
 from support.claude.binary import no_claude_binary  # ruff: ignore[unused-import]
@@ -57,9 +56,6 @@ from llm_prompts.size.guard import CheckResult
 from llm_prompts.tools import clones, repos
 from llm_prompts.tools.env import uv_dir
 from llm_prompts.watch.core import runner
-
-if TYPE_CHECKING:
-    from types import ModuleType
 
 isolate_temp_root()
 # No test, subprocess or fork it starts may send telemetry from a throwaway HOME.
@@ -317,84 +313,6 @@ def installed_agent_home(tmp_path: Path, agent: str) -> Iterator[Path]:
     ):
         install.main([agent])
         yield home
-
-
-def skill_script_path(skill: str, filename: str) -> Path:
-    """The path of a script shipped in a shared skill."""
-    return (
-        Path(__file__).parent.parent
-        / "src"
-        / "llm_prompts"
-        / "prompts"
-        / "shared"
-        / "skills"
-        / skill
-        / filename
-    )
-
-
-def ev_scripts(tmp_path: Path) -> Path:
-    """The .ev dir of assembled eagle-vision child scripts that focus.py scripts writes."""
-    plan = tmp_path / "ev-scripts"
-    plan.mkdir(exist_ok=True)
-    done = subprocess.run(
-        [
-            sys.executable,
-            str(skill_script_path("eagle-vision", "focus.py")),
-            "scripts",
-            str(plan),
-        ],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    return Path(done.stdout.strip())
-
-
-def assert_runner_line_makes_state_dir(prompt: str, plan: Path) -> None:
-    """Run the runner line of a step prompt in bash and check it makes the logs dir of a missing state dir."""
-    line = re.search(r"^ {3}(.* 2>&1)$", prompt, re.MULTILINE)
-    assert line
-    state = Path(f"/tmp/eagle-vision{plan}")  # ruff: ignore[hardcoded-temp-file]
-    prefix = line[1].split(" && ")[:-1]
-    try:
-        done = subprocess.run(
-            [str(shutil.which("bash")), "-c", " && ".join([*prefix, "pwd"])],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        assert done.returncode == 0, done.stderr
-        assert (state / "wave-1" / "t1").is_dir()
-    finally:
-        shutil.rmtree(state, ignore_errors=True)
-
-
-def load_skill_script(skill: str, filename: str) -> ModuleType:
-    """Load a shared skill's script as a module named after its file."""
-    spec = importlib.util.spec_from_file_location(
-        Path(filename).stem, skill_script_path(skill, filename)
-    )
-    assert spec
-    assert spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def run_script_main(
-    mod: ModuleType, capsys: pytest.CaptureFixture[str], *args: str
-) -> tuple[int, dict[str, object]]:
-    """Run a loaded script's main() and return its exit code and JSON output."""
-    with (
-        patch("sys.argv", [f"{mod.__name__}.py", *args]),
-        pytest.raises(SystemExit) as exc,
-    ):
-        mod.main()
-    code = exc.value.code
-    assert isinstance(code, int)
-    payload: dict[str, object] = json.loads(capsys.readouterr().out)
-    return code, payload
 
 
 def run_capturing_exit(func: Callable[[], int | None]) -> int | str | None:
@@ -1307,22 +1225,6 @@ _KEPT_EXTENSIONS = {
         "session-telemetry.ts",
     )
 }
-_KEPT_CORE = {
-    **_KEPT_EXTENSIONS,
-    "shared/skills": ("tdd", "git-usage", "pickup", "todos", "pr-review"),
-    "shared/rules": (
-        "000-context-window-canary.md",
-        "agent-teams.md",
-        "ask-user.md",
-        "coding.md",
-        "coding-python.md",
-        "delegation.md",
-        "git.md",
-        "main-replies.md",
-        "no-yap.md",
-        "test-runs.md",
-    ),
-}
 
 
 def _copy_prompts(
@@ -1342,8 +1244,12 @@ def _copy_prompts(
 
 @pytest.fixture(scope="session")
 def core_prompts(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """Copy the packaged prompt tree keeping a few of its skills and rules."""
-    return _copy_prompts(tmp_path_factory.mktemp("core") / "prompts", (), _KEPT_CORE)
+    """Copy the packaged prompt tree and add the synthetic rules, skills and agents."""
+    root = _copy_prompts(
+        tmp_path_factory.mktemp("core") / "prompts", (), _KEPT_EXTENSIONS
+    )
+    write_tree(root, CORE_FILES)
+    return root
 
 
 @pytest.fixture(scope="session")
@@ -1356,7 +1262,7 @@ def bare_prompts(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 @pytest.fixture
 def core_tree() -> None:
-    """Request this to install from a trimmed tree that keeps the core skills and rules."""
+    """Request this to install from a tree with synthetic rules, skills and agents."""
 
 
 @pytest.fixture
@@ -1381,6 +1287,10 @@ def synthetic_prompts(
             lambda *args, **kwargs: CheckResult(True, [], [], ""),
         )
         monkeypatch.setattr("llm_prompts.install.clear_read_cache", lambda: None)
+    if chosen == "core_tree":
+        roles = frozenset({"lead", *AGENT_ROLES})
+        monkeypatch.setattr("llm_prompts.install._AGENT_ROLES", AGENT_ROLES)
+        monkeypatch.setattr("llm_prompts.install._RULE_ROLES", roles)
     tree = request.getfixturevalue(named[chosen]) if chosen else synthetic_prompts_root
     real_prompts_dir = install.prompts_dir
 

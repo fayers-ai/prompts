@@ -188,24 +188,6 @@ class TestScheduleStepLookup:
         assert schedule.active_threshold_for("b.md") is None
 
 
-class TestScheduleAllowsMultiStepMembership:
-    def test_a_name_can_appear_in_more_than_one_step(self) -> None:
-        schedule = SCHEDULES[RULE_BYTES]
-        names_by_step = {step.name: step.files for step in schedule.steps}
-        multi_step_names = {
-            name
-            for name in frozenset.union(*names_by_step.values())
-            if sum(name in files for files in names_by_step.values()) > 1
-        }
-        assert multi_step_names, "expected at least one multi-step artifact"
-
-    def test_coding_and_memory_each_need_more_than_one_pass(self) -> None:
-        schedule = SCHEDULES[RULE_BYTES]
-        for name in ("coding.md", "memory.md"):
-            step_count = sum(name in step.files for step in schedule.steps)
-            assert step_count > 1, f"{name} should appear in more than one step"
-
-
 class TestCollectionSchedule:
     def test_active_threshold_returns_active_step_value(self) -> None:
         schedule = CollectionSchedule(
@@ -1638,8 +1620,7 @@ class TestCheckSource:
     def test_check_source_emits_nothing_to_stderr(
         self, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        source = Path(str(files("llm_prompts") / "prompts")) / "shared" / "rules"
-        source = source / next(source.glob("*.md")).name
+        source = Path(str(files("llm_prompts") / "prompts")) / "shared/rules/small.md"
 
         check_source(
             source, "# Small\n\nJust a little text.\n", targets=("claude-code",)
@@ -1843,6 +1824,7 @@ class TestPiAgentDefinitionsSplitFrontmatterFromBody:
 
 
 class TestPiRulesSplitByLoad:
+    @pytest.mark.usefixtures("core_tree")
     def test_agents_md_loads_always_and_role_only_rules_on_demand(
         self, tmp_path: Path
     ) -> None:

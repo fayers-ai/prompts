@@ -50,43 +50,20 @@ def _check_duplicates(args: argparse.Namespace) -> None:
         raise ValueError("check them, then pass --checked-duplicates to file anyway.")
 
 
-def _describe(flags: frozenset[str], lines: int | None, efforts: frozenset[str]) -> str:
-    return f"flags={sorted(flags)} lines={lines} effort_flags={sorted(efforts)}"
-
-
 _HOW_TO_TAG = (
     "Run the taggers yourself on a cheap model with minimal context, for example a "
     "Haiku cold worker or `claude -p --model haiku`. Give each only its prompt, "
     "`priority-tagger.md` and `effort-tagger.md` from the file-issue skill, plus the "
     "title and body. Then pass `--flag` or `--no-flags`, `--effort-flag` or "
-    "`--no-effort-flags`, and `--lines`. "
-    "To let this command run them, add `--run-taggers`."
+    "`--no-effort-flags`, and `--lines`."
 )
 
 
-def _tags(args: argparse.Namespace, body: str) -> enforce.Tags:
+def _tags(args: argparse.Namespace) -> enforce.Tags:
     given_flags, given_efforts = _flags(args), _effort_flags(args)
-    overridden = (
-        given_flags is not None or given_efforts is not None or args.lines is not None
-    )
-    if not args.run_taggers:
-        if given_flags is None or given_efforts is None:
-            raise ValueError(f"No tagger flags given. {_HOW_TO_TAG}")
-        return enforce.Tags(given_flags, args.lines, given_efforts)
-    tagged = enforce.run_taggers(args.title, body)
-    print(f"tagger: {_describe(tagged.flags, tagged.lines, tagged.effort_flags)}")
-    if not overridden:
-        return tagged
-    if not args.override_reason:
-        raise ValueError("Flags you give override the taggers: add --override-reason.")
-    result = enforce.Tags(
-        tagged.flags if given_flags is None else given_flags,
-        tagged.lines if args.lines is None else args.lines,
-        tagged.effort_flags if given_efforts is None else given_efforts,
-    )
-    print(f"override: {_describe(result.flags, result.lines, result.effort_flags)}")
-    print(f"override reason: {args.override_reason}")
-    return result
+    if given_flags is None or given_efforts is None:
+        raise ValueError(f"No tagger flags given. {_HOW_TO_TAG}")
+    return enforce.Tags(given_flags, args.lines, given_efforts)
 
 
 def _create(args: argparse.Namespace) -> None:
@@ -101,7 +78,7 @@ def _create(args: argparse.Namespace) -> None:
         else Path(args.body_file).read_text(encoding="utf-8")
     )
     _check_duplicates(args)
-    tags = _tags(args, body)
+    tags = _tags(args)
     flags, efforts = tags.flags, tags.effort_flags
     if flags and not flags & KINDS:
         raise ValueError(f"Give at least one kind flag: {', '.join(sorted(KINDS))}.")

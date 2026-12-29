@@ -17,7 +17,6 @@ from llm_prompts.benchmark.scenarios.checks.judge import JudgeMissing
 from llm_prompts.github import pr
 from llm_prompts.github.contribute import Checkout
 from llm_prompts.github.review.brief import VERDICT_FORMAT, brief
-from llm_prompts.install import prompts_dir
 from llm_prompts.size.guard import CheckResult
 
 if TYPE_CHECKING:
@@ -372,19 +371,6 @@ def test_a_clean_line_beside_numbered_findings_is_not_clean() -> None:
 def test_the_brief_tells_the_reviewer_the_verdict_format() -> None:
     with patch("llm_prompts.github.review.brief.render_template", return_value="loop"):
         assert VERDICT_FORMAT in brief(Path("/wt"))
-
-
-def test_the_brief_carries_every_check_the_pr_review_skill_lists() -> None:
-    skill = (prompts_dir("llm_prompts") / "shared/skills/pr-review/SKILL.md").read_text(
-        encoding="utf-8"
-    )
-    checks = skill.split("## Rules\n", 1)[1].split("\n## ", 1)[0]
-    bullets = [line for line in checks.splitlines() if line.startswith("- MUST")]
-
-    text = brief(Path("/wt"))
-
-    assert bullets
-    assert [b for b in bullets if b not in text] == []
 
 
 def test_findings_are_fixed_reviewed_again_and_pushed_once_clean() -> None:
