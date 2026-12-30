@@ -530,8 +530,21 @@ def build_report(base_prompts: Path) -> str:
 
     Returns:
         A markdown report, or a note that there is no base to compare against.
+        Where the base does not render, one line says so and every size is new.
     """
     note = missing_note(base_prompts, None)
     if note:
         return f"## Prompt size report\n\n{note}\n"
-    return render_markdown(measure(base_prompts))
+    head_roots = _size_guard_roots()
+    base_roots = [base_prompts, *head_roots[1:]]
+    head = check(head_roots).artifacts
+    try:
+        base = check(base_roots).artifacts
+    except Exception as error:
+        reason = " ".join(f"{type(error).__name__}: {error}".split())
+        note = (
+            "The base prompts do not render with this code, "
+            f"so every size below is new: `{reason}`\n\n"
+        )
+        base = []
+    return (note or "") + render_markdown(compare(base, head, base_roots, head_roots))

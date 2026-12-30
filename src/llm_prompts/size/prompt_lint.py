@@ -30,27 +30,6 @@ def _words(*words: str) -> re.Pattern[str]:
     return re.compile(r"\b(?:" + "|".join(words) + r")\b", re.IGNORECASE)
 
 
-# Checks only for a model's reply, written to prompt-lint.json beside CHECKS.
-# "agreeing-opener" matches the start of a reply. "fork-claim" matches prose.
-REPLY_CHECKS: dict[str, re.Pattern[str]] = {
-    "agreeing-opener": re.compile(
-        r"^[^\w]*(?:you(?:'|\u2019)re (?:absolutely |completely |totally )?"
-        r"(?:right|correct)|you are (?:absolutely |completely |totally )?"
-        r"(?:right|correct)|(?:good|great) catch|exactly\b"
-        r"|that was my (?:mistake|fault|error))",
-        re.IGNORECASE,
-    ),
-    "fork-claim": re.compile(
-        r"\b(?:warm|cold) forks?\b"
-        r"|\bforks?\b[^.\n]{0,60}\b(?:warm|cold)\b(?!\s+(?!(?:and|or|fork|state|mode)\b)\w)"
-        r"|\bforks?\b[^.\n]{0,60}\b(?:runs?|running|uses?|using|on)\s+[\w-]+/[\w-]+(?:\.\d+)?\b(?![/.]\w)"
-        r"|\bforks?\b[^.\n]{0,60}\b(?:(?:opus|sonnet|haiku|gpt|gemini|claude|llama|mistral|nova)[\w.-]*"
-        r"|(?:qwen|deepseek|phi|grok|titan|kimi|glm|granite|gemma|command|yi)[\w.-]*|o\d[\w.-]*)\b"
-        r"|\b(?:opus|sonnet|haiku|gpt|gemini|claude|llama|mistral|nova)\b[^.\n]{0,40}\bforks?\b",
-        re.IGNORECASE,
-    ),
-}
-
 CHECKS: dict[str, re.Pattern[str]] = {
     "banned-word": _words(
         "seams?", "corpus", "master", "slave", "whitelist", "blacklist"

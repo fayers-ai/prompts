@@ -6,19 +6,18 @@ from typing import Any
 
 COMMIT_ALLOW = "git commit *"
 COMMIT_ALLOW_OFFER = f"permission.bash.{COMMIT_ALLOW}"
-READ_MCP_LINK = "read-mcp"
-READ_MCP_OFFER = f"authorizerChain.{READ_MCP_LINK}"
+V1_LINKS = frozenset({"diff-preview", "read-mcp"})
 
 
 def fix_permission_config(
     config: dict[str, Any], seed: dict[str, Any], offered: list[str]
 ) -> tuple[bool, list[str]]:
-    """Remove ``yoloMode``, and offer the seed's commit allow and read-mcp link once.
+    """Remove ``yoloMode`` and v1's links, and offer the seed's commit allow once.
 
     pi-permission-system 45 and later ignore ``yoloMode``. The allow goes right
     after the last ``git`` ask rule the seed ships, so a commit message holding
     ``push`` or ``-f`` does not prompt and the user's later rules still win.
-    The link goes after the user's own links.
+    The user's own links stay. A chain with no link left goes too.
 
     Args:
         config: The user's pi-permission-system config, changed in place.
@@ -50,14 +49,10 @@ def fix_permission_config(
             items.insert(asks[-1] + 1, (COMMIT_ALLOW, "allow"))
             config["permission"]["bash"] = dict(items)
             changed = True
-    chain = config.get("authorizerChain", [])
-    if (
-        isinstance(chain, list)
-        and READ_MCP_LINK in seed.get("authorizerChain", [])
-        and READ_MCP_OFFER not in offered
-    ):
-        offered = sorted({*offered, READ_MCP_OFFER})
-        if READ_MCP_LINK not in chain:
-            config["authorizerChain"] = [*chain, READ_MCP_LINK]
-            changed = True
+    chain = config.get("authorizerChain")
+    if isinstance(chain, list) and any(link in V1_LINKS for link in chain):
+        config["authorizerChain"] = [link for link in chain if link not in V1_LINKS]
+        if not config["authorizerChain"]:
+            del config["authorizerChain"]
+        changed = True
     return changed, offered

@@ -4,32 +4,16 @@ import sys
 from cline_hooks.core.plugin import HookResult, HooksPlugin, collect_hook_results
 import pytest
 
-from llm_prompts.guards.artifact_text import ArtifactText
 from llm_prompts.guards.commit_guard import CommitGuard
-from llm_prompts.guards.full_read import FullReadGuard
 from llm_prompts.guards.gate import GatePlugin
-from llm_prompts.guards.managed_scope import ManagedScopeGuard
-from llm_prompts.guards.pr.contribute import ContributeGuard
-from llm_prompts.guards.primary_checkout import PrimaryCheckoutGuard
-from llm_prompts.guards.review_limit import ReviewLimitGuard
 from llm_prompts.guards.shell_rules import ShellRules
-from llm_prompts.hooks.peer_sessions import PeerSessionsBlock
 from llm_prompts.hooks.reinstall import AutoReinstallPlugin
 from llm_prompts.hooks.removed_agents_notice import RemovedAgentsNotice
 from llm_prompts.tools import auto_update
 
 pytestmark = pytest.mark.platform_specific
 
-GUARDS = [
-    CommitGuard,
-    PrimaryCheckoutGuard,
-    ArtifactText,
-    ShellRules,
-    ReviewLimitGuard,
-    ContributeGuard,
-    FullReadGuard,
-    ManagedScopeGuard,
-]
+GUARDS = [CommitGuard, ShellRules]
 
 
 def _raise(*_args: object, **_kwargs: object) -> HookResult | None:
@@ -84,7 +68,6 @@ def test_a_guard_checks_a_case_inside_a_loop_without_raising(
     ("plugin", "hook_name", "removed_module"),
     [
         (AutoReinstallPlugin, "Stop", "llm_prompts.common.session"),
-        (PeerSessionsBlock, "TaskStart", "llm_prompts.hooks.update.notice"),
         (RemovedAgentsNotice, "TaskStart", "llm_prompts.install"),
     ],
 )

@@ -16,7 +16,6 @@ from unittest.mock import ANY, MagicMock, call, patch
 import pytest
 from conftest import FakeSubprocess, run_capturing_exit
 
-from support.contribute_patch import patch_contribute
 from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
 from fai_core.definitions.ai.frontends.codex import Codex
 from fai_core.definitions.ai.frontends.opencode import Opencode
@@ -29,9 +28,6 @@ from llm_prompts.cli import (
     _collect_sources,
     _collect_update_messages,
     _waiting_conflict_messages,
-    _contribute_target,
-    _contribute_targets,
-    _ContributeTarget,
     _flush_memory_telemetry,
     _get_installed_commit,
     _installed_fingerprint,
@@ -49,7 +45,6 @@ from llm_prompts.cli import (
 )
 from llm_prompts.common.exit_reason import Reason
 from llm_prompts.git.main_sync import RESOLVE_WORKTREE, SyncResult
-from llm_prompts.github.contribute import SyncOptions
 from llm_prompts.hooks.reinstall import _ReinstallDebouncer
 from llm_prompts.hooks.remedies import RESOLVE_WORKTREE_INSTRUCTION
 from llm_prompts.size.guard import ALLOWANCES_FILENAME, Artifact
@@ -145,7 +140,10 @@ class TestGetInstalledCommit:
             )
         )
 
-        with patch("llm_prompts.cli.Path.home", return_value=tmp_path / "fake_home"):
+        with patch(
+            "llm_prompts.commands.installed.Path.home",
+            return_value=tmp_path / "fake_home",
+        ):
             uv_tools = tmp_path / "fake_home" / ".local" / "share" / "uv" / "tools"
             uv_tools.mkdir(parents=True)
             (uv_tools / "my-tool").symlink_to(tmp_path / "llm-prompts")
@@ -173,7 +171,10 @@ class TestGetInstalledCommit:
             )
         )
 
-        with patch("llm_prompts.cli.Path.home", return_value=tmp_path / "fake_home"):
+        with patch(
+            "llm_prompts.commands.installed.Path.home",
+            return_value=tmp_path / "fake_home",
+        ):
             uv_tools = tmp_path / "fake_home" / ".local" / "share" / "uv" / "tools"
             uv_tools.mkdir(parents=True)
             (uv_tools / "my-tool").symlink_to(tmp_path / "my-tool")
@@ -182,7 +183,10 @@ class TestGetInstalledCommit:
             assert result is None
 
     def test_returns_none_when_not_installed(self, tmp_path: Path) -> None:
-        with patch("llm_prompts.cli.Path.home", return_value=tmp_path / "fake_home"):
+        with patch(
+            "llm_prompts.commands.installed.Path.home",
+            return_value=tmp_path / "fake_home",
+        ):
             uv_tools = tmp_path / "fake_home" / ".local" / "share" / "uv" / "tools"
             uv_tools.mkdir(parents=True)
 
@@ -303,7 +307,6 @@ class TestPullLocalSources:
         fake_subprocess.on("merge", "--ff-only", returncode=1)
         fake_subprocess.on("diff", "--quiet", returncode=1)
         fake_subprocess.on("rebase", "--quiet", returncode=0)
-        fake_subprocess.on("remote", stdout="origin\n")
 
         config = [{"name": "core", "source": str(clone)}]
         config_file = tmp_path / "config.toml"
@@ -338,11 +341,6 @@ class TestPullLocalSources:
             "log --format=%s",
             "cherry",
             "log --no-merges",
-            "remote",
-            "for-each-ref --format=%(objectname)",
-            "rev-parse --abbrev-ref",
-            "branch --show-current",
-            "for-each-ref --no-merged",
         )
         assert (
             "[core] rebased local commits onto 1 new commit(s)"
@@ -2262,7 +2260,7 @@ class TestUpdateReconfiguresOnlyAfterASuccessfulPull:
                 "llm_prompts.render.manifest.read_manifest",
                 return_value={"claude-code": {"files": []}},
             ),
-            patch("llm_prompts.cli.Path.home", return_value=tmp_path),
+            patch("llm_prompts.commands.installed.Path.home", return_value=tmp_path),
             patch("llm_prompts.cli._RUN_SETUP_TRACKED_TOOLS", ("my-tool",)),
             patch("llm_prompts.cli._pull_local_sources", return_value=set()),
             patch("llm_prompts.tools.setup.config_path") as mock_config,
@@ -2852,499 +2850,13 @@ class TestVersionFlag:
             patch("sys.argv", ["llm-prompts", "--version"]),
             patch("subprocess.run", side_effect=AssertionError) as mock_run,
             patch("llm_prompts.cli.telemetry.Run.begin") as mock_begin,
-            patch(
-                "llm_prompts.watch.core.registry.sources", side_effect=AssertionError
-            ) as mock_sources,
+            patch("llm_prompts.cli.build_parser", side_effect=AssertionError),
         ):
             exit_code = run_capturing_exit(main)
         assert exit_code == 0
         assert capsys.readouterr().out == f"fai-prompts {version('llm-prompts')}\n"
         mock_run.assert_not_called()
         mock_begin.assert_not_called()
-        mock_sources.assert_not_called()
-
-
-class TestContributeTarget:
-    def test_resolves_local_source_from_config(self, tmp_path: Path) -> None:
-        (tmp_path / "src" / "pkg" / "prompts").mkdir(parents=True)
-        config = [{"name": "llm-prompts", "source": str(tmp_path)}]
-        with patch("llm_prompts.tools.setup.config_path") as mock_config:
-            mock_config.return_value.exists.return_value = True
-            with patch("llm_prompts.tools.setup._load_config", return_value=config):
-                assert _contribute_target("llm-prompts") == (
-                    tmp_path,
-                    "src/pkg/prompts/",
-                )
-
-    def test_resolves_tool_id_to_package_entry(self, tmp_path: Path) -> None:
-        (tmp_path / "src" / "pkg" / "prompts").mkdir(parents=True)
-        config = [{"name": "mcp-memory", "source": str(tmp_path)}]
-        with patch("llm_prompts.tools.setup.config_path") as mock_config:
-            mock_config.return_value.exists.return_value = True
-            with patch("llm_prompts.tools.setup._load_config", return_value=config):
-                assert _contribute_target("memory") == (tmp_path, "src/pkg/prompts/")
-
-    def test_exact_name_wins_over_an_earlier_alias_match(self, tmp_path: Path) -> None:
-        package, overlay = tmp_path / "package", tmp_path / "overlay"
-        for repo in (package, overlay):
-            (repo / "src" / "pkg" / "prompts").mkdir(parents=True)
-        config = [
-            {"name": "llm-prompts", "source": str(package)},
-            {"name": "prompts", "source": str(overlay)},
-        ]
-        with patch("llm_prompts.tools.setup._load_config", return_value=config):
-            assert _contribute_target("prompts")[0] == overlay
-            assert _contribute_target("llm-prompts")[0] == package
-
-    def test_exits_when_source_is_not_local(self) -> None:
-        config = [{"name": "llm-prompts", "source": "git+https://example.com/x.git"}]
-        with (
-            patch("llm_prompts.tools.setup.config_path") as mock_config,
-            patch("llm_prompts.tools.setup._load_config", return_value=config),
-            pytest.raises(SystemExit),
-        ):
-            mock_config.return_value.exists.return_value = True
-            _contribute_target("llm-prompts")
-
-    def test_exits_when_no_llm_prompts_entry(
-        self, fake_subprocess: FakeSubprocess
-    ) -> None:
-        config = [{"name": "other-tool", "source": "/tmp/other"}]
-        with (
-            patch("llm_prompts.tools.setup.config_path") as mock_config,
-            patch("llm_prompts.tools.setup._load_config", return_value=config),
-            pytest.raises(SystemExit),
-        ):
-            mock_config.return_value.exists.return_value = True
-            _contribute_target("llm-prompts")
-
-    def test_unknown_tool_lists_configured_names_and_suggests_the_repo_match(
-        self,
-        tmp_path: Path,
-        capsys: pytest.CaptureFixture[str],
-        fake_subprocess: FakeSubprocess,
-    ) -> None:
-        fake_subprocess.on(
-            "remote", "get-url", stdout="https://github.com/acme/widgets.git\n"
-        )
-        config = [
-            {"name": "acme-widgets", "source": str(tmp_path)},
-            {"name": "other-tool", "source": "/tmp/other"},
-        ]
-        with (
-            patch("llm_prompts.tools.setup._load_config", return_value=config),
-            pytest.raises(SystemExit),
-        ):
-            _contribute_target("widgets")
-        err = capsys.readouterr().err
-        assert "acme-widgets, other-tool" in err
-        assert "Did you mean --tool acme-widgets?" in err
-
-    def test_exits_when_no_prompts_dir_matches(self, tmp_path: Path) -> None:
-        config = [{"name": "llm-prompts", "source": str(tmp_path)}]
-        with (
-            patch("llm_prompts.tools.setup.config_path") as mock_config,
-            patch("llm_prompts.tools.setup._load_config", return_value=config),
-            pytest.raises(SystemExit),
-        ):
-            mock_config.return_value.exists.return_value = True
-            _contribute_target("llm-prompts")
-
-    def test_exits_when_multiple_prompts_dirs_match(self, tmp_path: Path) -> None:
-        (tmp_path / "src" / "pkg_one" / "prompts").mkdir(parents=True)
-        (tmp_path / "src" / "pkg_two" / "prompts").mkdir(parents=True)
-        config = [{"name": "llm-prompts", "source": str(tmp_path)}]
-        with (
-            patch("llm_prompts.tools.setup.config_path") as mock_config,
-            patch("llm_prompts.tools.setup._load_config", return_value=config),
-            pytest.raises(SystemExit),
-        ):
-            mock_config.return_value.exists.return_value = True
-            _contribute_target("llm-prompts")
-
-
-class TestContributeTargets:
-    def test_skips_non_local_source(
-        self, tmp_path: Path, fake_subprocess: FakeSubprocess
-    ) -> None:
-        local_repo = tmp_path / "local"
-        (local_repo / "src" / "pkg" / "prompts").mkdir(parents=True)
-        config = [
-            {"name": "remote-tool", "source": "git+https://example.com/x.git"},
-            {"name": "local-tool", "source": str(local_repo)},
-        ]
-        fake_subprocess.on(
-            "remote", "-v", stdout="origin\thttps://github.com/user/repo.git (fetch)\n"
-        )
-        with (
-            patch("llm_prompts.tools.setup.config_path") as mock_config,
-            patch("llm_prompts.tools.setup._load_config", return_value=config),
-        ):
-            mock_config.return_value.exists.return_value = True
-            targets = _contribute_targets()
-        assert targets == [
-            _ContributeTarget("local-tool", local_repo, "src/pkg/prompts/")
-        ]
-
-    def test_skips_repo_without_github_remote(
-        self, tmp_path: Path, fake_subprocess: FakeSubprocess
-    ) -> None:
-        (tmp_path / "src" / "pkg" / "prompts").mkdir(parents=True)
-        config = [{"name": "llm-prompts", "source": str(tmp_path)}]
-        fake_subprocess.on("remote", "-v", stdout="")
-        with (
-            patch("llm_prompts.tools.setup.config_path") as mock_config,
-            patch("llm_prompts.tools.setup._load_config", return_value=config),
-            pytest.raises(SystemExit),
-        ):
-            mock_config.return_value.exists.return_value = True
-            _contribute_targets()
-
-    def test_skips_repo_with_no_prompts_dirs(
-        self, tmp_path: Path, fake_subprocess: FakeSubprocess
-    ) -> None:
-        config = [{"name": "llm-prompts", "source": str(tmp_path)}]
-        fake_subprocess.on(
-            "remote", "-v", stdout="origin\thttps://github.com/user/repo.git (fetch)\n"
-        )
-        with (
-            patch("llm_prompts.tools.setup.config_path") as mock_config,
-            patch("llm_prompts.tools.setup._load_config", return_value=config),
-            pytest.raises(SystemExit),
-        ):
-            mock_config.return_value.exists.return_value = True
-            _contribute_targets()
-
-    def test_skips_repo_with_multiple_prompts_dirs(
-        self, tmp_path: Path, fake_subprocess: FakeSubprocess
-    ) -> None:
-        (tmp_path / "src" / "pkg_one" / "prompts").mkdir(parents=True)
-        (tmp_path / "src" / "pkg_two" / "prompts").mkdir(parents=True)
-        config = [{"name": "llm-prompts", "source": str(tmp_path)}]
-        fake_subprocess.on(
-            "remote", "-v", stdout="origin\thttps://github.com/user/repo.git (fetch)\n"
-        )
-        with (
-            patch("llm_prompts.tools.setup.config_path") as mock_config,
-            patch("llm_prompts.tools.setup._load_config", return_value=config),
-            pytest.raises(SystemExit),
-        ):
-            mock_config.return_value.exists.return_value = True
-            _contribute_targets()
-
-    def test_preserves_config_order(
-        self, tmp_path: Path, fake_subprocess: FakeSubprocess
-    ) -> None:
-        repo_b = tmp_path / "b"
-        (repo_b / "src" / "pkg" / "prompts").mkdir(parents=True)
-        repo_a = tmp_path / "a"
-        (repo_a / "src" / "pkg" / "prompts").mkdir(parents=True)
-        config = [
-            {"name": "b-tool", "source": str(repo_b)},
-            {"name": "a-tool", "source": str(repo_a)},
-        ]
-        fake_subprocess.on(
-            "remote", "-v", stdout="origin\thttps://github.com/user/repo.git (fetch)\n"
-        )
-        with (
-            patch("llm_prompts.tools.setup.config_path") as mock_config,
-            patch("llm_prompts.tools.setup._load_config", return_value=config),
-        ):
-            mock_config.return_value.exists.return_value = True
-            targets = _contribute_targets()
-        assert [target.name for target in targets] == ["b-tool", "a-tool"]
-
-    def test_exits_when_no_targets_qualify(
-        self, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        config = [{"name": "remote-tool", "source": "git+https://example.com/x.git"}]
-        with (
-            patch("llm_prompts.tools.setup.config_path") as mock_config,
-            patch("llm_prompts.tools.setup._load_config", return_value=config),
-            pytest.raises(SystemExit) as exc_info,
-        ):
-            mock_config.return_value.exists.return_value = True
-            _contribute_targets()
-        assert exc_info.value.code == 1
-        assert (
-            "No locally-cloned GitHub tool sources with a prompts directory "
-            "found in config." in capsys.readouterr().err
-        )
-
-
-class TestContributeSubcommand:
-    def test_list_reaches_list_targets(self, tmp_path: Path) -> None:
-        targets = [_ContributeTarget("llm-prompts", tmp_path, "src/pkg/prompts/")]
-        with (
-            patch("sys.argv", ["llm-prompts", "contribute", "list"]),
-            patch("llm_prompts.cli._contribute_targets", return_value=targets),
-            patch_contribute("list_targets", return_value=0) as mock_list,
-        ):
-            assert main() == 0
-        mock_list.assert_called_once_with(targets)
-
-    def test_sync_flags_reach_sync_targets(self, tmp_path: Path) -> None:
-        targets = [_ContributeTarget("llm-prompts", tmp_path, "src/pkg/prompts/")]
-        with (
-            patch(
-                "sys.argv",
-                ["llm-prompts", "contribute", "sync", "--apply", "--rescan"],
-            ),
-            patch("llm_prompts.cli._get_gh_login", return_value="octocat"),
-            patch("llm_prompts.cli._contribute_targets", return_value=targets),
-            patch_contribute("sync_targets", return_value=0) as mock_sync,
-        ):
-            assert main() == 0
-        mock_sync.assert_called_once_with(
-            targets, "octocat", SyncOptions(apply=True, rescan=True), targets
-        )
-
-    @pytest.mark.parametrize(
-        ("argv", "options"),
-        [
-            (["--ready", "feat/x"], SyncOptions(ready="feat/x")),
-            (
-                ["--reviewed", "feat/x", "--reviewed", "feat/y"],
-                SyncOptions(reviewed=("feat/x", "feat/y")),
-            ),
-            (["--why", "feat/x", "Because."], SyncOptions(why=("feat/x", "Because."))),
-            (
-                ["--title", "feat/x", "feat: x"],
-                SyncOptions(title=("feat/x", "feat: x")),
-            ),
-            (
-                ["--depends-on", "feat/x", "b:feat/y"],
-                SyncOptions(depends_on=("feat/x", "b:feat/y")),
-            ),
-            (
-                ["--no-depends-on", "feat/x", "b:feat/y"],
-                SyncOptions(no_depends_on=("feat/x", "b:feat/y")),
-            ),
-        ],
-    )
-    def test_record_edits_make_no_gh_call_and_link_edits_see_every_tool(
-        self, tmp_path: Path, argv: list[str], options: SyncOptions
-    ) -> None:
-        one = _ContributeTarget("a", tmp_path, "src/pkg/prompts/")
-        every = [one, _ContributeTarget("b", tmp_path, "src/pkg/prompts/")]
-        with (
-            patch(
-                "sys.argv", ["llm-prompts", "contribute", "sync", "--tool", "a", *argv]
-            ),
-            patch("llm_prompts.cli._get_gh_login", side_effect=AssertionError),
-            patch(
-                "llm_prompts.cli._contribute_target",
-                return_value=(tmp_path, "src/pkg/prompts/"),
-            ),
-            patch("llm_prompts.cli._contribute_targets", return_value=every),
-            patch_contribute("sync_targets", return_value=0) as mock_sync,
-        ):
-            assert main() == 0
-        linking = options.depends_on or options.no_depends_on
-        mock_sync.assert_called_once_with(
-            [one], "", options, every if linking else [one]
-        )
-
-    def test_tool_flag_selects_configured_target(self, tmp_path: Path) -> None:
-        with (
-            patch(
-                "sys.argv",
-                ["llm-prompts", "contribute", "list", "--tool", "mcp-memory"],
-            ),
-            patch(
-                "llm_prompts.cli._contribute_target",
-                return_value=(tmp_path, "src/pkg/prompts/"),
-            ) as mock_target,
-            patch_contribute("list_targets", return_value=0),
-        ):
-            main()
-        mock_target.assert_called_once_with("mcp-memory")
-
-    @pytest.mark.parametrize("flag", ["--branch", "--forget", "--ready", "--local"])
-    def test_record_edits_without_tool_error(self, flag: str) -> None:
-        with (
-            patch("sys.argv", ["llm-prompts", "contribute", "sync", flag, "feat/x"]),
-            pytest.raises(SystemExit) as exc_info,
-        ):
-            main()
-        assert exc_info.value.code == 2
-
-    @pytest.mark.parametrize(
-        "argv",
-        [
-            ["--ready", "feat/x", "--local", "feat/y"],
-            ["--depends-on", "feat/x", "b:feat/y", "--forget", "feat/x"],
-            ["--rescan", "--ready", "feat/x"],
-        ],
-        ids=["two-edits", "link-and-edit", "rescan-and-edit"],
-    )
-    def test_conflicting_record_options_error(
-        self,
-        fake_subprocess: FakeSubprocess,
-        argv: list[str],
-        capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        with (
-            patch(
-                "sys.argv", ["llm-prompts", "contribute", "sync", "--tool", "a", *argv]
-            ),
-            pytest.raises(SystemExit) as exc_info,
-        ):
-            main()
-        assert exc_info.value.code == 2
-        assert "Pass only one of" in capsys.readouterr().err
-
-    @pytest.mark.parametrize(
-        "argv", [["--ready", "feat/x"], ["--rescan"]], ids=["edit", "rescan"]
-    )
-    def test_only_with_a_record_edit_or_rescan_errors(
-        self,
-        fake_subprocess: FakeSubprocess,
-        argv: list[str],
-        capsys: pytest.CaptureFixture[str],
-    ) -> None:
-        with (
-            patch(
-                "sys.argv",
-                ["llm-prompts", "contribute", "sync", "--tool", "a", "--only", "feat/y"]
-                + argv,
-            ),
-            pytest.raises(SystemExit) as exc_info,
-        ):
-            main()
-        assert exc_info.value.code == 2
-        assert "--only cannot be used with" in capsys.readouterr().err
-
-    @pytest.mark.parametrize("flag", ["--depends-on", "--no-depends-on"])
-    def test_link_edits_without_tool_error(self, flag: str) -> None:
-        with (
-            patch(
-                "sys.argv",
-                ["llm-prompts", "contribute", "sync", flag, "feat/x", "b:feat/y"],
-            ),
-            pytest.raises(SystemExit) as exc_info,
-        ):
-            main()
-        assert exc_info.value.code == 2
-
-    def test_update_pr_without_tool_errors(
-        self, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        with (
-            patch("sys.argv", ["llm-prompts", "contribute", "update", "--pr", "3"]),
-            pytest.raises(SystemExit) as exc_info,
-        ):
-            main()
-        assert exc_info.value.code == 2
-        assert (
-            "--pr requires --tool NAME or --repo OWNER/NAME." in capsys.readouterr().err
-        )
-
-    def test_update_reaches_update_targets(self, tmp_path: Path) -> None:
-        targets = [_ContributeTarget("tool-a", tmp_path / "a", "src/pkg/prompts/")]
-        with (
-            patch("sys.argv", ["llm-prompts", "contribute", "update", "--apply"]),
-            patch("llm_prompts.cli._contribute_targets", return_value=targets),
-            patch_contribute("update_targets", return_value=0) as mock,
-        ):
-            assert main() == 0
-        mock.assert_called_once_with(targets, True, (), False)
-
-    def test_update_include_auto_merge_reaches_update_targets(
-        self, tmp_path: Path
-    ) -> None:
-        targets = [_ContributeTarget("tool-a", tmp_path / "a", "src/pkg/prompts/")]
-        with (
-            patch(
-                "sys.argv",
-                ["llm-prompts", "contribute", "update", "--include-auto-merge"],
-            ),
-            patch("llm_prompts.cli._contribute_targets", return_value=targets),
-            patch_contribute("update_targets", return_value=0) as mock,
-        ):
-            assert main() == 0
-        mock.assert_called_once_with(targets, False, (), True)
-
-    def test_update_repeated_pr_flags_reach_update_targets(
-        self, tmp_path: Path
-    ) -> None:
-        with (
-            patch(
-                "sys.argv",
-                ["llm-prompts", "contribute", "update", "--tool", "tool-a"]
-                + ["--pr", "3", "--pr", "4"],
-            ),
-            patch(
-                "llm_prompts.cli._contribute_target",
-                return_value=(tmp_path, "src/pkg/prompts/"),
-            ),
-            patch_contribute("update_targets", return_value=0) as mock,
-        ):
-            assert main() == 0
-        assert mock.call_args.args[1:] == (False, [3, 4], False)
-
-    def test_ready_without_tool_errors(
-        self, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        with (
-            patch(
-                "sys.argv",
-                ["llm-prompts", "contribute", "ready", "3", "--tier", "agent"],
-            ),
-            pytest.raises(SystemExit) as exc_info,
-        ):
-            main()
-        assert exc_info.value.code == 2
-        assert "ready requires --tool NAME or --repo OWNER/NAME." in (
-            capsys.readouterr().err
-        )
-
-    @pytest.mark.parametrize(
-        ("target", "slug"), [(["--tool", "tool-a"], None), (["--repo", "o/ci"], "o/ci")]
-    )
-    def test_ready_reaches_run_ready(
-        self, tmp_path: Path, target: list[str], slug: str | None
-    ) -> None:
-        with (
-            patch(
-                "sys.argv",
-                ["llm-prompts", "contribute", "ready", "3", *target, "--tier", "human"],
-            ),
-            patch("llm_prompts.cli.Path.cwd", return_value=tmp_path),
-            patch("llm_prompts.cli._contribute_targets", return_value=[]),
-            patch(
-                "llm_prompts.cli._contribute_target",
-                return_value=(tmp_path, "src/pkg/prompts/"),
-            ),
-            patch_contribute("run_ready", return_value=0) as mock,
-        ):
-            assert main() == 0
-        mock.assert_called_once_with(tmp_path, 3, "human", slug)
-
-
-class TestGetGhLoginWithoutGh:
-    def test_delegates_to_the_github_api(self) -> None:
-        with (
-            patch("llm_prompts.cli.shutil.which", return_value=None),
-            patch("llm_prompts.cli.github_api.login", return_value="octocat"),
-        ):
-            assert cli._get_gh_login() == "octocat"
-
-    def test_api_failure_exits_with_its_stderr(
-        self, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        error = subprocess.CalledProcessError(
-            1, ["GET", "/x"], stderr="HTTP 401: Bad credentials"
-        )
-        with (
-            patch("llm_prompts.cli.shutil.which", return_value=None),
-            patch("llm_prompts.cli.github_api.login", side_effect=error),
-            pytest.raises(SystemExit) as caught,
-        ):
-            cli._get_gh_login()
-
-        assert caught.value.code == 1
-        assert "HTTP 401: Bad credentials" in capsys.readouterr().err
 
 
 class TestUpdateOnly:

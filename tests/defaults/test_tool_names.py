@@ -30,16 +30,10 @@ _ALLOWED = frozenset(
         "docs/reference.md",
         "src/llm_prompts/guards/worktree/checkout_lock.py",
         "tests/benchmark/test_bench_variant.py",
-        "tests/eta/test_report.py",
-        "tests/guards/session/test_handoff_ack.py",
         "tests/guards/test_fails_closed.py",
         "tests/guards/worktree/test_checkout_lock.py",
-        "tests/test_commit_guard.py",
         "tests/test_install.py",
         "tests/test_install_pi.py",
-        "tests/ts/eta/table-file.ts",
-        "tests/ts/failure-watch.test.ts",
-        "tests/ts/work/watch/watched.test.ts",
     }
 )
 
@@ -50,9 +44,6 @@ _EXEMPT = {
         "fallback for older installs that still call `cline-hook`"
     ),
     "src/llm_prompts/benchmark/cell/audit.py": (
-        "regexes that match both the old and the new name"
-    ),
-    "src/llm_prompts/prompts/pi/extensions/failure-watch.ts": (
         "regexes that match both the old and the new name"
     ),
     "docs/design/fai/uv-workspace-monorepo.md": (
@@ -84,7 +75,7 @@ def _files() -> list[str]:
 
 
 def _commands() -> list[str]:
-    parser, _, _ = build_parser(argparse.ArgumentParser(add_help=False))
+    parser = build_parser(argparse.ArgumentParser(add_help=False))
     kind = argparse._SubParsersAction
     return sorted(next(a for a in parser._actions if isinstance(a, kind)).choices)
 

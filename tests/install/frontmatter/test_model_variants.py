@@ -75,9 +75,9 @@ def test_no_agent_source_names_a_frontend_extra_variants_key() -> None:
     assert found == set()
 
 
-@pytest.mark.real_prompts
+@pytest.mark.usefixtures("core_tree")
 def test_pi_roles_list_the_generated_and_extra_variants(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, core_prompts: Path
 ) -> None:
     monkeypatch.delenv("PI_CODING_AGENT_DIR", raising=False)
     overlay = tmp_path / "overlay"
@@ -89,7 +89,7 @@ def test_pi_roles_list_the_generated_and_extra_variants(
 
     variants = json.loads((home / ".pi/agent/agent-role-variants.json").read_text())
     for role in ROLES:
-        source = PROMPTS / "shared" / "agents" / f"{role}.md"
+        source = core_prompts / "shared" / "agents" / f"{role}.md"
         extra = _efforts(_tokens(source, "extra_variants"))
         assert extra
         for model, efforts in extra.items():
@@ -98,14 +98,16 @@ def test_pi_roles_list_the_generated_and_extra_variants(
             assert variants[role][model]["efforts"]
 
 
-@pytest.mark.real_prompts
-def test_claude_code_installs_one_file_per_generated_variant(claude_home: Path) -> None:
+@pytest.mark.usefixtures("core_tree")
+def test_claude_code_installs_one_file_per_generated_variant(
+    claude_home: Path, core_prompts: Path
+) -> None:
     agents = claude_home / ".claude" / "agents"
     sources = {
-        "worker": PROMPTS / "shared" / "agents" / "worker.md",
-        "surveyor": PROMPTS / "shared" / "agents" / "surveyor.md",
-        "reasoner": PROMPTS / "shared" / "agents" / "reasoner.md",
-        "coordinator": PROMPTS / ClaudeCode.name / "agents" / "coordinator.md",
+        "worker": core_prompts / "shared" / "agents" / "worker.md",
+        "surveyor": core_prompts / "shared" / "agents" / "surveyor.md",
+        "reasoner": core_prompts / "shared" / "agents" / "reasoner.md",
+        "coordinator": core_prompts / ClaudeCode.name / "agents" / "coordinator.md",
     }
 
     for role, source in sources.items():

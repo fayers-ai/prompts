@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 import signal
 import subprocess
@@ -13,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from conftest import OPEN_PR_LIST_ARGV, ContributeRemote, FakeSubprocess
+from conftest import FakeSubprocess
 
 from llm_prompts import install
 
@@ -125,33 +124,6 @@ def test_repo_route_still_matches_the_dash_c_form(
     assert result.stdout == "routed"
 
 
-def _open_pr_items(contribute_remote: ContributeRemote) -> list[dict[str, Any]]:
-    result = subprocess.run(
-        OPEN_PR_LIST_ARGV,
-        text=True,
-        check=True,
-        capture_output=True,
-    )
-    return json.loads(result.stdout)  # type: ignore[no-any-return]
-
-
-def test_open_pr_item_carries_an_empty_body_by_default(
-    contribute_remote: ContributeRemote,
-) -> None:
-    contribute_remote.unmanaged_pr("someone/x", 3, [("c1", "feat: x")])
-
-    assert _open_pr_items(contribute_remote)[0]["body"] == ""
-
-
-def test_open_pr_item_carries_the_body_set_for_it(
-    contribute_remote: ContributeRemote,
-) -> None:
-    contribute_remote.unmanaged_pr("someone/x", 3, [("c1", "feat: x")])
-    contribute_remote.body(3, "Depends on https://x/pull/1")
-
-    assert _open_pr_items(contribute_remote)[0]["body"] == "Depends on https://x/pull/1"
-
-
 def test_unmarked_test_cannot_spawn_a_process() -> None:
     with pytest.raises(AssertionError, match="real_io"):
         subprocess.Popen(["true"])
@@ -175,7 +147,7 @@ def test_unmarked_test_reads_the_synthetic_prompts_tree() -> None:
 def test_real_prompts_test_reads_the_packaged_prompts_tree() -> None:
     tree = install.prompts_dir("llm_prompts")
 
-    assert (tree / "shared" / "rules" / "coding.md").is_file()
+    assert (tree / "pi/settings.json").is_file()
 
 
 _INNER_RUN = "LLM_PROMPTS_TEST_INNER_GIT_DIR_RUN"

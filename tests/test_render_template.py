@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import re
 from collections.abc import Iterator
 from importlib.metadata import EntryPoint
 from pathlib import Path
@@ -15,9 +14,7 @@ from jinja2 import TemplateSyntaxError
 
 from fai_core import Frontend, FrontendCapability, InstallKind, ToolRole
 from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
-from fai_core.definitions.ai.frontends.pi import Pi
 from llm_prompts import frontends, install
-from llm_prompts.guards.edits.file_structure import MAX_FILES_PER_FOLDER
 from llm_prompts.render.placeholder.unreplaced import find_unreplaced_variables
 from llm_prompts.render.template import (
     _JINJA_ENV,
@@ -127,60 +124,6 @@ class TestSubstituteVariables:
 
         assert substitute_variables(template, {"AGENT": agent}) == expected
 
-    @pytest.mark.parametrize("agent", frontends.names())
-    @pytest.mark.parametrize(
-        ("capability", "path", "marker"),
-        [
-            (
-                FrontendCapability.DEFERRED_TOOL_LOADING,
-                "rules/mcp-usage.md",
-                "`ToolSearch` call",
-            ),
-            (
-                FrontendCapability.BACKGROUND_SESSIONS,
-                "rules/002-skill-usage.md",
-                "## Background sessions",
-            ),
-            (
-                FrontendCapability.AGENT_MESSAGING,
-                "skills/pickup/SKILL.md",
-                "`SendMessage` to the sender",
-            ),
-            (
-                FrontendCapability.AGENT_MESSAGING,
-                "skills/handoff/live.md",
-                "`SendMessage`, not `herdr agent prompt`",
-            ),
-            (
-                FrontendCapability.AGENT_MESSAGING,
-                "includes/team-start.md",
-                "first `SendMessage` the lead one short report",
-            ),
-        ],
-    )
-    def test_shared_prompt_text_follows_capability(
-        self,
-        monkeypatch: pytest.MonkeyPatch,
-        agent: str,
-        capability: FrontendCapability,
-        path: str,
-        marker: str,
-    ) -> None:
-        monkeypatch.setattr(
-            "llm_prompts.render.template.shutil.which", lambda _: "/bin/tool"
-        )
-        source = (
-            Path(__file__).parent.parent / "src/llm_prompts/prompts/shared" / path
-        ).read_text()
-        present = marker in substitute_variables(source, {"AGENT": agent})
-
-        assert present is frontends.get(agent).has(capability)
-
-    def test_max_files_per_folder_reads_the_file_structure_limit(self) -> None:
-        assert substitute_variables("{{ max_files_per_folder }}", {}) == str(
-            MAX_FILES_PER_FOLDER
-        )
-
     def test_repo_urls_read_the_registry(self) -> None:
         assert (
             substitute_variables(
@@ -214,21 +157,12 @@ class TestSubstituteVariables:
         names = substitute_variables('{{ shipped() | join(",") }}', {}).split(",")
 
         overlay_names = {"@acme/pi-extra", "acme", "acme-prompts", "acme-mcp"}
-        assert {*repos.TOOLS, "pi-ask-user", *overlay_names} <= {*names}
-
-    def test_review_instructions_copy_states_the_file_structure_limit(self) -> None:
-        instructions = (
-            Path(__file__).resolve().parents[1]
-            / ".github/instructions/review.instructions.md"
-        ).read_text(encoding="utf-8")
-
-        assert (
-            f"folder from {MAX_FILES_PER_FOLDER - 1} to {MAX_FILES_PER_FOLDER} files"
-            in instructions
-        ), f"Update .github/instructions/review.instructions.md in {repos.CI_REPO}."
+        assert {*repos.TOOLS, "@gotgenes/pi-permission-system", *overlay_names} <= {
+            *names
+        }
 
     @pytest.mark.parametrize(
-        ("config", "expected"), [("", ""), ("[output]\nno_yap = true\n", "on\n")]
+        ("config", "expected"), [("", ""), ("[session]\ncode_mode = true\n", "on\n")]
     )
     def test_setting_branches_on_the_config_file(
         self, config: str, expected: str
@@ -238,7 +172,7 @@ class TestSubstituteVariables:
 
         assert (
             substitute_variables(
-                '{% if setting("output.no_yap") %}\non\n{% endif %}\n', {}
+                '{% if setting("session.code_mode") %}\non\n{% endif %}\n', {}
             )
             == expected
         )
@@ -347,146 +281,9 @@ class TestSourcesUseToolVariables:
         "src/llm_prompts/prompts/shared/rules/delegation.md"
     )
 
-    @pytest.mark.parametrize(
-        ("agent", "present", "absent"),
-        [
-            ("claude-code", "`Agent`", "continue_agent"),
-        ],
-    )
-    def test_delegation_rule_tool_names(
-        self, agent: str, present: str, absent: str
-    ) -> None:
-        variables = {"AGENT": agent}
-
-        output = substitute_variables(
-            self.DELEGATION.read_text(encoding="utf-8"), variables
-        )
-
-        assert present in output
-        assert absent not in output
-
-
-@pytest.mark.real_prompts
-class TestDelegationModelOptionsArePiOnly:
-    SHARED = Path(__file__).parent.parent / "src/llm_prompts/prompts/shared"
-    SOURCES = ("rules/delegation.md", "agents/reasoner.md")
-    PI_OPTIONS = ("`opus`", "`sonnet`", "`haiku`")
-    GPT_NAMES = re.compile(r"`(sol|terra|luna)`")
-
-    def _render(self, source: str, agent: str) -> str:
-        variables = {"AGENT": agent}
-        return substitute_variables(
-            (self.SHARED / source).read_text(encoding="utf-8"), variables
-        )
-
-    @pytest.mark.parametrize("agent", ["claude-code", "kiro"])
-    @pytest.mark.parametrize("source", SOURCES)
-    def test_non_pi_targets_name_no_gpt_models(self, agent: str, source: str) -> None:
-        output = self._render(source, agent)
-
-        assert not self.GPT_NAMES.search(output)
-
-    def test_claude_code_delegation_keeps_claude_tiers(self) -> None:
-        output = self._render("rules/delegation.md", "claude-code")
-
-        assert all(tier in output for tier in ("**Opus**", "**Sonnet**", "**Haiku**"))
-
-    def test_pi_delegation_names_a_model_per_job(self) -> None:
-        output = self._render("rules/delegation.md", "pi")
-
-        assert all(option in output for option in self.PI_OPTIONS)
-
-    @pytest.mark.parametrize("source", SOURCES)
-    def test_pi_names_no_gpt_models(self, source: str) -> None:
-        assert not self.GPT_NAMES.search(self._render(source, "pi"))
-
-
-class TestReloadRuleIsPiOnly:
-    SHARED = Path(__file__).parent.parent / "src/llm_prompts/prompts/shared"
-    SOURCE = "rules/000-rule-sources.md"
-    RELOAD = "`/reload`"
-
-    def _render(self, agent: str) -> str:
-        variables = {"AGENT": agent}
-        return substitute_variables(
-            (self.SHARED / self.SOURCE).read_text(encoding="utf-8"), variables
-        )
-
-    def test_pi_tells_user_to_reload(self) -> None:
-        assert self.RELOAD in self._render("pi")
-
-    @pytest.mark.parametrize("agent", ["claude-code", "kiro"])
-    def test_other_targets_do_not_mention_reload(self, agent: str) -> None:
-        assert self.RELOAD not in self._render(agent)
-
-
-class TestPlanningRuleLinesAreClaudeCodeOnly:
-    SHARED = Path(__file__).parent.parent / "src/llm_prompts/prompts/shared"
-    CLAUDE_CODE_LINES = (
-        (
-            "skills/refine-plan/plan.md",
-            "MUST NOT skip the agent phase and plan in your head.",
-        ),
-        ("rules/planning.md", "MUST NOT assume a broad mandate from a narrow request."),
-    )
-
-    def _render(self, source: str, agent: str) -> str:
-        variables = {"AGENT": agent}
-        return substitute_variables(
-            (self.SHARED / source).read_text(encoding="utf-8"), variables
-        )
-
-    @pytest.mark.parametrize(("source", "line"), CLAUDE_CODE_LINES)
-    def test_claude_code_planning_keeps_line(self, source: str, line: str) -> None:
-        assert line in self._render(source, "claude-code")
-
-    @pytest.mark.parametrize(("source", "line"), CLAUDE_CODE_LINES)
-    def test_pi_planning_drops_line(self, source: str, line: str) -> None:
-        assert line not in self._render(source, "pi")
-
-
-class TestPendingAsksRestateRuleIsPiCut:
-    PROMPTS = Path(__file__).parent.parent / "src/llm_prompts/prompts"
-    PIN = "MUST pin each pending ask"
-
-    def _render(self, agent: str) -> str:
-        variables = {"AGENT": agent}
-        return substitute_variables(
-            (self.PROMPTS / "shared/rules/main-replies.md").read_text(encoding="utf-8"),
-            variables,
-        )
-
-    def test_pi_pins_asks_instead_of_restating_them(self) -> None:
-        rendered = self._render("pi")
-        assert self.PIN in rendered
-        assert "restate EVERY" not in rendered
-        assert "actionable by the user when pinned" in " ".join(rendered.split())
-
-    def test_other_targets_keep_the_restate_rule_the_extension_injects(self) -> None:
-        extension = (self.PROMPTS / "pi/extensions/pending-asks.ts").read_text(
-            encoding="utf-8"
-        )
-        restate = re.search(r"RESTATE_RULE = `(.*)`;", extension)
-        assert restate
-        rendered = self._render("kiro")
-        assert restate.group(1) in " ".join(rendered.split())
-        assert self.PIN not in rendered
-
 
 class TestStartUpStepsAreHookDriven:
     SHARED = Path(__file__).parent.parent / "src/llm_prompts/prompts/shared"
-
-    @pytest.mark.parametrize(
-        ("agent", "kept"), [("claude-code", False), ("pi", False), ("kiro", True)]
-    )
-    def test_only_legacy_agents_keep_the_start_up_instructions(
-        self, agent: str, kept: bool
-    ) -> None:
-        def render(source: str) -> str:
-            text = (self.SHARED / source).read_text(encoding="utf-8")
-            return substitute_variables(text, {"AGENT": agent})
-
-        assert ("first tool call" in render("rules/002-skill-usage.md")) is kept
 
 
 class TestPromptRootLoader:
@@ -534,40 +331,3 @@ class TestPromptRootLoader:
         )
         source = '{% from "shared/macros.md" import twice %}{{ twice("a") }}'
         assert substitute_variables(source, {}) == "aa"
-
-
-@pytest.mark.real_prompts
-class TestIssueSourceWatch:
-    """The lead's watch guidance names the configured issue sources."""
-
-    WATCH_MD = (
-        Path(install.__file__).parent.parent / "prompts/shared/skills/lead/watch.md"
-    )
-
-    def _render(self, config: str) -> str:
-        config_path().parent.mkdir(parents=True, exist_ok=True)
-        config_path().write_text(config, encoding="utf-8")
-        return substitute_variables(
-            self.WATCH_MD.read_text(encoding="utf-8"), {"AGENT": ClaudeCode.name}
-        )
-
-    def test_configured_sources_get_one_follow_watch(self) -> None:
-        text = self._render('[work]\nissue_sources = ["acme/app", "acme/lib"]\n')
-
-        assert (
-            "`fai-prompts watch gh-issue --follow --until update"
-            " --repo acme/app --repo acme/lib`" in text
-        )
-
-    @pytest.mark.parametrize(
-        ("agent", "linked"), [(Pi.name, True), (ClaudeCode.name, False)]
-    )
-    def test_linked_pr_text_follows_the_pr_event_feature(
-        self, agent: str, linked: bool
-    ) -> None:
-        source = self.WATCH_MD.read_text(encoding="utf-8")
-
-        text = substitute_variables(source, {"AGENT": agent})
-
-        assert ("not linked to a work ask" in text) is linked
-        assert ("A PR linked to a work ask needs no watch" in text) is linked

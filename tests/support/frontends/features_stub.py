@@ -14,7 +14,6 @@ if TYPE_CHECKING:
 ToolItem = (
     str | tuple[str, "ToolRole | None"] | tuple[str, "ToolRole | None", tuple[str, ...]]
 )
-GUARDS = "guards"
 
 
 def _tool(item: ToolItem) -> tuple[str, FaiTool]:
@@ -33,8 +32,6 @@ def features_stub(
     tools: Iterable[ToolItem] = (),
     commands: Iterable[str] = (),
     features: Iterable[str] = (),
-    *,
-    plugin_on: bool = True,
 ) -> FaiFeatures:
     """Build fai features from names, in place of a real ``build_features``.
 
@@ -43,23 +40,11 @@ def features_stub(
             The role and params may be left off.
         commands: The command names.
         features: The feature names.
-        plugin_on: False gives no tools or commands, and only the ``guards`` feature,
-            and only where it is passed.
 
     Returns:
         The fai features, each item with a made-up source path.
     """
-    if not plugin_on:
-        return {
-            "plugin_on": False,
-            "tools": {},
-            "commands": {},
-            "features": {
-                name: {"source": f"stub/{name}"} for name in features if name == GUARDS
-            },
-        }
     return {
-        "plugin_on": True,
         "tools": dict(_tool(item) for item in tools),
         "commands": {name: {"source": f"stub/{name}"} for name in commands},
         "features": {name: {"source": f"stub/{name}"} for name in features},

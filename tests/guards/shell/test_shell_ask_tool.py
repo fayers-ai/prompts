@@ -38,7 +38,7 @@ ASK_TOOLS = {
 WITH_ASK_TOOL = list(ASK_TOOLS)
 WITHOUT_ASK_TOOL = [name for name in frontends.names() if name not in ASK_TOOLS]
 SESSIONS = [("CLINE_HOOKS_FRONTEND", name, name) for name in WITH_ASK_TOOL] + [
-    (key, "1", name) for key, name in gate._AGENT_SHELL_ENV.items()
+    (key, "1", name) for key, name in gate._AGENT_SHELL_ENV.items() if name in ASK_TOOLS
 ]
 
 

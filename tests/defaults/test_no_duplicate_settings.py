@@ -22,10 +22,7 @@ REPO_SETTINGS = {
     "work.own_repos": (
         "the repos agents may write to without asking, whose work needs a linked issue"
     ),
-    "reviews.total_repos": "the repos whose open PRs count toward the total limit",
-    "work.issue_sources": "the repos whose issues a lead session follows",
     "work.own_repos_guard": "whether the shell guard enforces own_repos",
-    "work.comment_prefix_repos": "the repos whose comments the guard prefixes",
 }
 """Each setting about repos, projects or owners, with the one fact it holds."""
 
@@ -37,10 +34,6 @@ def _names(key: str) -> str:
 
 
 _RETIRED_NAMES = re.compile("|".join(_names(key) for key in RETIRED))
-_MIGRATIONS = {
-    _SRC / "config" / "migrate_own_repos.py",
-    _SRC / "config" / "migrate" / "afk_ask_limit.py",
-}
 
 
 def unlisted_repo_settings(settings: tuple[Setting, ...]) -> list[str]:
@@ -76,7 +69,6 @@ def test_no_prompt_extension_or_doc_names_a_retired_setting() -> None:
         for path in root.rglob("*")
         if path.is_file()
         and path.suffix in {".py", ".md", ".ts", ".js", ".json", ".toml"}
-        and path not in _MIGRATIONS
         and "__pycache__" not in path.parts
     ]
 

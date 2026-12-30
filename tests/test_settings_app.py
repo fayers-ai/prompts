@@ -128,14 +128,16 @@ def test_switching_a_setting_and_saving_keeps_the_rest_of_the_file(
 
 
 @pytest.mark.parametrize(
-    ("key", "changed"), [("output.no_yap", {"output"}), ("update.auto", set())]
+    ("path", "changed"),
+    [
+        (("Agents", "session.code_mode"), {"session"}),
+        (("General", "update", "update.auto"), set()),
+    ],
 )
 def test_saving_a_setting_the_prompts_read_marks_it_for_a_reinstall(
-    isolated_config_dir: Path, key: str, changed: set[str]
+    isolated_config_dir: Path, path: tuple[str, ...], changed: set[str]
 ) -> None:
-    _, app = _run(
-        ("llm-prompts", "General", key.split(".", maxsplit=1)[0], key, "enter")
-    )
+    _, app = _run(("llm-prompts", *path, "enter"))
 
     assert app.changed_tables == changed
 
@@ -159,18 +161,16 @@ def test_the_review_shows_only_the_edited_settings(
     _write_config(
         isolated_config_dir,
         '[[tools]]\nname = "a"\nsource = "https://example.com/a.git"\n'
-        'token = "hunter2"\n[update]\nauto = 1\n[reviews]\nmax_in_flight = 3\n',
+        'token = "hunter2"\n[update]\nauto = 1\nchannel = "lts"\n',
     )
 
     screen, _ = _run(
-        ("llm-prompts", "Reviews and work", "reviews", "reviews.max_in_flight", "="),
+        ("llm-prompts", "General", "update", "update.channel", "="),
         ("llm-prompts", "Reviews and work", "benchmark", "benchmark.jobs", "=2"),
         save=False,
     )
 
-    assert screen.startswith(
-        "reviews.max_in_flight = 5 (default)\nbenchmark.jobs = 2\n"
-    )
+    assert screen.startswith("update.channel = latest (default)\nbenchmark.jobs = 2\n")
     assert "hunter2" not in screen
     assert "update.auto" not in screen
     assert screen.endswith("ctrl+s saves. esc goes back.")
@@ -188,16 +188,16 @@ def test_other_config_errors_block_the_save_without_their_values(
         '[[plugins]]\nsource = "https://example.com/hunter2.git"\n'
         '[[plugins]]\nname = "q"\nsource = "https://example.com/q.git"\n'
         '[plugins.frontmatter_overrides.s]\nkey = ["hunter2"]\n'
-        '[reviews]\nmax_in_flight = 3\n[benchmark]\njobs = "hunter2"\n',
+        '[update]\nchannel = "latest"\n[benchmark]\njobs = "hunter2"\n',
     )
 
     screen, _ = _run(
-        ("llm-prompts", "Reviews and work", "reviews", "reviews.max_in_flight", "=4"),
+        ("llm-prompts", "General", "update", "update.channel", "=lts"),
         save=False,
     )
 
     assert screen == (
-        "reviews.max_in_flight = 4\n"
+        "update.channel = lts\n"
         "[[tools]] entry 1: source is invalid\n"
         "[[tools]] entry 2: source is invalid\n"
         "[[tools]] entry 3: source is invalid\n"
@@ -324,10 +324,9 @@ def test_each_multi_table_section_groups_its_settings_by_table(
             return tables, keys, bad
 
     tables, keys, bad = asyncio.run(shape())
-    for title in ("General", "Reviews and work", "Agents"):
+    for title in ("General", "Reviews and work"):
         assert tables[title] == list(SECTIONS[title])
-    for title in ("Watchers", "Memory", "Code quality", "Advanced"):
-        assert tables[title] == []
+    assert tables["Agents"] == []
     expected = [f"{s.table}.{s.key}" for s in SETTINGS]
     assert sorted(keys) == sorted(expected)
     assert not bad
@@ -382,117 +381,13 @@ def test_the_save_key_with_an_open_editor_keeps_its_edit(
     assert path.read_text(encoding="utf-8") == f'{_TOOL}ref = "v1"\n'
 
 
-def test_each_repo_review_limit_is_its_own_editable_line(
-    isolated_config_dir: Path,
-) -> None:
-    path = _write_config(
-        isolated_config_dir,
-        f'{_TOOL}[reviews]\nmax_in_flight = 3\n[reviews.repos]\n"o/a" = 1\n"o/b" = 2\n',
-    )
+def test_a_save_keeps_an_old_projects_table(isolated_config_dir: Path) -> None:
+    old = '[projects."/a".work]\nmax_in_flight = 1\n'
+    path = _write_config(isolated_config_dir, f"{_TOOL}[benchmark]\njobs = 3\n{old}")
 
-    screen, app = _run(
-        ("llm-prompts", "reviews.repos", "o/a", "=4"),
-        ("llm-prompts", "reviews.repos", "o/b", "d a"),
-        ("=o/c",),
-    )
+    _run(("llm-prompts", "Reviews and work", "benchmark", "benchmark.jobs", "=2"))
 
-    assert "reviews.repos = o/a=4, o/c=3" in screen
-    assert app.return_value is True
-    assert path.read_text(encoding="utf-8") == (
-        f'{_TOOL}[reviews]\nmax_in_flight = 3\n[reviews.repos]\n"o/a" = 4\n"o/c" = 3\n'
-    )
-
-
-def test_a_per_repo_limit_that_is_not_a_number_stays_on_the_editor(
-    isolated_config_dir: Path,
-) -> None:
-    _write_config(isolated_config_dir, f'{_TOOL}[reviews.repos]\n"o/a" = 1\n')
-
-    screen, _ = _run(("llm-prompts", "reviews.repos", "o/a", "=x"), save=False)
-
-    assert screen == "o/a must be a whole number"
-
-
-def test_each_project_path_overrides_its_own_settings(
-    isolated_config_dir: Path,
-) -> None:
-    path = _write_config(
-        isolated_config_dir,
-        f"{_TOOL}[work]\nmax_in_flight = 3\n"
-        '[projects."/a".work]\nmax_in_flight = 1\n'
-        '[projects."/b".quality]\nenabled = true\n',
-    )
-
-    screen, app = _run(
-        ("llm-prompts", "projects", "/a", "work.max_in_flight", "=4"),
-        ("llm-prompts", "projects", "/b", "d"),
-        ("llm-prompts", "projects", "a"),
-        ("=~/c",),
-        ("llm-prompts", "projects", "~/c", "quality.max_file_lines", "=600"),
-    )
-
-    assert 'projects."/a".work.max_in_flight = 4' in screen
-    assert 'projects."/b" removed' in screen
-    assert 'projects."~/c".quality.max_file_lines = 600' in screen
-    assert app.return_value is True
-    assert app.changed_tables == {"work"}
-    assert path.read_text(encoding="utf-8") == (
-        f"{_TOOL}[work]\nmax_in_flight = 3\n"
-        '[projects."/a".work]\nmax_in_flight = 4\n'
-        '\n[projects."~/c".quality]\nmax_file_lines = 600\n'
-    )
-
-
-def test_an_unset_project_setting_shows_the_global_value(
-    isolated_config_dir: Path,
-) -> None:
-    _write_config(
-        isolated_config_dir,
-        f'{_TOOL}[work]\nmax_in_flight = 3\n[projects."/a".quality]\nenabled = true\n',
-    )
-
-    async def labels() -> list[str]:
-        app = SettingsApp(load_doc())
-        async with app.run_test(size=(120, 60)):
-            return _labels(app)
-
-    assert any(
-        "work.max_in_flight" in label and label.endswith("3 (global)")
-        for label in asyncio.run(labels())
-    )
-
-
-@pytest.mark.parametrize(
-    ("text", "error"),
-    [
-        (
-            "rel/path",
-            "Enter a path that is not listed yet, absolute or starting with ~",
-        ),
-        ("/a", "Enter a path that is not listed yet, absolute or starting with ~"),
-    ],
-)
-def test_a_project_path_that_is_relative_or_listed_stays_on_the_editor(
-    isolated_config_dir: Path, text: str, error: str
-) -> None:
-    _write_config(
-        isolated_config_dir, f'{_TOOL}[projects."/a".work]\nmax_in_flight = 1\n'
-    )
-
-    screen, _ = _run(("llm-prompts", "projects", "a"), (f"={text}",), save=False)
-
-    assert screen == error
-
-
-def test_a_project_count_below_one_blocks_the_save(isolated_config_dir: Path) -> None:
-    path = _write_config(
-        isolated_config_dir, f'{_TOOL}[projects."/a".work]\nmax_in_flight = 1\n'
-    )
-
-    screen, _ = _run(("llm-prompts", "projects", "/a", "work.max_in_flight", "=0"))
-
-    assert "must be at least 1" in screen
-    assert path.read_text(encoding="utf-8").endswith("max_in_flight = 1\n")
+    assert path.read_text(encoding="utf-8") == f"{_TOOL}[benchmark]\njobs = 2\n{old}"
 
 
 _TWO_TOOLS = (

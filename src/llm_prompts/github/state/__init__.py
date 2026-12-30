@@ -1,1 +1,0 @@
-"""Live GitHub PR state."""

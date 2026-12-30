@@ -115,6 +115,5 @@ def test_render_text_uses_the_frontend_name_and_display_name(
 
 def test_render_text_passes_features_through(monkeypatch: pytest.MonkeyPatch) -> None:
     copy = new_frontend(monkeypatch)
-    features = SimpleNamespace(plugin_on=False)
-    source = "{% if FEATURES.plugin_on %}on{% else %}off{% endif %}"
-    assert render_text(source, copy, features) == "off"
+    features = SimpleNamespace(commands="demo")
+    assert render_text("{{ FEATURES.commands }}", copy, features) == "demo"

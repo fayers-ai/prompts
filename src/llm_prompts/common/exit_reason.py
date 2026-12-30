@@ -11,16 +11,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 Reason = Literal[
-    "no_contribute_targets",
     "tool_not_configured",
-    "tool_not_local",
-    "no_prompts_dir",
-    "gh_login_failed",
-    "no_github_token",
-    "bad_github_token",
-    "no_github_remote",
-    "no_push_access",
-    "pr_list_failed",
     "uv_missing",
     "config_missing",
     "config_invalid",
@@ -36,16 +27,10 @@ Reason = Literal[
     "held_source_needs_install",
     "held_on_request",
     "no_installed_agents",
-    "copy_blocked",
-    "copy_failed",
-    "branch_gone",
     "source_fetch_failed",
     "source_release_failed",
-    "source_cleanup_failed",
     "source_merge_failed",
     "source_edits_held",
-    "record_locked",
-    "record_corrupt",
     "manifest_corrupt",
     "update_running",
     "agent_config_missing",
@@ -55,16 +40,7 @@ Reason = Literal[
     "other",
 ]
 REASONS: tuple[str, ...] = get_args(Reason)
-STOPPED_REASONS: frozenset[str] = frozenset(
-    {
-        "copy_blocked",
-        "copy_failed",
-        "branch_gone",
-        "record_locked",
-        "record_corrupt",
-        "update_running",
-    }
-)
+STOPPED_REASONS: frozenset[str] = frozenset({"update_running"})
 
 
 class ExitReason(SystemExit):
@@ -147,8 +123,6 @@ _ERROR_KIND_PATTERNS = (
 )
 _REASON_ERROR_KINDS = {
     "source_merge_failed": "conflict",
-    "copy_failed": "conflict",
-    "copy_blocked": "dirty",
     "source_edits_held": "dirty",
     "size_guard_failed": "size_guard",
     "pi_package_failed": "npm_exit",

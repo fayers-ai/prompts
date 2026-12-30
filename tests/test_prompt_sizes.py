@@ -53,7 +53,6 @@ from llm_prompts.size.limits import (
     PROMPT_LINT,
     RULE_BYTES,
     RULE_LINES,
-    SCHEDULES,
     SKILL_BODY_BYTES,
     SKILL_DESCRIPTION_CHARS,
     START_BYTES,
@@ -64,8 +63,6 @@ from llm_prompts.size.limits import (
     WORST_CASE_ON_DEMAND_METRICS,
     CollectionSchedule,
     CollectionStep,
-    Schedule,
-    ScheduleStep,
 )
 from llm_prompts.size.prompt_lint import MAX_SENTENCE_WORDS
 
@@ -152,58 +149,6 @@ class TestResolveFrontmatter:
             "  Body line.",
         ]
         assert resolve_frontmatter(lines) is None
-
-
-class TestScheduleStepLookup:
-    def test_returns_none_when_schedule_not_engaged(self) -> None:
-        schedule = Schedule(
-            steps=(ScheduleStep("W2", 100, frozenset({"a.md"})),),
-        )
-        assert schedule.active_threshold_for("a.md") is None
-
-    def test_returns_threshold_for_gated_name(self) -> None:
-        schedule = Schedule(
-            steps=(ScheduleStep("W2", 100, frozenset({"a.md"})),),
-            active_step="W2",
-        )
-        assert schedule.active_threshold_for("a.md") == 100
-
-    def test_returns_none_for_ungated_name(self) -> None:
-        schedule = Schedule(
-            steps=(ScheduleStep("W2", 100, frozenset({"a.md"})),),
-            active_step="W2",
-        )
-        assert schedule.active_threshold_for("b.md") is None
-
-    def test_returns_none_when_active_step_gates_a_different_name_only(
-        self,
-    ) -> None:
-        schedule = Schedule(
-            steps=(
-                ScheduleStep("W2", 100, frozenset({"a.md"})),
-                ScheduleStep("W3", 50, frozenset({"b.md"})),
-            ),
-            active_step="W2",
-        )
-        assert schedule.active_threshold_for("b.md") is None
-
-
-class TestScheduleAllowsMultiStepMembership:
-    def test_a_name_can_appear_in_more_than_one_step(self) -> None:
-        schedule = SCHEDULES[RULE_BYTES]
-        names_by_step = {step.name: step.files for step in schedule.steps}
-        multi_step_names = {
-            name
-            for name in frozenset.union(*names_by_step.values())
-            if sum(name in files for files in names_by_step.values()) > 1
-        }
-        assert multi_step_names, "expected at least one multi-step artifact"
-
-    def test_coding_and_memory_each_need_more_than_one_pass(self) -> None:
-        schedule = SCHEDULES[RULE_BYTES]
-        for name in ("coding.md", "memory.md"):
-            step_count = sum(name in step.files for step in schedule.steps)
-            assert step_count > 1, f"{name} should appear in more than one step"
 
 
 class TestCollectionSchedule:
@@ -721,18 +666,6 @@ class TestEvaluate:
             Violation(RULE_BYTES, "claude-code", "big.md", 5_001, 5_000, Path("big.md"))
         ]
 
-    def test_active_schedule_step_tightens_the_final(self) -> None:
-        artifact = Artifact(RULE_BYTES, "claude-code", "a.md", 4_500, Path("a.md"))
-        schedule = Schedule(
-            steps=(ScheduleStep("W2", 4_000, frozenset({"a.md"})),),
-            active_step="W2",
-        )
-        with patch.dict(SCHEDULES, {RULE_BYTES: schedule}):
-            violations = evaluate([artifact])
-        assert violations == [
-            Violation(RULE_BYTES, "claude-code", "a.md", 4_500, 4_000, Path("a.md"))
-        ]
-
     def test_bool_metric_false_is_a_violation(self) -> None:
         artifact = Artifact(
             FRONTMATTER_VALID, "claude-code", "bad.md", False, Path("bad.md")
@@ -785,23 +718,6 @@ class TestEvaluateWithAllowance:
                 Path("big.md"),
             )
         ]
-
-    def test_allowance_replaces_active_schedule_step_ceiling(self) -> None:
-        artifact = Artifact(
-            RULE_BYTES,
-            "claude-code",
-            "a.md",
-            4_500,
-            Path("a.md"),
-            allowance=5_000,
-        )
-        schedule = Schedule(
-            steps=(ScheduleStep("W2", 4_000, frozenset({"a.md"})),),
-            active_step="W2",
-        )
-        with patch.dict(SCHEDULES, {RULE_BYTES: schedule}):
-            violations = evaluate([artifact])
-        assert violations == []
 
     def test_allowance_below_final_tightens(self) -> None:
         artifact = Artifact(
@@ -1638,8 +1554,7 @@ class TestCheckSource:
     def test_check_source_emits_nothing_to_stderr(
         self, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        source = Path(str(files("llm_prompts") / "prompts")) / "shared" / "rules"
-        source = source / next(source.glob("*.md")).name
+        source = Path(str(files("llm_prompts") / "prompts")) / "shared/rules/small.md"
 
         check_source(
             source, "# Small\n\nJust a little text.\n", targets=("claude-code",)
@@ -1843,6 +1758,7 @@ class TestPiAgentDefinitionsSplitFrontmatterFromBody:
 
 
 class TestPiRulesSplitByLoad:
+    @pytest.mark.usefixtures("core_tree")
     def test_agents_md_loads_always_and_role_only_rules_on_demand(
         self, tmp_path: Path
     ) -> None:

@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
-pytestmark = pytest.mark.real_prompts
+pytestmark = pytest.mark.usefixtures("core_tree")
 
 OWNER = "acme"
 

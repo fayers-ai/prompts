@@ -4,7 +4,6 @@ import fs from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, test } from "vitest";
 import { getCurrentSystemMessage } from "@earendil-works/pi-ai";
-import { noteReceipt } from "../../../src/llm_prompts/prompts/pi/extensions/llm-prompts/context-dedupe.ts";
 import { type LoadedExtension, loadExtension, restoreMocks, tempDir, useEnv } from "../helpers.ts";
 
 const EXTENSIONS_DIR = join(import.meta.dirname, "../../../src/llm_prompts/prompts/pi/extensions");
@@ -60,7 +59,7 @@ async function load(name: string) {
 }
 
 describe("per-request hooks send only the saved session messages and system prompt", () => {
-	useEnv(() => ({ PI_CODING_AGENT_DIR: tempDir("request-prefix"), CONTEXT_DEDUPE: "dry" }));
+	useEnv(() => ({ PI_CODING_AGENT_DIR: tempDir("request-prefix") }));
 	afterAll(restoreMocks);
 
 	for (const name of extensions)
@@ -73,32 +72,4 @@ describe("per-request hooks send only the saved session messages and system prom
 				assert.deepEqual(sent.payload, payloadOf(messages), `${name} changed the provider payload of request ${request}. ${advice}`);
 			}
 		});
-});
-
-describe("context-dedupe with CONTEXT_DEDUPE=on", () => {
-	useEnv(() => ({ PI_CODING_AGENT_DIR: tempDir("request-prefix"), CONTEXT_DEDUPE: "on" }));
-	afterAll(restoreMocks);
-
-	test("sends the same receipt for a repeated note on every request", async () => {
-		const { ext, ctx } = await load("llm-prompts/context-dedupe");
-		const expected = messages.map((item) => (item === messages.at(-1) ? { ...item, content: noteReceipt(branch[1].id) } : item));
-		for (let request = 1; request <= 2; request++) assert.deepEqual((await send("context-dedupe", ext, ctx)).messages, expected);
-	});
-});
-
-describe("bash-cwd after a cd", () => {
-	useEnv(() => ({ PI_CODING_AGENT_DIR: tempDir("request-prefix") }));
-	afterAll(restoreMocks);
-
-	test("keeps every tool definition the model sees byte-identical", async () => {
-		const cwd = tempDir("request-prefix-cd");
-		fs.mkdirSync(join(cwd, "sub"));
-		const { ext } = await load("llm-prompts/shell/bash-cwd");
-		const seen = () => JSON.stringify(Object.values(ext.tools).map(({ name, description, promptSnippet, promptGuidelines, parameters }) => ({ name, description, promptSnippet, promptGuidelines, parameters })));
-		const before = seen();
-		await ext.fire("session_start", { type: "session_start", reason: "startup" }, ext.makeCtx({ cwd }));
-		await ext.callTool("bash", { command: "cd sub" }, ext.makeCtx({ cwd }));
-		assert.equal(seen(), before);
-		assert.deepEqual(ext.handlers.context ?? [], []);
-	});
 });

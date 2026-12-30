@@ -510,17 +510,6 @@ def send(event: dict[str, Any], install_id: str) -> None:
     )
 
 
-def _spooled_body(entry: dict[str, Any], install_id: str) -> str:
-    """Return the capture body of a spooled envelope or pi session's stats."""
-    if entry["kind"] != "pi-stats":
-        return str(entry["body"])
-    from .common.telemetry import session_event
-
-    at = datetime.fromtimestamp(entry["at"] / 1000, UTC).isoformat()
-    event = {**session_event(entry["stats"]), "uuid": entry["uuid"], "timestamp": at}
-    return _envelope(event, install_id)
-
-
 def _claim(path: Path, claim: Path) -> bool:
     """Rename `path` to `claim`, returning whether no other sender took it first."""
     try:
@@ -535,13 +524,6 @@ def _empty_spool() -> None:
     """Delete every spooled event."""
     for path in spool_dir().glob("*"):
         path.unlink(missing_ok=True)
-
-
-def drop_spooled(event_uuid: str) -> None:
-    """Delete the spooled event with this uuid, claimed or not."""
-    if re.fullmatch(r"[0-9A-Za-z-]+", event_uuid):
-        for path in spool_dir().glob(f"[0-9]*-{event_uuid}.json*"):
-            path.unlink(missing_ok=True)
 
 
 def flush() -> None:
@@ -570,7 +552,7 @@ def flush() -> None:
         elif install_id and _claim(path, claim):
             try:
                 entry = json.loads(claim.read_text(encoding="utf-8"))
-                body = resolve_versions(_spooled_body(entry, install_id))
+                body = resolve_versions(entry["body"])
             except (OSError, ValueError, KeyError, TypeError):
                 claim.unlink(missing_ok=True)
                 continue

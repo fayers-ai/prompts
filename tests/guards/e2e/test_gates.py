@@ -1,48 +1,29 @@
-"""Each push and PR gate denies the agent's call through the hook binary."""
+"""Each push and gh write gate denies the agent's call through the hook binary."""
 
 from __future__ import annotations
 
-import os
-import sys
 from typing import TYPE_CHECKING
 
-from cline_hooks.state.files.disabled_plugins import disable
 import pytest
 from support.git_repo import git
-from support.hooks.agent_call import (
-    assert_blocked,
-    record_review,
-    shell_call,
-    use_fresh_home,
-)
-
-from llm_prompts.guards.quality_scope import SINCE_FILE
+from support.hooks.agent_call import assert_blocked, shell_call, use_fresh_home
 
 if TYPE_CHECKING:
     from pathlib import Path
+    import subprocess
 
 pytestmark = [pytest.mark.real_io, pytest.mark.usefixtures("session")]
 
-CREATE = "gh pr create --draft --repo acme/widgets --fill"
-FAKE_GH = """\
-#!{python}
-import sys
-print("me" if " user " in f" {{' '.join(sys.argv[1:])}} " else "")
-"""
+
+def assert_allowed(run: subprocess.CompletedProcess[str]) -> None:
+    """Fail unless the run passed with no message."""
+    assert (run.returncode, run.stderr) == (0, ""), run
 
 
 @pytest.fixture
 def session(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Give the hook a fresh home, a `gh` listing no PRs and no skill gate."""
+    """Give the hook a fresh home."""
     use_fresh_home(tmp_path, monkeypatch)
-    monkeypatch.delenv("PI_CONTEXT_TEST_CMD", raising=False)
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
-    gh = bin_dir / "gh"
-    gh.write_text(FAKE_GH.format(python=sys.executable))
-    gh.chmod(0o755)
-    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
-    disable("SkillGuardPlugin")
 
 
 @pytest.fixture
@@ -71,18 +52,6 @@ def branch(tmp_path: Path) -> Path:
     return path
 
 
-@pytest.fixture
-def reviewed(branch: Path) -> Path:
-    """Return the branch repo with both pr-review receipts for its diff."""
-    record_review(branch)
-    return branch
-
-
-def test_push_needs_the_review_receipts(branch: Path) -> None:
-    run = shell_call("git push origin feature", branch)
-    assert_blocked(run, "MUST run the pr-review skill")
-
-
 def test_push_with_a_listed_name_is_blocked(branch: Path, config: Path) -> None:
     (config / "internal-names.txt").write_text("acme-tool\n")
     (branch / "a.txt").write_text("uses Acme-Tool here\n")
@@ -91,50 +60,26 @@ def test_push_with_a_listed_name_is_blocked(branch: Path, config: Path) -> None:
     assert_blocked(run, "`acme-tool`")
 
 
-def test_push_with_quality_findings_is_blocked(
-    branch: Path, config: Path, tmp_path: Path
-) -> None:
-    (config / "config.toml").write_text(
-        "[quality]\nenabled = true\nagent_gate = true\n"
-    )
-    marker = tmp_path / "state" / "llm-prompts" / SINCE_FILE
-    marker.parent.mkdir(parents=True)
-    marker.write_text("0")
-    (branch / "ruff.toml").write_text('[lint]\nselect = ["F401"]\n')
-    (branch / "a.py").write_text("import os\n")
-    git(branch, "add", "-A")
-    git(branch, "commit", "-qm", "unused import")
-    record_review(branch)
-    run = shell_call("git push origin feature", branch, real_process=True)
-    assert_blocked(run, "MUST fix these code-quality findings")
+def test_push_without_a_listed_name_is_allowed(branch: Path, config: Path) -> None:
+    (config / "internal-names.txt").write_text("acme-tool\n")
+    run = shell_call("git push origin HEAD:feature", branch, real_process=True)
+    assert_allowed(run)
 
 
-def test_pr_create_needs_the_review_receipts(branch: Path) -> None:
-    assert_blocked(shell_call(CREATE, branch), "MUST run the pr-review skill")
+def test_push_of_head_is_blocked_only_mid_rebase(branch: Path) -> None:
+    marker = branch / ".git" / "rebase-merge"
+    marker.mkdir()
+    assert_blocked(shell_call("git push origin HEAD:feature", branch), "in progress")
+    marker.rmdir()
+    assert_allowed(shell_call("git push origin HEAD:feature", branch))
 
 
-def test_pr_create_needs_a_test_run(reviewed: Path) -> None:
-    run = shell_call(CREATE, reviewed, {"PI_CONTEXT_TEST_CMD": "just"})
-    assert_blocked(run, "pass on the current files before gh pr create")
-
-
-def test_push_refuses_a_review_receipt_its_own_session_wrote(branch: Path) -> None:
-    record_review(branch, session="s")
-    run = shell_call("git push origin feature", branch)
-    assert_blocked(run, "a separate reviewer session")
-
-
-def test_pr_create_takes_a_review_receipt_another_session_wrote(
-    branch: Path,
-) -> None:
-    record_review(branch, session="reviewer")
-    run = shell_call(CREATE, branch, {"PI_CONTEXT_TEST_CMD": "just"})
-    assert_blocked(run, "pass on the current files before gh pr create")
-
-
-def test_pr_create_must_be_a_draft(tmp_path: Path) -> None:
-    run = shell_call("gh pr create --fill --repo someone/prompts", tmp_path)
-    assert_blocked(run, "MUST open the PR as a draft")
+def test_push_that_empties_a_remote_branch_is_blocked_once(branch: Path) -> None:
+    git(branch, "update-ref", "refs/remotes/origin/feature", "HEAD")
+    assert_allowed(shell_call("git push origin feature", branch))
+    emptying = "git push --force origin main:feature"
+    assert_blocked(shell_call(emptying, branch), "holds no commits beyond")
+    assert_allowed(shell_call(emptying, branch))
 
 
 def test_pr_body_with_a_listed_name_is_blocked(tmp_path: Path, config: Path) -> None:
@@ -142,11 +87,6 @@ def test_pr_body_with_a_listed_name_is_blocked(tmp_path: Path, config: Path) -> 
     (tmp_path / "body.md").write_text("Run Acme-Process first.\n")
     run = shell_call("gh pr comment 1 --body-file body.md", tmp_path, real_process=True)
     assert_blocked(run, "`acme-process`")
-
-
-def test_pr_create_in_a_contribute_repo_is_blocked(tmp_path: Path) -> None:
-    run = shell_call("gh pr create --draft --fill --repo fayers-ai/prompts", tmp_path)
-    assert_blocked(run, "`fai-prompts contribute open --repo fayers-ai/prompts")
 
 
 def _issue_naming_notes(tmp_path: Path, config: Path, delimiter: str) -> str:

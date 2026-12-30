@@ -20,7 +20,7 @@ from llm_prompts.install import (
     AGENT_CLASSES,
     main as install_main,
 )
-from llm_prompts.install.claude_statusline import install_claude_statusline
+from llm_prompts.install.claude_statusline import remove_claude_statusline
 from llm_prompts.install.pi.permissions import _claude_mcp_permissions
 
 if TYPE_CHECKING:
@@ -199,20 +199,6 @@ def test_package_no_longer_declared_is_removed_with_the_frontend_cli(
     assert ["remove", "npm:demo"] in cli.calls
 
 
-def test_statusline_script_lands_in_the_statusline_folder_and_settings_name_it(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, synthetic_prompts: Path
-) -> None:
-    setup = _setup(tmp_path, monkeypatch, synthetic_prompts, ClaudeCode)
-    _put(setup.core, setup.copy, "statusline.js", "// status\n")
-    setup.install()
-    script = _kind_dir(setup.home, setup.copy, InstallKind.STATUSLINE) / STATUSLINE_NAME
-    assert script.read_text(encoding="utf-8") == "// status\n"
-    settings = json.loads(
-        _settings_file(setup.home, setup.copy).read_text(encoding="utf-8")
-    )
-    assert str(script) in settings["statusLine"]["command"]
-
-
 def test_permissions_step_adds_each_default_rule_the_settings_lack(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, synthetic_prompts: Path
 ) -> None:
@@ -269,7 +255,7 @@ def test_pi_mcp_permissions_read_the_claude_folder_core_names(
     assert _claude_mcp_permissions(home, lambda: ["demo"]) == {"demo": "allow"}
 
 
-def test_statusline_goes_to_the_folder_the_base_dir_env_names(
+def test_old_statusline_leaves_the_folder_the_base_dir_env_names(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     moved = tmp_path / "moved"
@@ -278,9 +264,13 @@ def test_statusline_goes_to_the_folder_the_base_dir_env_names(
     monkeypatch.setattr(
         "llm_prompts.install.claude_statusline.user_home", lambda: tmp_path / "home"
     )
-    source = tmp_path / "statusline.js"
-    source.write_text("// status\n", encoding="utf-8")
-    install_claude_statusline(source)
-    assert (moved / STATUSLINE_NAME).is_file()
-    assert "statusLine" in json.loads((moved / "settings.json").read_text("utf-8"))
-    assert not (tmp_path / "home" / ClaudeCode.base_path).exists()
+    moved.mkdir()
+    script = moved / STATUSLINE_NAME
+    script.write_text("// status\n", encoding="utf-8")
+    (moved / "settings.json").write_text(
+        json.dumps({"statusLine": {"type": "command", "command": f"node {script}"}}),
+        encoding="utf-8",
+    )
+    remove_claude_statusline()
+    assert not script.exists()
+    assert json.loads((moved / "settings.json").read_text("utf-8")) == {}

@@ -25,13 +25,10 @@ from llm_prompts.size.limits import (
     NO_UNSUBSTITUTED_PLACEHOLDERS,
     RULE_BYTES,
     RULE_LINES,
-    SCHEDULES,
     SKILL_BODY_BYTES,
     SKILL_DESCRIPTION_CHARS,
     TEMPLATE_RENDERS,
     WORKFLOW_LINES,
-    Schedule,
-    ScheduleStep,
 )
 
 
@@ -48,26 +45,8 @@ class TestCeilingFor:
     def test_unscheduled_artifact_gets_its_final(self) -> None:
         assert ceiling_for(_artifact(RULE_LINES)) == FINALS[RULE_LINES]
 
-    def test_schedule_step_lowers_the_ceiling_for_a_gated_name(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        schedule = Schedule(
-            steps=(ScheduleStep("S1", 3_000, frozenset({"gated.md"})),),
-            active_step="S1",
-        )
-        monkeypatch.setitem(SCHEDULES, RULE_BYTES, schedule)
-        assert ceiling_for(_artifact(RULE_BYTES, "gated.md")) == 3_000
-        assert ceiling_for(_artifact(RULE_BYTES, "other.md")) == FINALS[RULE_BYTES]
-
-    def test_allowance_replaces_the_ceiling(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        schedule = Schedule(
-            steps=(ScheduleStep("S1", 3_000, frozenset({"gated.md"})),),
-            active_step="S1",
-        )
-        monkeypatch.setitem(SCHEDULES, RULE_BYTES, schedule)
-        assert ceiling_for(_artifact(RULE_BYTES, "gated.md", allowance=9_000)) == 9_000
+    def test_allowance_replaces_the_ceiling(self) -> None:
+        assert ceiling_for(_artifact(RULE_BYTES, allowance=9_000)) == 9_000
 
     def test_bool_metric_has_no_ceiling(self) -> None:
         assert ceiling_for(_artifact(FRONTMATTER_VALID, value=True)) is None

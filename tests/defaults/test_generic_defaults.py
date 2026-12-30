@@ -15,30 +15,15 @@ _ROOTS = (_SRC / "prompts", _SRC / "guards", _SRC / "config")
 
 _CHECKS = {
     "fai name": re.compile(rf"\b{re.escape(OWNER)}\b|fayers-default"),
-    "llm-prompts skill part": re.compile(
-        r"`llm-prompts` skill(?:'s)? `(?!edit\.md|setup\.md|issue-rules\.md)"
-    ),
     "origin/main": re.compile(r"\borigin/main\b"),
     # files that only the fai CI repo's own layout holds
     "fai CI file": re.compile(r"\b(?:shared-files|repo-settings)\.json\b"),
 }
 
-# Paths, relative to `src/llm_prompts`, that may match a check. The llm-prompts
-# skill serves only its own contributors, and its `edit.md`, `setup.md` and
-# `issue-rules.md` parts apply their own scope.
+# Paths, relative to `src/llm_prompts`, that may match a check.
 _ALLOWED: dict[str, tuple[str, ...]] = {
     "fai name": (),
-    "llm-prompts skill part": (
-        "prompts/shared/skills/lead/SKILL.md",
-        "prompts/shared/skills/session-end/SKILL.md",
-    ),
-    "origin/main": (
-        "prompts/shared/skills/llm-prompts/*",
-        # names the default-branch equivalent
-        "prompts/claude-code/skills/background-agents/SKILL.md",
-        # an example ref in a tool description
-        "prompts/pi/extensions/pi-context/forks/params.ts",
-    ),
+    "origin/main": (),
     "fai CI file": (),
 }
 

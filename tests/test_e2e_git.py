@@ -2,17 +2,14 @@
 
 from __future__ import annotations
 
-import json
 import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
-from types import ModuleType
 from typing import Any, Literal
 
 import pytest
-from conftest import load_skill_script, skill_script_path
 
 from llm_prompts import cli
 from llm_prompts.git import graceful, main_sync
@@ -20,9 +17,6 @@ from llm_prompts.git.replay import rebuild
 from llm_prompts.git.sync import repo_state
 from llm_prompts.hooks import remedies
 from llm_prompts.tools import plugins, setup
-
-_SCRIPT = skill_script_path("git-usage", "rewrite_range.py")
-
 
 pytestmark = pytest.mark.real_io
 
@@ -124,72 +118,6 @@ def sync(clone: Path) -> list[str]:
     return cli._pull_one_local_source("core", str(clone)).messages
 
 
-class TestRewriteRangeE2E:
-    """e2e: rewrite_range.py drives a real `git rebase -i`."""
-
-    @pytest.fixture
-    def mod(self, monkeypatch: pytest.MonkeyPatch) -> ModuleType:
-        """Load the rewrite_range script as a module."""
-        monkeypatch.syspath_prepend(str(_SCRIPT.parent))
-        return load_skill_script("git-usage", "rewrite_range.py")
-
-    def test_e2e_reorders_and_squashes_real_commits(
-        self,
-        mod: ModuleType,
-        clone: Path,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        base = git(clone, "rev-parse", "HEAD")
-        for name in "bcd":
-            commit_file(clone, f"{name}.txt", name, f"feat: {name.upper()}")
-        shas = git(clone, "log", "--reverse", "--format=%H", f"{base}..HEAD").split()
-        plan = [
-            {"sha": shas[1], "verb": "pick"},
-            {"sha": shas[0], "verb": "pick"},
-            {"sha": shas[2], "verb": "squash", "message": "feat: B and D"},
-        ]
-        plan_path = tmp_path / "plan.json"
-        plan_path.write_text(json.dumps(plan))
-        monkeypatch.chdir(clone)
-        monkeypatch.setattr(sys, "argv", ["rewrite_range.py", str(plan_path), base])
-
-        with pytest.raises(SystemExit) as exited:
-            mod.main()
-
-        assert exited.value.code == 0
-        assert subjects(clone) == ["feat: B and D", "feat: C", "base"]
-        assert git(clone, "status", "--porcelain") == ""
-
-    def test_e2e_message_overrides_follow_plan_order(
-        self,
-        mod: ModuleType,
-        clone: Path,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        base = git(clone, "rev-parse", "HEAD")
-        for name in "bcde":
-            commit_file(clone, f"{name}.txt", name, f"feat: {name.upper()}")
-        shas = git(clone, "log", "--reverse", "--format=%H", f"{base}..HEAD").split()
-        verbs = [("reword", None), ("reword", "feat: renamed C")]
-        verbs += [("squash", None), ("squash", "feat: group")]
-        plan = [
-            {"sha": sha, "verb": verb, **({"message": msg} if msg else {})}
-            for sha, (verb, msg) in zip(shas, verbs, strict=True)
-        ]
-        plan_path = tmp_path / "plan.json"
-        plan_path.write_text(json.dumps(plan))
-        monkeypatch.chdir(clone)
-        monkeypatch.setattr(sys, "argv", ["rewrite_range.py", str(plan_path), base])
-
-        with pytest.raises(SystemExit) as exited:
-            mod.main()
-
-        assert exited.value.code == 0
-        assert subjects(clone) == ["feat: group", "feat: B", "base"]
-
-
 class TestPullLocalSourceE2E:
     """e2e: syncing a real clone against a real upstream."""
 
@@ -238,15 +166,6 @@ class TestPullLocalSourceE2E:
             *([] if on_open_pr else [warning]),
         ]
 
-    def test_e2e_unpublished_leaves_out_recorded_copies(self, clone: Path) -> None:
-        commit_file(clone, "local.txt", "local\n", "local change")
-        identity = git(clone, "log", "-1", "--format=%at%x09%s")
-
-        assert main_sync.unpublished(clone, "origin/main", {identity}) == []
-        assert main_sync.unpublished(clone, "origin/main", set()) == [
-            git(clone, "rev-parse", "--short", "HEAD")
-        ]
-
     @pytest.mark.parametrize("subject", ["local change", "local change (#7)"])
     def test_e2e_unpublished_leaves_out_commits_on_the_followed_branch_past_the_release(
         self, clone: Path, other: Path, subject: str
@@ -258,7 +177,7 @@ class TestPullLocalSourceE2E:
         git(other, "push", "-q", "origin", "main")
         git(clone, "fetch", "-q")
 
-        assert main_sync.unpublished(clone, release, set()) == []
+        assert main_sync.unpublished(clone, release) == []
 
     @pytest.mark.parametrize("identical", [False, True])
     def test_e2e_a_rewritten_main_stays_reachable_from_the_earlier_mains_ref(
@@ -897,6 +816,80 @@ class TestPullLocalSourceE2E:
         assert git(clone, "show", "stash@{0}:local.txt") == "edited"
 
 
+class TestMoveToReleaseE2E:
+    """e2e: a local main ahead of the latest release moves back onto it."""
+
+    @pytest.fixture(autouse=True)
+    def ahead_of_release(self, clone: Path, other: Path) -> None:
+        """Put the clone on an unreleased upstream commit past the v0.2.0 release."""
+        push_commit(other, "release", "release\n")
+        git(other, "tag", "v0.2.0")
+        git(other, "push", "-q", "origin", "v0.2.0")
+        push_commit(other, "unreleased", "unreleased\n")
+        git(clone, "pull", "-q", "--ff-only")
+
+    def test_e2e_a_local_commit_is_kept_and_the_unreleased_ones_are_left(
+        self, clone: Path
+    ) -> None:
+        commit_file(clone, "local.txt", "local\n", "local change")
+        head = git(clone, "rev-parse", "HEAD")
+
+        messages = sync(clone)
+
+        assert messages[0].startswith(
+            "[core] moved to release v0.2.0; left 1 unreleased commit(s)"
+        )
+        assert subjects(clone) == ["local change", "release", "base"]
+        assert (clone / "local.txt").read_text() == "local\n"
+        assert (clone / "shared.txt").read_text() == "release\n"
+        assert git(clone, "rev-parse", main_sync.PRE_SYNC_REF) == head
+
+    def test_e2e_edits_that_would_not_apply_on_the_release_keep_main_at_its_version(
+        self, clone: Path
+    ) -> None:
+        commit_file(clone, "local.txt", "local\n", "local change")
+        head = git(clone, "rev-parse", "HEAD")
+        (clone / "shared.txt").write_text("edited\n")
+
+        outcome = cli._pull_one_local_source("core", str(clone))
+
+        assert outcome.failed == "source_edits_held"
+        assert git(clone, "rev-parse", "HEAD") == head
+        assert (clone / "shared.txt").read_text() == "edited\n"
+        assert git(clone, "stash", "list") == ""
+
+    def test_e2e_a_hand_resolution_is_kept_when_main_moves_to_the_release(
+        self, clone: Path
+    ) -> None:
+        commit_file(clone, "shared.txt", "local\n", "local change")
+        head = git(clone, "rev-parse", "HEAD")
+
+        stopped = cli._pull_one_local_source("core", str(clone))
+
+        assert not stopped.changed
+        assert "main left untouched" in stopped.messages[0]
+        assert git(clone, "rev-parse", "HEAD") == head
+        work = main_sync.resolve_worktree(clone)
+        (work / "shared.txt").write_text("resolved\n")
+        (work / "related.txt").write_text("fix\n")
+        git(work, "add", "shared.txt", "related.txt")
+
+        moved = cli._pull_one_local_source("core", str(clone))
+
+        assert moved.changed
+        assert subjects(clone) == ["local change", "release", "base"]
+        assert (clone / "shared.txt").read_text() == "resolved\n"
+        assert (clone / "related.txt").read_text() == "fix\n"
+        assert not work.exists()
+
+    def test_e2e_the_source_test_runs_after_the_move(self, clone: Path) -> None:
+        commit_file(clone, "local.txt", "local\n", "local change")
+
+        outcome = cli._pull_one_local_source("core", str(clone), test="false")
+
+        assert any("warning: `false` failed" in line for line in outcome.messages)
+
+
 class TestSquashedWorktreeCopyE2E:
     """e2e: a local squash of a worktree is dropped once its PR is squash-merged upstream."""
 
@@ -1023,7 +1016,7 @@ class TestMergedCopyE2E:
         git(other, "push", "-q", "origin", "main")
         git(clone, "fetch", "-q")
 
-        result = rebuild.rebuild_local(clone, "origin/main", {}, (), {}, ())
+        result = rebuild.rebuild_local(clone, "origin/main", ())
 
         assert result.mode == "rebuilt", result
         assert result.replayed == 0

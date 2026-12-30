@@ -21,13 +21,6 @@ def user_channel() -> bool:
         return False
 
 
-SIZE_REMEDY = (
-    "\nFor a size metric, compress the file. MUST NOT split it or raise the ceiling."
-    " Compression MUST keep every directive and condition, checked one by one,"
-    " and MUST NOT drop a section or bullet. Edits are measured one by one,"
-    " so apply size-reducing edits first, and state that order in a delegate's contract."
-)
-
 REAPPLY_INSTRUCTION = (
     "Resolve each saved conflict now, in this turn, not by telling the user."
     " For a `reapply them with:` line, run its command. Where a conflict stops it,"

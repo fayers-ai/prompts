@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from llm_prompts.cli import _changes_installed_versions, _lock_installs
+from llm_prompts.cli import _lock_installs
 from llm_prompts.common.exit_reason import ExitReason
 from llm_prompts.hooks.reinstall import AutoReinstallPlugin
 from llm_prompts.tools import auto_update
@@ -46,7 +46,7 @@ def test_a_lock_gives_up_once_the_wait_ends(
             assert not held
 
 
-_READY = argparse.Namespace(command="contribute", contribute_command="ready")
+_CHECK = argparse.Namespace(command="dev", dev_command="check")
 
 
 def test_a_command_waits_for_a_running_update_to_finish(
@@ -63,7 +63,7 @@ def test_a_command_waits_for_a_running_update_to_finish(
 
     monkeypatch.setattr(auto_update, "_sleep", release)
     with contextlib.ExitStack() as stack:
-        _lock_installs(_READY, stack)
+        _lock_installs(_CHECK, stack)
     assert waited
 
 
@@ -74,22 +74,24 @@ def test_a_command_stops_when_an_update_outlasts_the_wait(
     with (state / "auto-update.lock").open("a") as holder:
         fcntl.flock(holder, fcntl.LOCK_EX | fcntl.LOCK_NB)
         with contextlib.ExitStack() as stack, pytest.raises(ExitReason) as stopped:
-            _lock_installs(_READY, stack)
+            _lock_installs(_CHECK, stack)
     assert str(stopped.value) == auto_update.UPDATE_RUNNING
 
 
-def test_contribute_sync_apply_takes_the_update_lock() -> None:
-    args = argparse.Namespace(
-        command="contribute", contribute_command="sync", apply=True, only=None
-    )
-    assert _changes_installed_versions(args)
-
-
-def test_a_branch_sync_takes_the_update_lock_only_while_it_edits_main() -> None:
-    args = argparse.Namespace(
-        command="contribute", contribute_command="sync", apply=True, only="feat/a"
-    )
-    assert not _changes_installed_versions(args)
+@pytest.mark.parametrize(
+    ("command", "holds"),
+    [("update", True), ("install", True), ("setup", True), ("dev", False)],
+)
+def test_only_a_command_that_moves_versions_holds_the_update_lock(
+    state: Path, command: str, holds: bool
+) -> None:
+    args = argparse.Namespace(command=command, check=False)
+    with contextlib.ExitStack() as stack:
+        _lock_installs(args, stack)
+        with (state / "auto-update.lock").open("a") as other:
+            blocked = pytest.raises(BlockingIOError)
+            with blocked if holds else contextlib.nullcontext():
+                fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
 
 def test_the_reinstall_hook_does_not_wait_for_the_lock(

@@ -14,14 +14,12 @@ from unittest.mock import patch
 
 import pytest
 import yaml
-from cline_hooks.quality.file_length import TEST_PATH
-from conftest import DEFAULT_BRANCH_TYPES, PI_FORK_DEFAULTS, fake_mcp_server
+from conftest import fake_mcp_server
 
 from fai_core.definitions.ai.frontends.claude_code import ClaudeCode
 from fai_core.definitions.ai.frontends.pi import Pi
 from llm_prompts import frontends
 from llm_prompts.common.exit_reason import ExitReason
-from llm_prompts.pi.fork_limits import contribute_setting
 from llm_prompts.install import (
     _agent_dialect,
     _agent_source_dirs,
@@ -36,7 +34,6 @@ from llm_prompts.install import (
     _split_npm_source,
     _validate_rule_conditions,
     get_managed_dirs,
-    prompts_dir,
     uninstall,
 )
 from llm_prompts.install import main as install_main
@@ -51,7 +48,6 @@ from llm_prompts.size.limits import (
     PI_ROLE_SHARE_BYTES,
     RULE_BYTES,
 )
-from llm_prompts.size.prompt_lint import CHECKS, REPLY_CHECKS
 from llm_prompts.tools.setup import config_path
 
 _CORE_FRAGMENT = (
@@ -241,16 +237,16 @@ class TestPiInstallLayout:
 
     @pytest.mark.usefixtures("core_tree")
     @pytest.mark.parametrize(
-        ("config", "on"), [("", False), ("[output]\nno_yap = true\n", True)]
+        ("config", "on"), [("", False), ("[session]\ncode_mode = true\n", True)]
     )
-    def test_no_yap_setting_turns_the_skill_on_for_main_sessions_only(
+    def test_a_rendered_setting_turns_a_rule_on_for_main_sessions_only(
         self, tmp_path: Path, config: str, on: bool
     ) -> None:
         config_path().parent.mkdir(parents=True, exist_ok=True)
         config_path().write_text(config, encoding="utf-8")
         _install(tmp_path, tmp_path / "installed.json")
         agent_dir = tmp_path / ".pi" / "agent"
-        line = "MUST apply the `no-yap` skill"
+        line = "MUST write an ADR."
 
         assert (line in (agent_dir / "AGENTS.md").read_text(encoding="utf-8")) is on
         assert line not in (agent_dir / "AGENTS.delegate.md").read_text(
@@ -798,30 +794,6 @@ class TestPiExtensions:
         assert installed.read_text(encoding="utf-8") == source.read_text(
             encoding="utf-8"
         )
-
-    def test_core_shared_modules_are_installed(self, pi_home: Path) -> None:
-        source = _CORE_FRAGMENT.parent / "extensions" / "core" / "asks.js"
-
-        installed = pi_home / ".pi" / "agent" / "extensions" / "core" / "asks.js"
-        assert installed.read_text(encoding="utf-8") == source.read_text(
-            encoding="utf-8"
-        )
-
-    def test_core_compact_now_extension_is_installed(self, pi_home: Path) -> None:
-        source = _CORE_FRAGMENT.parent / "extensions" / "compact-now.ts"
-
-        installed = pi_home / ".pi" / "agent" / "extensions" / "compact-now.ts"
-        assert installed.read_text(encoding="utf-8") == source.read_text(
-            encoding="utf-8"
-        )
-
-    def test_compact_now_extension_registers_tool_that_compacts(self) -> None:
-        source = (_CORE_FRAGMENT.parent / "extensions" / "compact-now.ts").read_text(
-            encoding="utf-8"
-        )
-
-        assert 'name: "compact_now"' in source
-        assert ".compact(" in source
 
     def test_unmanaged_extension_with_same_name_is_not_overwritten(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -1435,11 +1407,8 @@ class TestPiMcpServers:
 
 
 class TestPiSeedFiles:
-    def test_permission_seed_registers_the_diff_preview_link_and_never_elides_the_dialog(
-        self,
-    ) -> None:
+    def test_permission_seed_never_elides_the_dialog(self) -> None:
         seed = json.loads(_core_seed().read_text(encoding="utf-8"))
-        assert "diff-preview" in seed["authorizerChain"]
         assert seed["promptMaxRows"] == seed["promptFieldMaxWidth"] == 1_000_000
 
     def test_permission_seed_gates_shell_writes_like_the_write_tool(self) -> None:
@@ -1452,7 +1421,7 @@ class TestPiSeedFiles:
         bash = json.loads(_core_seed().read_text(encoding="utf-8"))["permission"][
             "bash"
         ]
-        for subcommand in ("install", "setup", "update", "uninstall", "contribute"):
+        for subcommand in ("install", "setup", "update", "uninstall"):
             assert bash[f"llm-prompts {subcommand} *"] == "ask"
         assert not any(rule.startswith("llm-prompts check") for rule in bash)
 
@@ -1467,12 +1436,6 @@ class TestPiSeedFiles:
             ("fai-prompts setup -n", "allow"),
             ("fai-prompts setup --dry-run tool", "ask"),
             ("fai-prompts setup", "ask"),
-            ("fai-prompts contribute list", "allow"),
-            ("fai-prompts contribute sync", "allow"),
-            ("fai-prompts contribute update", "allow"),
-            ("fai-prompts contribute sync --apply", "ask"),
-            ("fai-prompts contribute update --apply", "ask"),
-            ("fai-prompts contribute sync --cleanup b", "ask"),
             ("fai-prompts install --help", "allow"),
             ("fai-prompts uninstall -h", "allow"),
             ("fai-prompts install pi", "ask"),
@@ -1636,6 +1599,137 @@ class TestPiSeedFiles:
         _install(home, manifest)
         assert json.loads(seeded.read_text(encoding="utf-8")) == config
 
+    @pytest.mark.parametrize(
+        ("chain", "kept"),
+        [
+            (["diff-preview", "read-mcp"], {}),
+            (
+                ["first-judge", "diff-preview", "read-mcp", "last-judge"],
+                {"authorizerChain": ["first-judge", "last-judge"]},
+            ),
+        ],
+    )
+    def test_update_from_v1_drops_the_shipped_links_and_keeps_the_users_own(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        chain: list[str],
+        kept: dict[str, list[str]],
+    ) -> None:
+        monkeypatch.delenv("PI_CODING_AGENT_DIR", raising=False)
+        home = tmp_path / "home"
+        home.mkdir()
+        manifest = tmp_path / "installed.json"
+        seeded = home / _SEED_RELATIVE
+        _install(home, manifest)
+        config = json.loads(seeded.read_text(encoding="utf-8"))
+        config.pop("authorizerChain", None)
+        seeded.write_text(
+            json.dumps({**config, "authorizerChain": chain}), encoding="utf-8"
+        )
+        record = json.loads(manifest.read_text(encoding="utf-8"))
+        record["agents"]["pi"]["pi_seeded_keys"][
+            seeded.relative_to(home / ".pi" / "agent").as_posix()
+        ] = [*config, "authorizerChain", "authorizerChain.read-mcp"]
+        manifest.write_text(json.dumps(record), encoding="utf-8")
+
+        _install(home, manifest)
+
+        assert json.loads(seeded.read_text(encoding="utf-8")) == {**config, **kept}
+
+    def test_update_from_v1_deletes_only_the_seed_files_the_user_left_alone(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.delenv("PI_CODING_AGENT_DIR", raising=False)
+        home = tmp_path / "home"
+        agent = home / ".pi" / "agent"
+        agent.mkdir(parents=True)
+        manifest = tmp_path / "installed.json"
+        untouched = agent / "web-search.json"
+        untouched.write_text(
+            '{"tools": {"sourceCheck": {"enabled": false}}}', encoding="utf-8"
+        )
+        changed = agent / "pane-reaper.json"
+        changed.write_text('{"enabled": true, "intervalSeconds": 5}', encoding="utf-8")
+        seeded = {
+            "web-search.json": ["tools", "tools.sourceCheck"],
+            "pane-reaper.json": ["enabled", "intervalSeconds"],
+        }
+        manifest.write_text(
+            json.dumps({"agents": {Pi.name: {"pi_seeded_keys": seeded}}}),
+            encoding="utf-8",
+        )
+
+        _install(home, manifest, trusted=True)
+
+        assert not untouched.exists()
+        assert changed.read_text("utf-8") == '{"enabled": true, "intervalSeconds": 5}'
+
+    def test_update_from_v1_takes_its_web_package_off_the_net_guard_list_once(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.delenv("PI_CODING_AGENT_DIR", raising=False)
+        home = tmp_path / "home"
+        net_guard = home / ".pi" / "agent" / "net-guard.json"
+        net_guard.parent.mkdir(parents=True)
+        config = {"mode": "warn", "allow": ["pi-web-access", "*mcp*", "mine"]}
+        net_guard.write_text(json.dumps(config), encoding="utf-8")
+        v1 = {
+            "packages": ["npm:pi-web-access@0.13.0"],
+            "pi_seeded_keys": {"net-guard.json": ["allow", "mode"]},
+        }
+        manifest = tmp_path / "installed.json"
+        manifest.write_text(json.dumps({"agents": {Pi.name: v1}}), encoding="utf-8")
+
+        _install(home, manifest, trusted=True)
+
+        assert json.loads(net_guard.read_text("utf-8")) == {
+            "mode": "warn",
+            "allow": ["*mcp*", "mine"],
+        }
+
+        net_guard.write_text(json.dumps(config), encoding="utf-8")
+        _install(home, manifest, trusted=True)
+
+        assert json.loads(net_guard.read_text("utf-8")) == config
+
+    def test_update_removes_the_folders_it_emptied_and_no_others(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.delenv("PI_CODING_AGENT_DIR", raising=False)
+        home = tmp_path / "home"
+        agent = home / ".pi" / "agent"
+        dotfiles = tmp_path / "dotfiles"
+        for folder in (
+            agent / "prompts",
+            agent / "pi-context",
+            agent / "mine",
+            dotfiles,
+        ):
+            folder.mkdir(parents=True)
+        (agent / "agents").symlink_to(dotfiles)
+        old = [
+            agent / "prompts" / "old.md",
+            agent / "pi-context" / "old.json",
+            agent / "agents" / "old.md",
+        ]
+        for path in old:
+            path.write_text("old", encoding="utf-8")
+        (agent / "pi-context" / "mine.json").write_text("{}", encoding="utf-8")
+        manifest = tmp_path / "installed.json"
+        manifest.write_text(
+            json.dumps({"agents": {Pi.name: {"files": [str(path) for path in old]}}}),
+            encoding="utf-8",
+        )
+
+        for _ in range(2):
+            _install(home, manifest, trusted=True)
+
+            assert not (agent / "prompts").exists()
+            assert [p.name for p in (agent / "pi-context").iterdir()] == ["mine.json"]
+            assert (agent / "mine").is_dir()
+            assert (agent / "agents").is_symlink()
+
     def test_permission_fix_follows_an_overlay_seed_and_keeps_the_files_format(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -1697,49 +1791,6 @@ class TestPiSeedFiles:
 
         assert json.loads(seeded.read_text(encoding="utf-8")) == {"permission": "ask"}
 
-    def test_compact_tools_seed_collapses_every_tool_including_codemode(
-        self, pi_home: Path
-    ) -> None:
-        config = json.loads(
-            (pi_home / ".pi" / "agent" / "compact-tools.json").read_text(
-                encoding="utf-8"
-            )
-        )
-        custom_tools = config.get("custom_tools", {})
-        assert custom_tools.get("exclude", []) == []
-        assert custom_tools.get("enabled", True) is True
-        assert config["style"] == "compact"
-
-    def test_zentui_seed_ships_footer_format_and_keeps_other_surfaces_off(
-        self, pi_home: Path
-    ) -> None:
-        components = json.loads(
-            (pi_home / ".pi" / "agent" / "zentui.json").read_text(encoding="utf-8")
-        )["components"]
-        starship = components["footer"]["styles"]["starship"]
-        assert components["footer"]["style"] == "starship"
-        assert starship["format"].startswith("$cwd")
-        assert "$model" in starship["format"]
-        assert starship["extensionStatuses"]["colorModes"]["context-total"] == "zentui"
-        for token in ("$model", "$tree_cost", "$extensions"):
-            assert token in starship["compactFormat"]
-        assert starship["compactMaxLines"] == 3
-        assert "$tokens" not in starship["format"]
-        assert "$tokens" not in starship["compactFormat"]
-        assert starship["format"].index("$context") < starship["format"].index(
-            "$tree_context"
-        )
-        for name in ("tree_context", "tree_cost"):
-            assert f"${name}" in starship["format"]
-            assert starship["variables"][name].startswith("llm-prompts/context-total:")
-        seeded = json.loads(
-            (pi_home / ".pi" / "agent" / "context-total.json").read_text(
-                encoding="utf-8"
-            )
-        )
-        assert seeded["footer"] is True
-        assert not components["editor"]["enabled"]
-
     def test_net_guard_seed_blocks_and_allows_known_plugins(
         self, pi_home: Path
     ) -> None:
@@ -1747,8 +1798,8 @@ class TestPiSeedFiles:
             (pi_home / ".pi" / "agent" / "net-guard.json").read_text(encoding="utf-8")
         )
         assert config["mode"] == "block"
-        assert "pi-web-access" in config["allow"]
-        assert "pi-compact-tools" not in config["allow"]
+        assert "*mcp*" in config["allow"]
+        assert "pi-web-access" not in config["allow"]
 
     def test_seed_files_survive_uninstall_and_reinstall(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -1783,11 +1834,6 @@ class TestPiWording:
             text = path.read_text(encoding="utf-8")
             for tool in _CLAUDE_ONLY_TOOLS:
                 assert tool not in text, f"{path.name} names {tool}"
-
-    @pytest.mark.usefixtures("core_tree")
-    def test_rules_carry_pi_question_tools(self, pi_home: Path) -> None:
-        rule = pi_home / ".pi" / "agent" / "rules" / "ask-user.md"
-        assert "`ask_user`" in rule.read_text(encoding="utf-8")
 
 
 class TestPiAgents:
@@ -1840,125 +1886,6 @@ class TestPiAgents:
         assert not {"model", "thinking"} & definition.keys()
         assert f"[spawn as {role}@<model>:<effort> - " in definition["description"]
         assert variants[role]
-
-    @pytest.mark.usefixtures("core_tree")
-    def test_install_writes_resolved_fork_tiers_last_overlay_winning(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.delenv("PI_CODING_AGENT_DIR", raising=False)
-        home = tmp_path / "home"
-        overlays = []
-        for name, models in (
-            ("first", {"sonnet": "acme/small", "opus": "acme/first-large"}),
-            ("second", {"opus": "acme/second-large"}),
-        ):
-            overlay = tmp_path / name
-            (overlay / "pi").mkdir(parents=True)
-            (overlay / "pi" / "agent-models.json").write_text(
-                json.dumps(models), encoding="utf-8"
-            )
-            overlays.append(overlay)
-
-        _install(home, tmp_path / "installed.json", overlays)
-
-        tiers_path = home / ".pi/agent/pi-context/models.json"
-        tiers = json.loads(tiers_path.read_text(encoding="utf-8"))
-        assert tiers == {"sonnet": "acme/small", "opus": "acme/second-large"}
-        recorded = json.loads((tmp_path / "installed.json").read_text())
-        assert str(tiers_path) in recorded["agents"]["pi"]["files"]
-
-    @pytest.mark.usefixtures("core_tree")
-    def test_install_writes_the_fork_limit_from_config(
-        self,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-        isolated_config_dir: Path,
-    ) -> None:
-        monkeypatch.delenv("PI_CODING_AGENT_DIR", raising=False)
-        home = tmp_path / "home"
-        limits_path = home / ".pi/agent/pi-context/forks.json"
-
-        _install(home, tmp_path / "installed.json")
-        assert json.loads(limits_path.read_text()) == {
-            "afkFactor": 1.0,
-            "afkMaxWork": 10,
-            "maxPendingAsks": 10,
-            "maxDiscovered": 5,
-            "afkMaxPendingAsks": 5,
-            "maxLive": 10,
-            "maxReaders": 10,
-            "pinUserApproval": True,
-            "requireTier": True,
-            "ownBase": "pushed",
-            "workspaceMarker": "",
-            "workspaceCreate": "",
-            "workspaceRemove": "",
-            "maxWork": 3,
-            "maxFileLines": 400,
-            "testPath": TEST_PATH.pattern,
-            "maxGrownFileLines": 440,
-            "contribute": contribute_setting(),
-            "branchTypes": DEFAULT_BRANCH_TYPES,
-            **PI_FORK_DEFAULTS,
-        }
-
-        (isolated_config_dir / "config.toml").write_text(
-            "[forks]\nmax_live = 3\n[work]\nmax_in_flight = 5\n"
-        )
-        _install(home, tmp_path / "installed.json")
-        assert json.loads(limits_path.read_text()) == {
-            "afkFactor": 1.0,
-            "afkMaxWork": 10,
-            "maxPendingAsks": 10,
-            "maxDiscovered": 5,
-            "afkMaxPendingAsks": 5,
-            "maxLive": 3,
-            "maxReaders": 10,
-            "pinUserApproval": True,
-            "requireTier": True,
-            "ownBase": "pushed",
-            "workspaceMarker": "",
-            "workspaceCreate": "",
-            "workspaceRemove": "",
-            "maxWork": 5,
-            "maxFileLines": 400,
-            "testPath": TEST_PATH.pattern,
-            "maxGrownFileLines": 440,
-            "contribute": contribute_setting(),
-            "branchTypes": DEFAULT_BRANCH_TYPES,
-            **PI_FORK_DEFAULTS,
-        }
-        recorded = json.loads((tmp_path / "installed.json").read_text())
-        assert str(limits_path) in recorded["agents"]["pi"]["files"]
-
-    @pytest.mark.usefixtures("core_tree")
-    def test_frozen_pi_still_writes_the_fork_limits(
-        self,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-        isolated_config_dir: Path,
-    ) -> None:
-        from llm_prompts.size.limits import COLLECTION_BYTES
-
-        monkeypatch.delenv("PI_CODING_AGENT_DIR", raising=False)
-        home = tmp_path / "home"
-        limits_path = home / ".pi/agent/pi-context/forks.json"
-        (isolated_config_dir / "config.toml").write_text("[work]\nmax_in_flight = 7\n")
-        violation = Violation(
-            metric=COLLECTION_BYTES,
-            target="pi",
-            dest_name="pi",
-            actual=999_999,
-            threshold=50_000,
-            source=tmp_path / "pi",
-        )
-        failing = CheckResult(
-            passed=False, artifacts=[], violations=[violation], report="failed"
-        )
-        with patch("llm_prompts.size.guard.check", return_value=failing):
-            _install(home, tmp_path / "installed.json")
-
-        assert json.loads(limits_path.read_text())["maxWork"] == 7
 
     @pytest.mark.usefixtures("core_tree")
     def test_overlay_models_resolve_tiers_last_overlay_winning(
@@ -2406,14 +2333,14 @@ class TestSharedAgents:
 
 
 class TestAgentPiOnlyTools:
-    @pytest.mark.real_prompts
+    @pytest.mark.usefixtures("core_tree")
     @pytest.mark.parametrize(
         ("target", "excluded"), [(Pi.name, True), (ClaudeCode.name, False)]
     )
     def test_reviewer_withholds_pi_only_tools_from_pi_alone(
-        self, tmp_path: Path, target: str, excluded: bool
+        self, tmp_path: Path, core_prompts: Path, target: str, excluded: bool
     ) -> None:
-        root = prompts_dir("llm_prompts")
+        root = core_prompts
         dialect = _agent_dialect(frontends.get(target), root, [], strict_skills=False)
         variables = {"AGENT": target}
 
@@ -2594,6 +2521,7 @@ class TestRoles:
             ("roles: 'reasoner,reviewer'\n", {"reasoner", "reviewer"}),
         ],
     )
+    @pytest.mark.usefixtures("core_tree")
     def test_roles_parse_with_core_default(
         self, frontmatter: str, expected: set[str]
     ) -> None:
@@ -2691,6 +2619,7 @@ class TestPiRoleRules:
         _install(home, tmp_path / "installed.json", [overlay])
         return home / ".pi" / "agent"
 
+    @pytest.mark.usefixtures("core_tree")
     def test_lead_agents_md_holds_core_and_lead_rules_only(
         self, herdsman_home: Path
     ) -> None:
@@ -2699,6 +2628,7 @@ class TestPiRoleRules:
         assert "CORE-MARKER" in lead
         assert "WORKER-MARKER" not in lead
 
+    @pytest.mark.usefixtures("core_tree")
     def test_every_rule_is_written_as_a_shared_file(self, herdsman_home: Path) -> None:
         rules = herdsman_home / "rules"
         assert "WORKER-MARKER" in (rules / "zz_worker.md").read_text(encoding="utf-8")
@@ -2775,59 +2705,6 @@ class TestPiLoadWhenRules:
                 [overlay],
                 targets=["claude-code"],
             )
-
-    @pytest.mark.usefixtures("core_tree")
-    def test_install_writes_the_prompt_lint_checks(self, herdsman_home: Path) -> None:
-        written = json.loads(
-            (herdsman_home / "prompt-lint.json").read_text(encoding="utf-8")
-        )
-        assert written.keys() == CHECKS.keys() | REPLY_CHECKS.keys()
-
-    @pytest.mark.parametrize(
-        "claim",
-        [
-            "The fork runs gemini-2.5 today.",
-            "The fork uses acme/big-model.",
-            "A gpt fork is running.",
-            "The fork runs o3.",
-            "The fork uses o4-mini today.",
-            "The fork is on qwen2.5.",
-            "The fork runs llama3 locally.",
-        ],
-    )
-    def test_fork_claim_matches_any_model_id(self, claim: str) -> None:
-        assert REPLY_CHECKS["fork-claim"].search(claim)
-
-    @pytest.mark.parametrize(
-        "text",
-        [
-            "The fork runs tests.",
-            "The fork fixed pr3473 and step2.",
-            "The fork finished in 3 minutes, not 30.",
-            "The fork read utf8 files and sha256 sums.",
-            "The fork touched src/a.py and tests/b.py.",
-            "The fork read docs/foo.md.",
-            "A fork and/or a reader.",
-            "The fork has a cold cache.",
-            "The fork hashes with md5 and base64.",
-            "Fork the repo, then push to origin/main.",
-            "The fork read utf-8 files.",
-            "The fork on pr-3844 passed.",
-        ],
-    )
-    def test_fork_claim_ignores_ordinary_fork_prose(self, text: str) -> None:
-        assert not REPLY_CHECKS["fork-claim"].search(text)
-
-    @pytest.mark.usefixtures("core_tree")
-    def test_install_records_the_telemetry_spool_folder(
-        self, herdsman_home: Path
-    ) -> None:
-        recorded = json.loads(
-            (herdsman_home / "telemetry-spool.json").read_text(encoding="utf-8")
-        )
-        assert Path(recorded["dir"]) == (
-            herdsman_home.parents[1] / ".local/state/llm-prompts/telemetry-spool"
-        )
 
     @pytest.mark.usefixtures("core_tree")
     def test_rule_with_load_when_is_listed_instead_of_loaded(
@@ -2952,9 +2829,9 @@ class TestPiReaderRules:
 
 
 class TestPiRoleSizes:
-    @pytest.mark.real_prompts
+    @pytest.mark.usefixtures("core_tree")
     def test_measured_bytes_equal_the_installed_expansion(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, core_prompts: Path
     ) -> None:
         monkeypatch.delenv("PI_CODING_AGENT_DIR", raising=False)
         overlay = _rule_overlay(
@@ -2971,7 +2848,7 @@ class TestPiRoleSizes:
             "llm_prompts.install.shutil.which",
             side_effect=lambda c: "/usr/bin/herdr" if c == "herdr" else _REAL_WHICH(c),
         ):
-            result = check([prompts_dir("llm_prompts"), overlay], targets=("pi",))
+            result = check([core_prompts, overlay], targets=("pi",))
 
         measured: dict[str, int] = {}
         for a in result.artifacts:
@@ -3028,6 +2905,7 @@ class TestPiRoleSelection:
             tmp_path / "overlay",
             zz_core=("", "CORE-MARKER"),
             zz_lead=("lead", "LEAD-MARKER"),
+            zz_coordinator=("coordinator", "COORDINATOR-MARKER"),
         )
         _agent_overlay_with_rules(overlay)
         home = tmp_path / "home"
@@ -3039,8 +2917,8 @@ class TestPiRoleSelection:
         agents = agent_dir / "agents"
         coordinator = _references(agents / "coordinator-sonnet-low.md")
         worker = _references(agents / "worker.md")
-        assert "delegation.md" in coordinator
-        assert "delegation.md" not in worker
+        assert "zz_coordinator.md" in coordinator
+        assert "zz_coordinator.md" not in worker
         assert "git.md" in worker
         assert "git.md" not in coordinator
         assert "agent-teams.md" not in coordinator + worker
@@ -3175,30 +3053,6 @@ class TestPiRoleLifecycle:
         recorded = json.loads(manifest.read_text(encoding="utf-8"))["agents"]["pi"]
         assert all(str(p) in recorded["files"] for p in sentinels)
         assert "zz_core.md" in recorded["pi_rule_roles"]
-
-    @pytest.mark.usefixtures("core_tree")
-    def test_kept_previous_bundle_still_records_the_telemetry_spool_folder(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        monkeypatch.delenv("PI_CODING_AGENT_DIR", raising=False)
-        overlay, manifest = self._overlay(tmp_path), tmp_path / "installed.json"
-        home = tmp_path / "home"
-        _install(home, manifest, [overlay])
-        spool_file = home / ".pi" / "agent" / "telemetry-spool.json"
-        spool_file.unlink()
-        shutil.rmtree(manifest_module.rendered_rules_dir() / "pi")
-        skipped = overlay / "shared" / "rules" / "zz_core.md"
-        violation = Violation(RULE_BYTES, "pi", "zz_core.md", 9, 1, skipped)
-
-        with patch(
-            "llm_prompts.size.guard.check",
-            return_value=CheckResult(False, [], [violation], ""),
-        ):
-            _install(home, manifest, [overlay])
-
-        assert json.loads(spool_file.read_text(encoding="utf-8"))["dir"]
-        recorded = json.loads(manifest.read_text(encoding="utf-8"))["agents"]["pi"]
-        assert str(spool_file) in recorded["files"]
 
 
 class TestExpandedDefinition:
@@ -3426,7 +3280,11 @@ class TestPiPackageInstallFailure:
 
     @pytest.mark.parametrize(
         ("failing", "expected"),
-        [("acme-ext", "acme-ext"), ("pi-notify", "pi-notify"), (None, None)],
+        [
+            ("acme-ext", "acme-ext"),
+            ("@gotgenes/pi-permission-system", "@gotgenes/pi-permission-system"),
+            (None, None),
+        ],
     )
     def test_a_failed_package_is_named_on_the_failure(
         self,
@@ -3488,8 +3346,6 @@ class TestPiPackageInstallFailure:
         before = agent.read_text("utf-8")
         shutil.rmtree(home / ".pi/agent/npm/node_modules/acme-ext")
         (overlay / "shared/agents/a.md").write_text("---\nname: a\n---\n\nv2\n")
-        tiers = home / ".pi/agent/pi-context/models.json"
-        tiers.write_text('{"old": "acme/old"}\n', "utf-8")
         variants = home / ".pi/agent/agent-role-variants.json"
         variants.write_text('{"old": {}}\n', "utf-8")
         (overlay / "pi").mkdir(exist_ok=True)
@@ -3497,13 +3353,11 @@ class TestPiPackageInstallFailure:
 
         _, _, recorded = self._install(tmp_path, overlay, fail=True)
 
-        assert tiers.read_text("utf-8") == '{"old": "acme/old"}\n'
         assert variants.read_text("utf-8") == '{"old": {}}\n'
 
         assert agent.read_text("utf-8") == before
         assert str(agent) in recorded["files"]
         assert str(home / ".pi/agent/agent-role-variants.json") in recorded["files"]
-        assert str(home / ".pi/agent/pi-context/models.json") in recorded["files"]
         assert "Agents not regenerated" in (err := capsys.readouterr().err)
         assert "npm:acme-ext@1.0.0" in err.split("Agents not regenerated")[1]
 

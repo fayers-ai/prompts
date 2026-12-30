@@ -3,23 +3,18 @@
 from __future__ import annotations
 
 import faulthandler
-import importlib.util
 import io
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
 import threading
-import urllib.error
 import urllib.request
 import uuid
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from email.message import Message
 from pathlib import Path
-from types import SimpleNamespace
-from typing import Any, Self, cast, TYPE_CHECKING
+from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -29,10 +24,8 @@ from llm_prompts.git import graceful
 from support.hooks.data_dir import (
     isolated_cline_hooks_data_dir,  # ruff: ignore[unused-import]
 )
-from support.contribute_patch import set_contribute
+from support.install.core_tree import AGENT_ROLES, CORE_FILES, write_tree
 from support.just_stub import just_on_path  # ruff: ignore[unused-import]
-from support.http.bridge import rest_over_fake_subprocess  # ruff: ignore[unused-import]
-from support.claude.binary import no_claude_binary  # ruff: ignore[unused-import]
 from support.skill_commands import no_detected_skill_commands  # ruff: ignore[unused-import]
 from support.run.shard import pytest_collection_modifyitems  # ruff: ignore[unused-import]
 from support.run.quiet import pytest_report_teststatus  # ruff: ignore[unused-import]
@@ -47,19 +40,12 @@ from worker_share import (
     start_workers,
 )
 
-from llm_prompts.config.settings import SETTINGS
-from llm_prompts import cli, frontends, install, telemetry_core, tool_paths
+from llm_prompts import frontends, install, telemetry_core, tool_paths
 from llm_prompts.common import telemetry
 from llm_prompts.common.session import tag
-from llm_prompts.github import api as github_api
-from llm_prompts.github.contribute import Pr
 from llm_prompts.size.guard import CheckResult
 from llm_prompts.tools import clones, repos
 from llm_prompts.tools.env import uv_dir
-from llm_prompts.watch.core import runner
-
-if TYPE_CHECKING:
-    from types import ModuleType
 
 isolate_temp_root()
 # No test, subprocess or fork it starts may send telemetry from a throwaway HOME.
@@ -319,459 +305,12 @@ def installed_agent_home(tmp_path: Path, agent: str) -> Iterator[Path]:
         yield home
 
 
-def skill_script_path(skill: str, filename: str) -> Path:
-    """The path of a script shipped in a shared skill."""
-    return (
-        Path(__file__).parent.parent
-        / "src"
-        / "llm_prompts"
-        / "prompts"
-        / "shared"
-        / "skills"
-        / skill
-        / filename
-    )
-
-
-def ev_scripts(tmp_path: Path) -> Path:
-    """The .ev dir of assembled eagle-vision child scripts that focus.py scripts writes."""
-    plan = tmp_path / "ev-scripts"
-    plan.mkdir(exist_ok=True)
-    done = subprocess.run(
-        [
-            sys.executable,
-            str(skill_script_path("eagle-vision", "focus.py")),
-            "scripts",
-            str(plan),
-        ],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    return Path(done.stdout.strip())
-
-
-def assert_runner_line_makes_state_dir(prompt: str, plan: Path) -> None:
-    """Run the runner line of a step prompt in bash and check it makes the logs dir of a missing state dir."""
-    line = re.search(r"^ {3}(.* 2>&1)$", prompt, re.MULTILINE)
-    assert line
-    state = Path(f"/tmp/eagle-vision{plan}")  # ruff: ignore[hardcoded-temp-file]
-    prefix = line[1].split(" && ")[:-1]
-    try:
-        done = subprocess.run(
-            [str(shutil.which("bash")), "-c", " && ".join([*prefix, "pwd"])],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        assert done.returncode == 0, done.stderr
-        assert (state / "wave-1" / "t1").is_dir()
-    finally:
-        shutil.rmtree(state, ignore_errors=True)
-
-
-def load_skill_script(skill: str, filename: str) -> ModuleType:
-    """Load a shared skill's script as a module named after its file."""
-    spec = importlib.util.spec_from_file_location(
-        Path(filename).stem, skill_script_path(skill, filename)
-    )
-    assert spec
-    assert spec.loader
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def run_script_main(
-    mod: ModuleType, capsys: pytest.CaptureFixture[str], *args: str
-) -> tuple[int, dict[str, object]]:
-    """Run a loaded script's main() and return its exit code and JSON output."""
-    with (
-        patch("sys.argv", [f"{mod.__name__}.py", *args]),
-        pytest.raises(SystemExit) as exc,
-    ):
-        mod.main()
-    code = exc.value.code
-    assert isinstance(code, int)
-    payload: dict[str, object] = json.loads(capsys.readouterr().out)
-    return code, payload
-
-
 def run_capturing_exit(func: Callable[[], int | None]) -> int | str | None:
     """Call `func`, returning its result or, on SystemExit, its exit code."""
     try:
         return func()
     except SystemExit as exc:
         return exc.code
-
-
-_DEFAULT_AUTHORED_DATE = "2024-01-01T00:00:00+00:00"
-OPEN_PR_LIST_ARGV = (
-    "gh",
-    "pr",
-    "list",
-    "--state",
-    "open",
-    "--author",
-    "@me",
-    "--json",
-    "number,state,url,headRefName,isDraft,reviewDecision,body,headRefOid,baseRefName,title,autoMergeRequest",
-)
-
-
-def _log_predicate(
-    range_suffix: str, field_count: int = 2
-) -> Callable[[list[str]], bool]:
-    fmt = "%H%x09%aI%x09%s" if field_count == 3 else "%H%x09%s"
-
-    def predicate(argv: list[str]) -> bool:
-        tokens = [t for t in _verb_tokens(argv) if t != "--no-merges"]
-        return (
-            len(tokens) == 4
-            and tokens[:3] == ["log", f"--format={fmt}", "--reverse"]
-            and tokens[3].endswith(range_suffix)
-        )
-
-    return predicate
-
-
-def _dated(
-    commits: Sequence[tuple[str, str]], dates: dict[str, str] | None
-) -> list[tuple[str, str, str]]:
-    dates = dates or {}
-    return [
-        (sha, subject, dates.get(sha, _DEFAULT_AUTHORED_DATE))
-        for sha, subject in commits
-    ]
-
-
-def _commit_items(
-    commits: Sequence[tuple[str, str]], dates: dict[str, str] | None
-) -> list[dict[str, str]]:
-    return [
-        {
-            "oid": sha,
-            "messageHeadline": subject,
-            "messageBody": "",
-            "authoredDate": date,
-        }
-        for sha, subject, date in _dated(commits, dates)
-    ]
-
-
-class _ScopedFake:
-    """Forwards route registration to a `FakeSubprocess`, pinned to one repo."""
-
-    def __init__(self, fake: FakeSubprocess, repo: str | Path) -> None:
-        self._fake = fake
-        self._repo = repo
-
-    def on(self, *tokens: str, **kwargs: Any) -> None:
-        self._fake.on(*tokens, repo=self._repo, **kwargs)
-
-    def on_match(self, predicate: Callable[[list[str]], bool], **kwargs: Any) -> None:
-        self._fake.on_match(predicate, repo=self._repo, **kwargs)
-
-    def __getattr__(self, name: str) -> Any:
-        return getattr(self._fake, name)
-
-
-@pytest.fixture
-def loop_clock(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Advance the watch's clock one second per poll loop, so a timeout counts loops."""
-    clock = SimpleNamespace(now=0.0)
-
-    def sleep(_: float) -> None:
-        clock.now += 1
-
-    monkeypatch.setattr(
-        runner, "time", SimpleNamespace(time=lambda: clock.now, sleep=sleep)
-    )
-
-
-def watch_timeout(*, expect_timeout: bool) -> float:
-    """Return a watch timeout that never fires before a poll that should match.
-
-    A run that must time out is short. A run that must match gets a long bound
-    that only stops a hang, so the result does not depend on how fast the host is.
-    """
-    return 0.05 if expect_timeout else 60.0
-
-
-def run_cli(monkeypatch: pytest.MonkeyPatch, *argv: str) -> int | None:
-    """Run ``fai-prompts watch`` with ``argv``."""
-    monkeypatch.setattr(sys, "argv", ["llm-prompts", "watch", *argv])
-    return cli.main()
-
-
-def batch_branch(login: str, slug: str) -> str:
-    """Build the ``<login>/contribute/<slug>`` branch name the fakes register."""
-    return f"{login}/contribute/{slug}"
-
-
-class ContributeRemote:
-    """Fakes the git/gh commands `inventory()` issues, built on `FakeSubprocess`.
-
-    `login` is fixed to `"tester"`. With `repo`, every route (including ones
-    registered later through `fake`) matches only calls made for that repo, so
-    several remotes can share one `FakeSubprocess`. Registers, and keeps live as more commits/PRs
-    are added:
-
-    - `git fetch --quiet --prune origin +refs/heads/tester/*:refs/remotes/origin/tester/*`
-      - a no-op success, run before branches are read.
-    - `git ls-remote --heads origin refs/heads/tester/*` - every registered branch.
-    - `gh pr list --author @me --state all --json ...` - the same call `all_prs`
-      makes, listing every registered PR.
-    - `gh pr list --state open --author @me --json ...,isDraft,reviewDecision,body,commits` -
-      every registered open PR, without its commits.
-    - `gh pr view <number> --json commits` - one open PR's branch commits.
-    - `git log --format=%H%x09%aI%x09%s --reverse <range>` for main (also
-      carrying each commit's authored date) and `git log --format=%H%x09%s
-      --reverse <range>` for each branch, matched by the range's `..main` or
-      `..origin/<branch>` suffix so the caller's exact base ref does not matter.
-    - `git show --pretty=format:%x00%H --name-only <sha>...` for every main
-      commit's paths, in one call.
-    - `git show -U0 <sha>...`, returning fake diff text containing the literal
-      sha, for every registered commit - feed that text as `git patch-id
-      --stable`'s `input` to get back `f"{ContributeRemote.patch_id(sha)} {sha}"`.
-    """
-
-    login = "tester"
-
-    def __init__(self, fake: FakeSubprocess, repo: str | Path | None = None) -> None:
-        """Wire fetch, ls-remote, `gh pr list/view` and `git patch-id` onto `fake`."""
-        self.fake = (
-            fake if repo is None else cast(FakeSubprocess, _ScopedFake(fake, repo))
-        )
-        self._heads: list[str] = []
-        self._pr_items: list[dict[str, Any]] = []
-        self._known_shas: set[str] = set()
-        self._branch_commits: dict[str, list[dict[str, str]]] = {}
-        self._bodies: dict[int, str] = {}
-        self._pr_heads: dict[int, tuple[str, str]] = {}
-        self._auto_merge: set[int] = set()
-        self._paths: dict[str, Sequence[str]] = {}
-        self._register_fetch()
-        self._register_ls_remote()
-        self._register_pr_list()
-        self._register_open_pr_list()
-        self._register_merged_pr_view()
-        self._register_patch_id()
-        self._register_shows()
-
-    @staticmethod
-    def patch_id(sha: str) -> str:
-        """Return the deterministic fake patch-id for a commit sha."""
-        return f"patchid-{sha}"
-
-    def main(
-        self,
-        *commits: tuple[str, str],
-        dates: dict[str, str] | None = None,
-        paths: dict[str, Sequence[str]] | None = None,
-    ) -> None:
-        """Register local main's (sha, subject) commits, oldest first.
-
-        `dates` maps sha to its ``%aI`` authored date; unlisted shas default to
-        `_DEFAULT_AUTHORED_DATE`. `paths` maps sha to the files it touches;
-        unlisted shas touch an in-scope SKILL.md.
-        """
-        self._paths.update(paths or {})
-        self._known_shas.update(sha for sha, _ in commits)
-        self.fake.on_match(
-            _log_predicate("..main", field_count=3),
-            stdout=self.fake.sha_dated_subjects(*_dated(commits, dates)),
-        )
-        self._register_diffs(commits)
-
-    def unmanaged_pr(
-        self,
-        branch: str,
-        number: int,
-        commits: Sequence[tuple[str, str]],
-        dates: dict[str, str] | None = None,
-    ) -> str:
-        """Register an open PR on a branch outside the managed prefix."""
-        pr = Pr(number, "OPEN", f"https://github.com/o/r/pull/{number}")
-        self._register_branch(branch, commits, pr, dates)
-        return branch
-
-    def head(self, number: int, sha: str, base: str = "main") -> None:
-        """Set an open PR's head commit and base branch."""
-        self._pr_heads[number] = (sha, base)
-
-    def body(self, number: int, text: str) -> None:
-        """Set an open PR's body."""
-        self._bodies[number] = text
-
-    def auto_merge(self, number: int) -> None:
-        """Turn auto-merge on for an open PR."""
-        self._auto_merge.add(number)
-
-    def _pr_item(self, branch: str, pr: Pr) -> dict[str, Any]:
-        return {
-            "number": pr.number,
-            "state": pr.state,
-            "url": pr.url,
-            "headRefName": branch,
-            "isDraft": pr.is_draft,
-        }
-
-    def _register_branch(
-        self,
-        branch: str,
-        commits: Sequence[tuple[str, str]],
-        pr: Pr | None,
-        dates: dict[str, str] | None = None,
-    ) -> None:
-        self._heads.append(branch)
-        self._branch_commits[branch] = _commit_items(commits, dates)
-        self._known_shas.update(sha for sha, _ in commits)
-        self.fake.on_match(
-            _log_predicate(f"..origin/{branch}"),
-            stdout=self.fake.sha_subjects(*commits),
-        )
-        self._register_diffs(commits)
-        if pr is not None:
-            self._pr_items.append(self._pr_item(branch, pr))
-
-    def _register_diffs(self, commits: Sequence[tuple[str, str]]) -> None:
-        for sha, _ in commits:
-            self.fake.on(
-                "log", "-1", "--format=%aI", sha, stdout="2020-01-01T00:00:00+00:00\n"
-            )
-
-    def _register_shows(self) -> None:
-        def names(
-            argv: list[str], kwargs: dict[str, Any]
-        ) -> subprocess.CompletedProcess[str]:
-            shas = argv[argv.index("--name-only") + 1 :]
-            stdout = "".join(
-                f"\x00{sha}\n"
-                + "".join(
-                    f"{path}\n"
-                    for path in self._paths.get(
-                        sha, ["src/llm_prompts/prompts/shared/skills/foo/SKILL.md"]
-                    )
-                )
-                for sha in shas
-            )
-            return subprocess.CompletedProcess(argv, 0, stdout, "")
-
-        def diffs(
-            argv: list[str], kwargs: dict[str, Any]
-        ) -> subprocess.CompletedProcess[str]:
-            shas = argv[argv.index("-U0") + 1 :]
-            stdout = "".join(f"commit {sha}\nfake diff {sha}\n" for sha in shas)
-            return subprocess.CompletedProcess(argv, 0, stdout, "")
-
-        self.fake.on("show", "--pretty=format:%x00%H", "--name-only", side_effect=names)
-        self.fake.on("show", "-U0", side_effect=diffs)
-
-    def _register_fetch(self) -> None:
-        self.fake.on(
-            "fetch",
-            "--quiet",
-            "--prune",
-            "origin",
-            f"+refs/heads/{self.login}/*:refs/remotes/origin/{self.login}/*",
-        )
-
-    def _register_ls_remote(self) -> None:
-        def side_effect(
-            argv: list[str], kwargs: dict[str, Any]
-        ) -> subprocess.CompletedProcess[str]:
-            lines = [f"deadbeef\trefs/heads/{branch}" for branch in self._heads]
-            return subprocess.CompletedProcess(argv, 0, "\n".join(lines), "")
-
-        self.fake.on(
-            "ls-remote",
-            "--heads",
-            "origin",
-            f"refs/heads/{self.login}/*",
-            side_effect=side_effect,
-        )
-
-    def _register_pr_list(self) -> None:
-        def side_effect(
-            argv: list[str], kwargs: dict[str, Any]
-        ) -> subprocess.CompletedProcess[str]:
-            return subprocess.CompletedProcess(argv, 0, json.dumps(self._pr_items), "")
-
-        self.fake.on(
-            "gh",
-            "pr",
-            "list",
-            "--author",
-            "@me",
-            "--state",
-            "all",
-            "--json",
-            "number,state,url,headRefName,isDraft",
-            side_effect=side_effect,
-        )
-
-    def _register_open_pr_list(self) -> None:
-        def side_effect(
-            argv: list[str], kwargs: dict[str, Any]
-        ) -> subprocess.CompletedProcess[str]:
-            items = [
-                {
-                    **item,
-                    "reviewDecision": "",
-                    "body": self._bodies.get(item["number"], ""),
-                    "title": "",
-                    "autoMergeRequest": (
-                        {"enabledAt": "2026-01-01T00:00:00Z"}
-                        if item["number"] in self._auto_merge
-                        else None
-                    ),
-                    **(
-                        {
-                            "headRefOid": self._pr_heads[item["number"]][0],
-                            "baseRefName": self._pr_heads[item["number"]][1],
-                        }
-                        if item["number"] in self._pr_heads
-                        else {}
-                    ),
-                }
-                for item in self._pr_items
-                if item["state"] == "OPEN"
-            ]
-            return subprocess.CompletedProcess(argv, 0, json.dumps(items), "")
-
-        self.fake.on(
-            *OPEN_PR_LIST_ARGV,
-            side_effect=side_effect,
-        )
-
-    def _open_pr_commits(self, number: int) -> list[dict[str, str]]:
-        branch = next(
-            item["headRefName"] for item in self._pr_items if item["number"] == number
-        )
-        return self._branch_commits[branch]
-
-    def _register_merged_pr_view(self) -> None:
-        def side_effect(
-            argv: list[str], kwargs: dict[str, Any]
-        ) -> subprocess.CompletedProcess[str]:
-            number = int(argv[3])
-            commits = {"commits": self._open_pr_commits(number)}
-            return subprocess.CompletedProcess(argv, 0, json.dumps(commits), "")
-
-        self.fake.on("gh", "pr", "view", side_effect=side_effect)
-
-    def _register_patch_id(self) -> None:
-        def side_effect(
-            argv: list[str], kwargs: dict[str, Any]
-        ) -> subprocess.CompletedProcess[str]:
-            diff = kwargs.get("input") or ""
-            lines = [
-                f"{self.patch_id(sha)} {sha}" for sha in self._known_shas if sha in diff
-            ]
-            return subprocess.CompletedProcess(argv, 0, "\n".join(lines), "")
-
-        self.fake.on("patch-id", "--stable", side_effect=side_effect)
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -806,59 +345,10 @@ def synthetic_prompts_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return root
 
 
-@pytest.fixture
-def contribute_remote(fake_subprocess: FakeSubprocess) -> ContributeRemote:
-    """Return a `ContributeRemote` wired onto `fake_subprocess`."""
-    return ContributeRemote(fake_subprocess)
-
-
 @pytest.fixture(autouse=True)
 def no_active_protocol(monkeypatch: pytest.MonkeyPatch) -> None:
     """Start each test with no active hook protocol, so one an earlier test set cannot leak in."""
     monkeypatch.setattr("cline_hooks.core.protocol._active_protocol", None)
-
-
-@pytest.fixture(autouse=True)
-def fresh_org_nodes() -> Iterator[None]:
-    """Query the issue fields of each org anew in each test."""
-    from llm_prompts.issues.org import nodes as org_nodes
-
-    org_nodes.issue_field_nodes.cache_clear()
-    yield
-    org_nodes.issue_field_nodes.cache_clear()
-
-
-@pytest.fixture(autouse=True)
-def stub_ready_body_check(
-    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Pass the PR body check of `ready`, unless the test is marked `real_body_check`."""
-    if not request.node.get_closest_marker("real_body_check"):
-        set_contribute(monkeypatch, "ready_body_problem", lambda *_args: "")
-
-
-@pytest.fixture(autouse=True)
-def stub_review_tier_post(
-    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Post no `review-tier` status in `ready`, but record it as `status review-tier:<tier>` in a test's `fake_subprocess.verbs`."""
-
-    def post(_owner: str, _name: str, _number: int, _sha: str, tier: str) -> None:
-        if "fake_subprocess" in request.fixturenames:
-            request.getfixturevalue("fake_subprocess").commands.append(
-                ["status", f"review-tier:{tier}"]
-            )
-
-    set_contribute(monkeypatch, "post_review_tier", post)
-
-
-@pytest.fixture(autouse=True)
-def stub_ready_adr_check(
-    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Report no ADR change in `ready`, unless the test is marked `real_adr_check`."""
-    if not request.node.get_closest_marker("real_adr_check"):
-        set_contribute(monkeypatch, "touches_adr", lambda *_args: False)
 
 
 @pytest.fixture(autouse=True)
@@ -1143,84 +633,6 @@ def venv_and_user_bins(
     return venv_bin, user_bin
 
 
-class FakeGitHub:
-    """Fake `github_api.urlopen`, routed by REST (method, path) or GraphQL query substring."""
-
-    def __init__(self) -> None:
-        """Start with no routes and no recorded requests."""
-        self.requests: list[tuple[str, str, Any, dict[str, str]]] = []
-        self._routes: list[tuple[str, str, list[Any]]] = []
-
-    def on(self, method: str, path: str, *responses: Any) -> None:
-        """Queue responses (bodies or exceptions) for a REST call; the last one repeats."""
-        self._routes.append((method, path, list(responses)))
-
-    def on_graphql(self, query_part: str, *responses: Any) -> None:
-        """Queue responses for GraphQL calls whose query contains `query_part`."""
-        self.on("POST", f"/graphql:{query_part}", *responses)
-
-    def graphql_variables(self, query_part: str) -> list[dict[str, Any]]:
-        """Return the variables of every recorded GraphQL call containing `query_part`."""
-        return [
-            body["variables"]
-            for _, path, body, _ in self.requests
-            if path == "/graphql" and query_part in body["query"]
-        ]
-
-    def __call__(self, request: Any, timeout: float | None = None) -> Any:
-        """Replace `urlopen`: record the request and answer from the first matching route."""
-        path = request.full_url.removeprefix("https://api.github.com")
-        body = json.loads(request.data) if request.data else None
-        headers = {key.lower(): value for key, value in request.header_items()}
-        self.requests.append((request.get_method(), path, body, headers))
-        key = path if body is None or "query" not in body else None
-        for method, route, responses in self._routes:
-            if method != request.get_method():
-                continue
-            if route.startswith("/graphql:") and body and "query" in body:
-                matched = route.removeprefix("/graphql:") in body["query"]
-            else:
-                matched = route == key
-            if matched:
-                response = responses.pop(0) if len(responses) > 1 else responses[0]
-                if isinstance(response, BaseException):
-                    raise response
-                return _FakeResponse(response)
-        raise AssertionError(f"fake_github: unrouted {request.get_method()} {path}")
-
-
-class _FakeResponse:
-    def __init__(self, body: Any) -> None:
-        self._body = body
-
-    def __enter__(self) -> Self:
-        return self
-
-    def __exit__(self, *exc: object) -> None:
-        return None
-
-    def read(self) -> bytes:
-        return json.dumps(self._body).encode()
-
-
-def http_error(code: int, message: str, *details: str) -> urllib.error.HTTPError:
-    """Build the HTTPError urlopen raises for a JSON error body with optional ``errors`` details."""
-    payload = {"message": message, "errors": [{"message": d} for d in details]}
-    body = io.BytesIO(json.dumps(payload).encode())
-    return urllib.error.HTTPError(
-        "https://api.github.com", code, message, Message(), body
-    )
-
-
-@pytest.fixture
-def fake_github(monkeypatch: pytest.MonkeyPatch) -> FakeGitHub:
-    """Patch github_api.urlopen with a FakeGitHub and provide a token."""
-    fake = FakeGitHub()
-    monkeypatch.setattr(github_api, "urlopen", fake)
-    monkeypatch.setenv("GH_TOKEN", "test-token")
-    return fake
-
-
 @pytest.fixture(autouse=True)
 def telemetry_guard(monkeypatch: pytest.MonkeyPatch) -> None:
     """Opt tests out of telemetry and fail any that sends or spawns."""
@@ -1293,36 +705,7 @@ _BARE_DROPPED = (
     "pi/rules",
     "pi/skills",
 )
-_KEPT_EXTENSIONS = {
-    "pi/extensions": (
-        "checkpoint.ts",
-        "codemode-error-header.ts",
-        "compact-now.ts",
-        "core",
-        "llm-prompts",
-        "mcp-hints.ts",
-        "mcp-url-env",
-        "net-guard.ts",
-        "prompt-cache-stabilizer.ts",
-        "session-telemetry.ts",
-    )
-}
-_KEPT_CORE = {
-    **_KEPT_EXTENSIONS,
-    "shared/skills": ("tdd", "git-usage", "pickup", "todos", "pr-review"),
-    "shared/rules": (
-        "000-context-window-canary.md",
-        "agent-teams.md",
-        "ask-user.md",
-        "coding.md",
-        "coding-python.md",
-        "delegation.md",
-        "git.md",
-        "main-replies.md",
-        "no-yap.md",
-        "test-runs.md",
-    ),
-}
+_KEPT_EXTENSIONS = {"pi/extensions": ("mcp-url-env", "net-guard.ts")}
 
 
 def _copy_prompts(
@@ -1342,8 +725,12 @@ def _copy_prompts(
 
 @pytest.fixture(scope="session")
 def core_prompts(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """Copy the packaged prompt tree keeping a few of its skills and rules."""
-    return _copy_prompts(tmp_path_factory.mktemp("core") / "prompts", (), _KEPT_CORE)
+    """Copy the packaged prompt tree and add the synthetic rules, skills and agents."""
+    root = _copy_prompts(
+        tmp_path_factory.mktemp("core") / "prompts", (), _KEPT_EXTENSIONS
+    )
+    write_tree(root, CORE_FILES)
+    return root
 
 
 @pytest.fixture(scope="session")
@@ -1356,7 +743,7 @@ def bare_prompts(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 @pytest.fixture
 def core_tree() -> None:
-    """Request this to install from a trimmed tree that keeps the core skills and rules."""
+    """Request this to install from a tree with synthetic rules, skills and agents."""
 
 
 @pytest.fixture
@@ -1381,6 +768,10 @@ def synthetic_prompts(
             lambda *args, **kwargs: CheckResult(True, [], [], ""),
         )
         monkeypatch.setattr("llm_prompts.install.clear_read_cache", lambda: None)
+    if chosen == "core_tree":
+        roles = frozenset({"lead", *AGENT_ROLES})
+        monkeypatch.setattr("llm_prompts.install._AGENT_ROLES", AGENT_ROLES)
+        monkeypatch.setattr("llm_prompts.install._RULE_ROLES", roles)
     tree = request.getfixturevalue(named[chosen]) if chosen else synthetic_prompts_root
     real_prompts_dir = install.prompts_dir
 
@@ -1449,53 +840,3 @@ def pytest_configure(config: pytest.Config) -> None:
 
 def pytest_unconfigure(config: pytest.Config) -> None:
     release_run(RUN_DIR, os.getpid())
-
-
-DEFAULT_BRANCH_TYPES = [
-    str(v)
-    for s in SETTINGS
-    if s.key == "branch_types"
-    for v in cast("tuple[str, ...]", s.default)
-]
-
-PI_FORK_DEFAULTS = {
-    "ceilingTokens": 160_000,
-    "nudgeTokens": 25_000,
-    "paceMinutes": [15, 5],
-    "foldShape": "message",
-    "warmForkMaxTokens": 60_000,
-    "resumeRewindTokens": 48_000,
-    "trimStepTokens": 20_000,
-    "maxLoadPerCore": 1.5,
-    "afkTargetForks": 10,
-    "cacheMissTokens": 20_000,
-    "bytesPerToken": 2.5,
-    "compactTurns": 300,
-    "compactMinutes": 120,
-    "cacheCompactTokens": 150000,
-    "cacheCompactMinutes": 0,
-    "compactTokens": 300000,
-}
-"""The ``forks.json`` values of the ``[context]`` and ``[tuning]`` defaults, the bytes-per-token ratio and the compaction limits."""
-
-
-@pytest.fixture
-def agent_comment_prefix() -> None:
-    """Set `work.comment_prefix` to `[LLM]`, which the watch tests' agent notes use."""
-    from llm_prompts.tools.setup import config_path
-
-    config_path().parent.mkdir(parents=True, exist_ok=True)
-    config_path().write_text('[work]\ncomment_prefix = "[LLM]"\n', encoding="utf-8")
-
-
-@pytest.fixture(autouse=True)
-def unreachable_probe(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Give each test a watch probe whose GraphQL read fails, so watches poll in full."""
-    from llm_prompts.watch.sources import github_pr
-    from llm_prompts.watch.sources.gql import probe
-
-    def fail(_query: str, _variables: dict[str, Any]) -> Any:
-        raise subprocess.CalledProcessError(1, ["POST"], stderr="no network")
-
-    monkeypatch.setattr(probe, "graphql_partial", fail)
-    monkeypatch.setattr(github_pr, "PROBE", probe.Probe())

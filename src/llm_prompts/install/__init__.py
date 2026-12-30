@@ -50,7 +50,7 @@ from fai_core.definitions.ai.frontends.opencode import Opencode
 from fai_core.definitions.ai.frontends.pi import Pi
 from jinja2 import TemplateError
 
-from llm_prompts import frontends, telemetry_core
+from llm_prompts import frontends
 from llm_prompts.claude_models import catalogue as catalogue
 from llm_prompts.common.cli.display_name import display_name
 from llm_prompts.common import console
@@ -73,10 +73,7 @@ from llm_prompts.install.link.worktree import (
     same_tree,
 )
 from llm_prompts.install.nested_defaults import fill_nested_defaults
-from llm_prompts.install.claude_statusline import (
-    install_claude_statusline,
-    remove_claude_statusline,
-)
+from llm_prompts.install.claude_statusline import remove_claude_statusline
 from llm_prompts.home import (
     account_home,
     is_rooted,
@@ -87,14 +84,12 @@ from llm_prompts.home import (
 from llm_prompts.hooks.update.notice import settle_changes
 from llm_prompts.models import definitions as model_definitions
 from llm_prompts.pi import models as pi_models
-from llm_prompts.pi.fork_limits import claude_watchers_json, migrated_fork_limits_json
-from llm_prompts.pi.limits.measured import keep_measured
 from llm_prompts.pi.permission_seed import (
     fix_permission_config as fix_permission_config,
 )
 from llm_prompts.render import skill_owner
+from llm_prompts.render.skill import files as skill_files
 from llm_prompts.render.compat import removed_names, retired_keys
-from llm_prompts.render.core.features import build_features
 from llm_prompts.render.core.models import frontend_cross_author_delegates
 from llm_prompts.render.mcp import (
     CLAUDE_NAMING,
@@ -130,10 +125,8 @@ from llm_prompts.render.template import (
     substitute_template,
     substitute_variables,
 )
-from llm_prompts.size.prompt_lint import CHECKS, REPLY_CHECKS
 from . import overlay_memo
 from .dirs import _env_for, build_dirs, in_files, path_key, same_dir
-from .agent.traits import append_trait_lines
 from .agent.variants import (
     _PI_SWITCHED_ROLES,
     _append_frontmatter_tokens,
@@ -176,6 +169,7 @@ from .pi.permissions import (
     _pi_permission_config,
     _sync_pi_mcp_permissions,
 )
+from .pi.v1_seeds import WEB_PACKAGE, disallow_web_package, drop_v1_seeds
 from .agent.doc_limit import ensure_doc_limit
 from .agent.kiro import patch_resources, unpatch_resources
 from .size.gate import AllExcept, run_size_gate
@@ -189,7 +183,6 @@ from .permissions import (
 )
 from llm_prompts.tools.services import services
 from llm_prompts.tools.unit.stale import refresh_memory_unit
-from llm_prompts.watcher_sources import copy_core, watcher_source_files
 from llm_prompts.tools.setup import (
     _extract_git_url,
     _is_local_path,
@@ -1131,8 +1124,6 @@ _LOAD_WHEN_PREFIX = "when:"
 _PATHS_PREFIX = "paths:"
 _MAIN_ONLY_KEY = "audience:main"
 _CONDITIONAL_RULES_FILE = "conditional-rules.json"
-_TELEMETRY_SPOOL_FILE = "telemetry-spool.json"
-_PROMPT_LINT_FILE = "prompt-lint.json"
 
 
 def _migrated(declared: dict[str, Any], label: str = "") -> dict[str, Any]:
@@ -1572,11 +1563,12 @@ def _install_content(
     target = agent.name
 
     log("debug", f"[{target}] Installing {subdir}...")
-    dest_dir.mkdir(parents=True, exist_ok=True)
 
     collected = _collect_content_srcs(
         agent, subdir, shared_src, overlay_srcs, overlay_agent_srcs
     )
+    if collected:
+        dest_dir.mkdir(parents=True, exist_ok=True)
     managed: set[str] = set()
     for name, src, agent_specific in collected:
         if subdir == "rules" and agent.joins_rule(src) and not include_joined:
@@ -1738,24 +1730,27 @@ def _link_layered_dir(
     layers: Sequence[Path],
     dest: Path,
     label: str,
+    installed: list[Path],
     reserved: Sequence[str] = (),
     render_part: Callable[[str], str] | None = None,
 ) -> bool:
     """Symlink the entries of the layers into ``dest``, merging directories held by several.
 
-    A later layer overrides an earlier one at the same relative path. Entries of
-    ``dest`` that no layer holds are pruned, except ``reserved`` ones.
+    A later layer overrides an earlier one at the same relative path. A
+    directory that is copied, or is already a real one in ``dest``, is filled
+    entry by entry, so the user's files in it stay.
 
     Args:
         layers: Source directories, lowest priority first.
         dest: Destination directory.
         label: Human-readable label for log messages.
+        installed: List to add each installed file or link to.
         reserved: Entry names to leave alone in ``dest``.
         render_part: Renders each ``*.md`` file, at any depth, into ``dest``
             instead of symlinking it.
 
     Returns:
-        Whether any entry was added, replaced or pruned.
+        Whether any entry was added or replaced.
     """
     changed = False
     names = {
@@ -1777,28 +1772,29 @@ def _link_layered_dir(
             if not target.exists() or _read_text(target) != rendered:
                 _write_text(target, rendered)
                 changed = True
+            installed.append(target)
             continue
-        if len(directories) < 2 and not (render_part and entries[-1].is_dir()):
+        fill = entries[-1].is_dir() and (
+            render_part is not None
+            or in_linked_worktree(entries[-1])
+            or ((dest / name).is_dir() and not (dest / name).is_symlink())
+        )
+        if len(directories) < 2 and not fill:
             action = _install_symlink(
                 entries[-1], dest / name, f"{label} sibling", set()
             )
             changed = changed or action is not None
+            installed.append(dest / name)
             continue
         if (dest / name).is_symlink() or (dest / name).is_file():
             (dest / name).unlink()
         (dest / name).mkdir(exist_ok=True)
         changed = (
-            _link_layered_dir(directories, dest / name, label, render_part=render_part)
+            _link_layered_dir(
+                directories, dest / name, label, installed, render_part=render_part
+            )
             or changed
         )
-    for existing in dest.iterdir():
-        if existing.name in names or existing.name in reserved:
-            continue
-        if existing.is_symlink() or existing.is_file():
-            existing.unlink()
-        else:
-            shutil.rmtree(existing)
-        changed = True
     return changed
 
 
@@ -1849,9 +1845,9 @@ def _materialize_skill_dir(
     ``dest`` becomes a real directory (converted from a symlink/file if needed)
     containing ``content`` as its ``SKILL.md`` plus every other top-level entry
     of ``layers`` symlinked in, so siblings keep tracking upstream. A later
-    layer overrides an earlier one at the same relative path. Any entry in
-    ``dest`` no longer present is pruned, since manifest cleanup never inspects
-    a skill directory's contents.
+    layer overrides an earlier one at the same relative path. A file the last
+    install wrote and this one does not is pruned, since manifest cleanup never
+    inspects a skill directory's contents. The user's own files stay.
 
     Args:
         layers: Skill's source directories, lowest priority first.
@@ -1867,18 +1863,26 @@ def _materialize_skill_dir(
             dest.unlink()
         dest.mkdir(parents=True, exist_ok=True)
 
+        previous = skill_files.installed_files(dest, layers)
         is_new = not (dest / "SKILL.md").exists()
         _write_if_changed(
             dest / "SKILL.md", content, f"{label} '{name}' SKILL.md", "skills"
         )
 
-        if (
-            _link_layered_dir(layers, dest, label, skill_owner.OWN_FILES, render_part)
-            and not is_new
-        ):
+        linked: list[Path] = []
+        changed = _link_layered_dir(
+            layers, dest, label, linked, skill_files.OWN_FILES, render_part
+        )
+        installed = {
+            skill_files.SKILL_FILE,
+            *(path.relative_to(dest).as_posix() for path in linked),
+        }
+        stale = previous - installed - {skill_files.MARKER}
+        skill_files.delete(dest, stale)
+        if (changed or stale) and not is_new:
             _record_change("Updated", "skills", name)
 
-        skill_owner.claim(dest, managed)
+        skill_owner.claim(dest, managed, installed)
     except Exception as e:
         log("error", f"Failed to materialize {label} '{name}': {e}")
 
@@ -1894,7 +1898,9 @@ def _materialize_override_skill(
         overrides: Frontmatter key/value overrides, values already stringified.
         managed: Set to accumulate the installed destination name into.
     """
-    patched = _apply_frontmatter_overrides(_read_text(source / "SKILL.md"), overrides)
+    patched = _read_text(source / "SKILL.md")
+    if overrides:
+        patched = _apply_frontmatter_overrides(patched, overrides)
     _materialize_skill_dir([source], dest, patched, "plugin skill", managed)
 
 
@@ -2046,8 +2052,8 @@ def _install_plugin_skills(
     Plugin skills never overwrite a built-in/overlay skill of the same name, and
     a duplicate name across plugins resolves in config order (first wins). A
     skill with a non-empty override map is materialized as a real directory
-    with a patched ``SKILL.md``; one with no overrides is installed as a plain
-    symlink, unchanged from today's behavior.
+    with a patched ``SKILL.md``, and so is one whose destination holds the user's
+    own files or whose source is copied. Any other is installed as a plain symlink.
 
     Args:
         skill_pairs: ``(name, source_dir, overrides)`` triples from plugin
@@ -2091,7 +2097,11 @@ def _install_plugin_skills(
                 "debug", f"Skipping plugin skill '{name}': requires gate not satisfied."
             )
             continue
-        if overrides:
+        if (
+            overrides
+            or in_linked_worktree(src_dir)
+            or skill_files.user_files(dest_root / name)
+        ):
             _materialize_override_skill(src_dir, dest_root / name, overrides, managed)
         else:
             action = _install_symlink(
@@ -2182,9 +2192,7 @@ def _expand_agent_variants(
     return [
         (
             f"{n}.md",
-            append_trait_lines(
-                apply(*s, main=m, name=n), s.model_value, variables or {}
-            ),
+            apply(*s, main=m, name=n),
         )
         for n, s, m in named
     ]
@@ -2896,56 +2904,6 @@ def _agent_source_dirs(
     return dirs
 
 
-def _write_pi_fork_tiers(
-    path: Path, root_dir: Path, overlay_dirs: list[Path], frontend: "type[Frontend]"
-) -> None:
-    """Write each pi tier alias resolved to its model for pi-context's fork tool.
-
-    Args:
-        path: Destination ``models.json``.
-        root_dir: This package's own prompts directory.
-        overlay_dirs: Overlay prompts directories in priority order.
-        frontend: The frontend whose tier file is read.
-    """
-    models = _pi_agent_models(
-        [
-            frontends.source_dir(d, frontend) / "agent-models.json"
-            for d in (root_dir, *overlay_dirs)
-        ]
-    )
-    tiers = {
-        t: _resolve_pi_variant_model(t, models, pi_models.catalogue) for t in models
-    }
-    path.parent.mkdir(parents=True, exist_ok=True)
-    _write_if_changed(path, json.dumps(tiers, indent=2) + "\n", path.name, "agents")
-
-
-def _write_pi_fork_limits(agents_dest: Path) -> Path:
-    """Write the ``[forks]``, ``[work]`` and ``[context]`` limits and the maintenance setting of ``config.toml`` for pi-context.
-
-    It first moves pi's ``settings.json`` checkpoint values into ``[context]``.
-
-    Args:
-        agents_dest: The pi agents directory, whose sibling ``pi-context`` holds ``forks.json``.
-
-    Returns:
-        The written ``forks.json`` path.
-    """
-    path = agents_dest.parent / "pi-context" / "forks.json"
-    _write_if_changed(
-        path,
-        keep_measured(
-            path,
-            migrated_fork_limits_json(
-                settings_in(frontends.get(_PI_FRONTEND), agents_dest.parent)
-            ),
-        ),
-        path.name,
-        "agents",
-    )
-    return path
-
-
 def _agent_dialect(
     frontend: type[Frontend],
     root_dir: Path,
@@ -3280,54 +3238,6 @@ def _install_pi_lead_rules(agent: _Agent, bundle: _PiRuleBundle) -> set[str]:
     return installed
 
 
-def _write_pi_telemetry_spool(agent: _Agent) -> str:
-    """Record the telemetry spool folder for pi's session-telemetry extension.
-
-    Args:
-        agent: The pi agent configuration.
-
-    Returns:
-        The written filename.
-    """
-    _write_if_changed(
-        agent.dest_dir("rules") / _TELEMETRY_SPOOL_FILE,
-        json.dumps({"dir": str(telemetry_core.spool_dir())}, indent=2) + "\n",
-        _TELEMETRY_SPOOL_FILE,
-        "rules",
-    )
-    return _TELEMETRY_SPOOL_FILE
-
-
-def _prompt_lint_json() -> str:
-    """Return the wording checks of `prompt_lint.CHECKS` and `REPLY_CHECKS` as JSON patterns and flags."""
-    checks = {
-        name: {
-            "pattern": pattern.pattern,
-            "flags": "i" if pattern.flags & re.IGNORECASE else "",
-        }
-        for name, pattern in {**CHECKS, **REPLY_CHECKS}.items()
-    }
-    return json.dumps(checks, indent=2) + "\n"
-
-
-def _write_pi_prompt_lint(agent: _Agent) -> str:
-    """Write the wording checks of `prompt_lint.CHECKS` for pi's reply-lint extension.
-
-    Args:
-        agent: The pi agent configuration.
-
-    Returns:
-        The written filename.
-    """
-    _write_if_changed(
-        agent.dest_dir("rules") / _PROMPT_LINT_FILE,
-        _prompt_lint_json(),
-        _PROMPT_LINT_FILE,
-        "rules",
-    )
-    return _PROMPT_LINT_FILE
-
-
 def _previous_pi_bundle_files(
     previous_manifest: "dict[str, AgentManifest]", agents_dir: Path, rules_dir: Path
 ) -> list[str]:
@@ -3494,9 +3404,6 @@ def _pi_defaults(fragments: list[Path]) -> dict[str, Any]:
     return defaults
 
 
-_SHARED_CORE_DIR = "core"
-
-
 def _pi_extension_sources(source_dirs: Iterable[Path]) -> dict[str, Path]:
     """Map each pi extension name to its source in the ``pi/extensions`` directories; a later directory wins."""
     sources: dict[str, Path] = {}
@@ -3506,12 +3413,7 @@ def _pi_extension_sources(source_dirs: Iterable[Path]) -> dict[str, Path]:
                 {
                     path.name: path
                     for path in sorted(source_dir.glob("*.ts"))
-                    + sorted(path.parent for path in source_dir.glob("*/index.ts"))
-                    + [
-                        path
-                        for path in [source_dir / _SHARED_CORE_DIR]
-                        if path.is_dir()
-                    ]
+                    + sorted(path for path in source_dir.iterdir() if path.is_dir())
                 }
             )
     return sources
@@ -3522,8 +3424,8 @@ def _install_pi_extensions(
 ) -> list[str]:
     """Copy every pi extension from the source directories into ``dest_dir``.
 
-    An extension is a ``*.ts`` file or a subdirectory holding an ``index.ts``, copied whole.
-    The ``core`` subdirectory of shared modules is copied too.
+    An extension is a ``*.ts`` file. A subdirectory, which holds an extension or the
+    modules that extensions import, is copied whole.
     A destination file that exists but was not installed by llm-prompts is left alone.
     A file installed last time and no longer a source is removed.
 
@@ -3551,7 +3453,7 @@ def _install_pi_extensions(
         if path.is_dir():
             if dest.exists():
                 shutil.rmtree(dest)
-            copy_core(path, dest, source_dirs if name == _SHARED_CORE_DIR else ())
+            shutil.copytree(path, dest)
         else:
             _write_text(dest, _read_text(path))
         installed.append(str(dest))
@@ -3565,132 +3467,6 @@ def _install_pi_extensions(
                 shutil.rmtree(stale_path)
             else:
                 stale_path.unlink(missing_ok=True)
-    return installed
-
-
-_CLAUDE_MODS_MIN_VERSION = (2, 1, 287)
-_CLAUDE_MODS_TYPES_DIR = (".claude-plugin", "types")
-
-
-def _cli_version(frontend: "type[Frontend]") -> tuple[int, ...] | None:
-    """Return the installed version of the CLI of ``frontend``, or None where it cannot be read."""
-    if (binary := shutil.which(frontend.cli().binary)) is None:
-        return None
-    stdout = subprocess.run(
-        [binary, "--version"], check=False, capture_output=True, text=True
-    ).stdout
-    if found := re.search(r"(\d+)\.(\d+)\.(\d+)", stdout):
-        return tuple(map(int, found.groups()))
-    log(
-        "warn",
-        f"[{frontend.name}] Could not read the {frontend.display_name} version from {stdout.strip()!r}.",
-    )
-    return None
-
-
-def _plugin_files(plugin: Path) -> dict[Path, bytes]:
-    """Map each file of a plugin directory to its bytes, leaving out the types Claude Code generates."""
-    return {
-        path.relative_to(plugin): path.read_bytes()
-        for path in plugin.rglob("*")
-        if path.is_file()
-        and path.relative_to(plugin).parts[:2] != _CLAUDE_MODS_TYPES_DIR
-    }
-
-
-def _plugin_source_files(
-    plugin: Path, core_dir: Path, source_dirs: Iterable[Path] = ()
-) -> dict[Path, bytes]:
-    """Map each file of a plugin source, with the shared core and the merged watcher sources under ``core``, the watcher settings as ``watchers.json`` and the wording checks as ``prompt-lint.json``, to its bytes."""
-    return {
-        **_plugin_files(plugin),
-        **{
-            Path("core") / path: data
-            for path, data in {
-                **_plugin_files(core_dir),
-                **watcher_source_files(source_dirs),
-            }.items()
-        },
-        Path("watchers.json"): claude_watchers_json().encode(),
-        Path(_PROMPT_LINT_FILE): _prompt_lint_json().encode(),
-    }
-
-
-def _install_claude_mods(
-    frontend: "type[Frontend]",
-    source_dirs: list[Path],
-    skills_dir: Path,
-    previous_files: Collection[str],
-    core_dir: Path,
-    claimed: Collection[str],
-    plugin_on: bool,
-) -> set[str]:
-    """Copy every mods plugin of the source directories into the plugins directory of a frontend.
-
-    A plugin is a subdirectory holding ``.claude-plugin/plugin.json``, which the frontend
-    loads from that directory with no install step. Nothing is installed unless
-    the frontend's plugin switch is on and its installed CLI is new enough to load mods.
-    A destination that a current skill claims, or that is not a mods plugin llm-prompts
-    installed, is left alone.
-
-    Args:
-        frontend: The frontend that loads the plugins.
-        source_dirs: Candidate ``mods`` directories of the frontend, core first, then overlays.
-        skills_dir: The frontend's plugins directory.
-        previous_files: File paths fai-prompts installed for the frontend last time.
-        core_dir: The shared modules, copied into each plugin as ``core``.
-        claimed: Names of the skills installed into ``skills_dir`` this run.
-        plugin_on: Whether the frontend's plugin switch is on.
-
-    Returns:
-        Names of the installed plugins; a later source wins on a name collision.
-        Each plugin also gets ``watchers.json``, the watcher settings ``core/watcher/index.js`` reads.
-    """
-    from llm_prompts.config.migrate_own_repos import migrate_own_repos
-
-    if not plugin_on or (version := _cli_version(frontend)) is None:
-        return set()
-    if version < _CLAUDE_MODS_MIN_VERSION:
-        log(
-            "warn",
-            f"[{frontend.name}] Skipped mods: {frontend.display_name} {'.'.join(map(str, _CLAUDE_MODS_MIN_VERSION))}"
-            f" or newer is required, found {'.'.join(map(str, version))}.",
-        )
-        return set()
-    for note in migrate_own_repos():
-        log("warn", note)
-    sources = {
-        plugin.name: plugin
-        for source_dir in source_dirs
-        if source_dir.is_dir()
-        for plugin in sorted(source_dir.iterdir())
-        if (plugin / ".claude-plugin" / "plugin.json").is_file()
-    }
-    installed: set[str] = set()
-    for name, source in sources.items():
-        dest = skills_dir / name
-        if name in claimed or (
-            dest.exists()
-            and (
-                str(dest) not in previous_files
-                or not (dest / ".claude-plugin" / "plugin.json").is_file()
-            )
-        ):
-            log(
-                "warn",
-                f"[{frontend.name}] Skipped mods plugin {name}: {dest} is not a mods plugin managed by llm-prompts.",
-            )
-            continue
-        if not dest.is_dir() or _plugin_files(dest) != _plugin_source_files(
-            source, core_dir, source_dirs
-        ):
-            shutil.rmtree(dest, ignore_errors=True)
-            shutil.copytree(source, dest)
-            copy_core(core_dir, dest / "core", source_dirs)
-            (dest / "watchers.json").write_text(claude_watchers_json())
-            (dest / _PROMPT_LINT_FILE).write_text(_prompt_lint_json())
-            _record_change("Installed", "mods", name)
-        installed.add(name)
     return installed
 
 
@@ -3773,6 +3549,8 @@ def _seed_pi_files(
     dirs: list[Path],
     offered_before: Mapping[str, list[str]],
     frontend: type[Frontend] = Pi,
+    *,
+    trusted: bool = False,
 ) -> dict[str, list[str]]:
     """Copy the ``seed/`` files of ``frontend`` into its seed folder, or add their new keys.
 
@@ -3786,6 +3564,7 @@ def _seed_pi_files(
             files being deep merged.
         offered_before: Dotted seed keys offered at earlier installs, by seed file path.
         frontend: The frontend whose seed files to copy.
+        trusted: Whether to delete the files only v1 seeded that the user left alone.
 
     Returns:
         The same record, updated with the keys offered now.
@@ -3797,8 +3576,11 @@ def _seed_pi_files(
             if source.is_file():
                 seeds.setdefault(source.relative_to(seed_dir), []).append(source)
     offered = dict(offered_before)
+    seed_home = _frontend_dir(frontend, InstallKind.SEED_SETTINGS)
+    if trusted:
+        drop_v1_seeds(seed_home, offered, {path.as_posix() for path in seeds})
     for relative, sources in seeds.items():
-        dest = _frontend_dir(frontend, InstallKind.SEED_SETTINGS) / relative
+        dest = seed_home / relative
         name = relative.as_posix()
         text = merged_seed_text(sources)
         fresh = not dest.exists()
@@ -4321,13 +4103,24 @@ def _carry_forward(
     return kept
 
 
+def _is_skill_dir(agent_name: str, path: Path) -> bool:
+    """Tell whether an installed directory is a skill's, which may hold the user's files."""
+    skills_dir = _get_dirs().get(agent_name, {}).get("skills")
+    return (
+        skill_files.is_installed(path)
+        or path.parent.name == "skills"
+        or (skills_dir is not None and same_dir(path.parent, skills_dir))
+    )
+
+
 def _cleanup_stale(
     agent_name: str,
     current_files: list[str],
     previous_manifest: "dict[str, AgentManifest]",
 ) -> None:
-    """Remove files that were previously installed but are no longer managed.
+    """Remove files that were installed but are no longer managed, and the folders this empties.
 
+    The user's own files in a removed skill folder stay.
     Rules now joined into the agent's single rules file are left out of the
     change summary.
 
@@ -4355,24 +4148,30 @@ def _cleanup_stale(
                 or read_rendered_rule(agent_name, path.name) is None
             ):
                 _record_change("Removed", "stale files", path.name)
+        elif path.is_dir() and _is_skill_dir(agent_name, path):
+            skill_files.remove(path, _record_change)
         elif path.is_dir():
             shutil.rmtree(path)
             log("debug", f"[{agent_name}] Removed stale directory: {path.name}")
             _record_change("Removed", "stale files", path.name)
+    for folder in {Path(filepath).parent for filepath in stale}:
+        _remove_empty_dir(folder)
 
 
 def _remove_empty_dir(path: Path) -> None:
-    """Remove a directory when it exists and holds nothing.
+    """Remove a directory, but not a link to one, when it exists and holds nothing.
 
     Args:
         path: Directory to remove.
     """
-    if path.is_dir() and not any(path.iterdir()):
+    if path.is_dir() and not path.is_symlink() and not any(path.iterdir()):
         path.rmdir()
 
 
 def _remove_manifest_files(agent_name: str, files: list[str]) -> None:
     """Remove files that were installed for an agent.
+
+    The user's own files in a removed skill folder stay.
 
     Args:
         agent_name: Agent whose files to remove.
@@ -4384,7 +4183,10 @@ def _remove_manifest_files(agent_name: str, files: list[str]) -> None:
             path.unlink()
             log("info", f"[{agent_name}] Removed file: {path.name}")
         elif path.is_dir():
-            shutil.rmtree(path)
+            if _is_skill_dir(agent_name, path):
+                skill_files.remove(path, _record_change)
+            else:
+                shutil.rmtree(path)
             log("info", f"[{agent_name}] Removed directory: {path.name}")
 
 
@@ -4924,30 +4726,18 @@ def main(
         managed |= plugin_managed
         if (
             only is None
+            and trusted
             and InstallKind.STATUSLINE
             in (statusline_frontend := frontends.get(skill_agent)).install_paths
         ):
-            install_claude_statusline(
-                frontends.source_dir(root_dir, statusline_frontend) / "statusline.js",
-                statusline_frontend,
-            )
-        if frontends.get(skill_agent).supports(InstallKind.PLUGINS):
-            plugin_frontend = frontends.get(skill_agent)
-            managed |= _install_claude_mods(
-                plugin_frontend,
-                [
-                    frontends.source_dir(d, plugin_frontend) / "mods"
-                    for d in (root_dir, *overlay_dirs)
-                ],
-                dirs[skill_agent][InstallKind.PLUGINS.value],
-                set(previous_manifest.get(skill_agent, {}).get("files", [])),
-                frontends.source_dir(root_dir, Pi) / "extensions" / _SHARED_CORE_DIR,
-                managed,
-                build_features(plugin_frontend, [*overlay_dirs[::-1], root_dir])[
-                    "plugin_on"
-                ],
-            )
-        skill_owner.prune(skills_dir, managed, _record_change, only is None and trusted)
+            remove_claude_statusline(statusline_frontend)
+        skill_owner.prune(
+            skills_dir,
+            managed,
+            _record_change,
+            only is None and trusted,
+            skill_dirs,
+        )
         _check_unmanaged(skills_dir, managed, f"{skill_agent} skills", is_dir=True)
         installed_files[skill_agent].extend(
             str(skills_dir / s)
@@ -5091,7 +4881,16 @@ def main(
                     [root_dir, *overlay_dirs],
                     state.get("pi_seeded_keys") or {},
                     plugin_frontend,
+                    trusted=trusted,
                 )
+                if (
+                    trusted
+                    and WEB_PACKAGE in _npm_names(previous_packages) - wanted_names
+                ):
+                    disallow_web_package(
+                        _frontend_dir(plugin_frontend, InstallKind.SEED_SETTINGS)
+                        / "net-guard.json"
+                    )
             if plugin_name == _PI_FRONTEND:
                 seed_name = (
                     _pi_permission_config(_pi_agent_dir())
@@ -5131,8 +4930,6 @@ def main(
                     )
                 )
 
-    if _PI_FRONTEND in frozen_agents & set(targets):
-        _write_pi_fork_limits(dirs[_PI_FRONTEND]["agents"])
     for agents_target in [
         name
         for name in active_targets
@@ -5151,14 +4948,6 @@ def main(
             agents_dest = dirs[agents_target]["agents"]
             agent_dirs = _agent_source_dirs(root_dir, overlay_dirs, agents_target)
             target_skip_set = skip_by_agent.get(agents_target, frozenset())
-            if agents_target == _PI_FRONTEND:
-                tiers_path = agents_dest.parent / "pi-context" / "models.json"
-                if not pi_failed_sources:
-                    _write_pi_fork_tiers(tiers_path, root_dir, overlay_dirs, Pi)
-                installed_files[_PI_FRONTEND].append(str(tiers_path))
-                installed_files[_PI_FRONTEND].append(
-                    str(_write_pi_fork_limits(agents_dest))
-                )
             if agents_target == _PI_FRONTEND:
                 variants_path = agents_dest.parent / _ROLE_VARIANTS_FILE
                 if not pi_failed_sources or not variants_path.exists():
@@ -5238,7 +5027,7 @@ def main(
                         }
                         if name in held_bundles
                         else _install_pi_lead_rules(agent, rule_bundles[name])
-                    ) | {_write_pi_telemetry_spool(agent), _write_pi_prompt_lint(agent)}
+                    )
                 elif subdir == "rules":
                     installed = agent.install_rules(
                         shared_src,

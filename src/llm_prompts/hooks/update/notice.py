@@ -20,7 +20,6 @@ from cline_hooks.core.plugin import (
 from llm_prompts import home
 from llm_prompts.common.jsonfile import write_json_atomic, write_text_atomic
 from llm_prompts.hooks.update.pending import PendingChecks
-from llm_prompts.render.core.features import session_features
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
@@ -118,17 +117,7 @@ def is_subagent(kwargs: dict[str, object]) -> bool:
     return bool(_hooks_is_subagent(kwargs) or kwargs.get("agent_type"))
 
 
-def _advice(frontend: str) -> str:
-    return (
-        "Only a session already running needs a reload. A new session loads "
-        "them. Run reload_now at a safe point. With a large context, rewind or "
-        "compact_now first, as a reload breaks the prompt cache."
-        if "reload_now" in session_features(frontend)["tools"]
-        else "Start a new session to load them."
-    )
-
-
-def _describe(groups: dict[str, list[str]], frontend: str) -> str:
+def _describe(groups: dict[str, list[str]]) -> str:
     parts = []
     for group, names in sorted(groups.items()):
         shown = ", ".join(names[:_MAX_NAMES])
@@ -138,7 +127,7 @@ def _describe(groups: dict[str, list[str]], frontend: str) -> str:
     return (
         "[update] `fai-prompts update` changed installed files since this session "
         f"loaded them: {'; '.join(parts)}. This session still uses the old ones. "
-        + _advice(frontend)
+        "Start a new session to load them."
     )
 
 
@@ -186,16 +175,18 @@ def _told(
     """Return the note and user text for the updates after `seen`."""
     if seen < min(u["gen"] for u in updates) - 1:
         return (
-            "[update] `fai-prompts update` installed more updates since this "
-            "session loaded its files than this note can list. This session "
-            "still uses the old ones. " + _advice(frontend),
+            (
+                "[update] `fai-prompts update` installed more updates since this "
+                "session loaded its files than this note can list. This session "
+                "still uses the old ones. Start a new session to load them."
+            ),
             "",
         )
     groups, versions = _unseen(updates, seen, frontend)
     if not groups:
         return None
     return (
-        _describe({g: sorted(n) for g, n in groups.items()}, frontend),
+        _describe({g: sorted(n) for g, n in groups.items()}),
         "\n\n".join(versions),
     )
 

@@ -1,4 +1,0 @@
-{
-  "description": "Registers the hooks of each feature of the fai plugin. The header comment of each module under hooks/ describes its feature.",
-  "modules": ["./index.js"]
-}

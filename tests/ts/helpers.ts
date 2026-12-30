@@ -2,10 +2,9 @@
 import "./clean-env.ts";
 import fs from "node:fs";
 import os from "node:os";
-import { afterAll, afterEach, beforeAll, beforeEach, vi, type TestContext } from "vitest";
-import { dirname, join } from "node:path";
+import { afterEach, beforeEach, vi } from "vitest";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { stripVTControlCharacters } from "node:util";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
 process.env.PI_CONTEXT_STATE_DIR ??= join(process.env.TMPDIR!, "pi-context");
@@ -21,23 +20,6 @@ process.on("exit", () => {
 export function tempDir(prefix: string): string {
 	const dir = fs.mkdtempSync(join(os.tmpdir(), `${prefix}-`));
 	tempDirs.push(dir);
-	return dir;
-}
-
-/** A directory holding a no-op `fai-prompts` and a failing `systemd-run`, to put first on PATH so a finished fork does not start the real Python CLI with `eta build` and a fork starts without a real systemd scope. */
-export function noopLlmPrompts(dir: string): string {
-	const bin = join(dir, "bin");
-	fs.mkdirSync(bin);
-	fs.writeFileSync(join(bin, "fai-prompts"), "#!/bin/sh\n", { mode: 0o755 });
-	fs.writeFileSync(join(bin, "systemd-run"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
-	return bin;
-}
-
-/** A temp agent directory whose `pi-context/forks.json` holds `forks`. */
-export function forksAgentDir(forks: object = {}): string {
-	const dir = tempDir("agent");
-	fs.mkdirSync(join(dir, "pi-context"));
-	fs.writeFileSync(join(dir, "pi-context", "forks.json"), JSON.stringify(forks));
 	return dir;
 }
 
@@ -245,13 +227,6 @@ export async function loadExtension(name: string, options: LoadOptions = {}): Pr
 	};
 }
 
-/** The lines a widget renders at `width` with a theme that adds no colour and the reset codes stripped, for string-array and component widgets alike. */
-export function renderWidget(content: unknown, width = 80): string[] | undefined {
-	if (typeof content !== "function") return content as string[] | undefined;
-	const theme = { fg: (_color: string, text: string) => text, bold: (text: string) => text };
-	return content({ requestRender: () => {} }, theme).render(width).map(stripVTControlCharacters);
-}
-
 /** Restores the mocked modules; call from an `after` hook. */
 export function restoreMocks(): void {
 	for (const specifier of active) vi.doUnmock(specifier);
@@ -275,156 +250,4 @@ export function useEnv(vars: EnvVars | (() => EnvVars)): void {
 	let previous: EnvVars = {};
 	beforeEach(() => void (previous = applyEnv(typeof vars === "function" ? vars() : vars)));
 	afterEach(() => void applyEnv(previous));
-}
-
-export interface MemoryFs {
-	/** Every path under this directory is served from memory; other paths reach the real filesystem. */
-	root: string;
-	read(file: string): string;
-	write(file: string, text: string): void;
-	append(file: string, text: string): void;
-	/** Creates the directory and its parents; mtimeMs defaults to now. */
-	mkdir(dir: string, mtimeMs?: number): void;
-	touch(path: string, mtimeMs: number): void;
-	remove(path: string): void;
-}
-
-type Entry = { text?: string; mtimeMs: number; ctimeMs?: number };
-
-const MEMORY_ROOT = "/mem";
-
-/** Serves the paths under MemoryFs.root from memory for the tests in this file, starting each test empty. */
-export function useMemoryFs(): MemoryFs {
-	const entries = new Map<string, Entry>();
-	let writes = 0;
-	const mocks: { mockRestore(): void }[] = [];
-	const missing = (file: string) => Object.assign(new Error(`ENOENT: no such file or directory, '${file}'`), { code: "ENOENT" });
-	const file = (path: string) => {
-		const entry = entries.get(path);
-		if (entry?.text === undefined) throw missing(path);
-		return entry.text;
-	};
-	const mkdir = (dir: string, mtimeMs = Date.now()) => {
-		for (let at = dir; at.startsWith(`${MEMORY_ROOT}/`); at = dirname(at)) entries.set(at, { mtimeMs: at === dir ? mtimeMs : (entries.get(at)?.mtimeMs ?? mtimeMs) });
-	};
-	const write = (path: string, text: string) => {
-		mkdir(dirname(path));
-		entries.set(path, { text, mtimeMs: Date.now(), ctimeMs: ++writes });
-	};
-	const remove = (path: string) => {
-		for (const key of [...entries.keys()]) if (key === path || key.startsWith(`${path}/`)) entries.delete(key);
-	};
-	const list = (dir: string) => {
-		if (!entries.has(dir) && dir !== MEMORY_ROOT) throw missing(dir);
-		return [...entries.keys()].filter((key) => dirname(key) === dir).map((key) => key.slice(dir.length + 1));
-	};
-	const stat = (path: string, options?: { throwIfNoEntry?: boolean }) => {
-		const entry = entries.get(path);
-		if (!entry) {
-			if (options?.throwIfNoEntry === false) return undefined;
-			throw missing(path);
-		}
-		return { size: Buffer.byteLength(entry.text ?? ""), mtimeMs: entry.mtimeMs, ctimeMs: entry.ctimeMs, isDirectory: () => entry.text === undefined };
-	};
-	const fakes: Record<string, (...args: any[]) => unknown> = {
-		readFileSync: file,
-		writeFileSync: write,
-		readdirSync: list,
-		existsSync: (path: string) => entries.has(path),
-		statSync: stat,
-		mkdirSync: (dir: string) => void mkdir(dir),
-		rmSync: (path: string, options?: { force?: boolean }) => {
-			if (!entries.has(path) && !options?.force) throw missing(path);
-			remove(path);
-		},
-	};
-	const promiseFakes: Record<string, (...args: any[]) => unknown> = {
-		stat: async (path: string) => stat(path),
-		readFile: async (path: string) => file(path),
-		readdir: async (dir: string) => list(dir),
-		open: async (path: string) => ({
-			read: async (buffer: Buffer, offset: number, length: number, position: number) =>
-				void Buffer.from(file(path)).copy(buffer, offset, position, position + length),
-			close: async () => {},
-		}),
-	};
-	const intercept = (target: any, name: string, fake: (...args: any[]) => unknown) => {
-		const real = target[name].bind(target);
-		mocks.push(vi.spyOn(target, name).mockImplementation((path: unknown, ...args: unknown[]) => (typeof path === "string" && path.startsWith(`${MEMORY_ROOT}/`) ? fake(path, ...args) : real(path, ...args))));
-	};
-
-	beforeAll(() => {
-		for (const [name, fake] of Object.entries(fakes)) intercept(fs, name, fake);
-		for (const [name, fake] of Object.entries(promiseFakes)) intercept(fs.promises, name, fake);
-	});
-	beforeEach(() => entries.clear());
-	afterAll(() => mocks.forEach((context) => context.mockRestore()));
-
-	return {
-		root: MEMORY_ROOT,
-		read: file,
-		write,
-		append: (path, text) => write(path, (entries.get(path)?.text ?? "") + text),
-		mkdir,
-		touch: (path, mtimeMs) => void (entries.get(path)!.mtimeMs = mtimeMs),
-		remove,
-	};
-}
-
-export interface FakeEvents {
-	/** [event, payload] pairs passed to emit */
-	emitted: [string, unknown][];
-	on(event: string, handler: (payload: any) => void): () => void;
-	emit(event: string, payload?: unknown): void;
-}
-
-/** An event bus whose emit records the payload and calls the subscribed handlers. */
-export function makeEvents(): FakeEvents {
-	const listeners: Record<string, ((payload: any) => void)[]> = {};
-	const events: FakeEvents = {
-		emitted: [],
-		on: (event, handler) => {
-			(listeners[event] ??= []).push(handler);
-			return () => void (listeners[event] = listeners[event].filter((h) => h !== handler));
-		},
-		emit: (event, payload) => {
-			events.emitted.push([event, structuredClone(payload)]);
-			for (const handler of listeners[event] ?? []) handler(payload);
-		},
-	};
-	return events;
-}
-
-/** The provider/id model that integration tests run, from PI_CONTEXT_MODEL. */
-export function integrationModel(): string {
-	const model = process.env.PI_CONTEXT_MODEL;
-	if (!model) throw new Error("PI_CONTEXT_MODEL must name the model to run, as provider/id");
-	return model;
-}
-
-/** Polls `done` every 10ms and fails when it is still false after `ms`. */
-export async function eventually(done: () => boolean | Promise<boolean>, ms = 10_000): Promise<void> {
-	const deadline = Date.now() + ms;
-	while (!(await done())) {
-		if (Date.now() > deadline) throw new Error(`condition not reached within ${ms}ms`);
-		await new Promise((resolve) => setTimeout(resolve, 10));
-	}
-}
-
-/** Polls `read` until an entry matches, so an integration test can wait for a background fork to end. */
-export async function waitForEntry(read: () => any[], match: (entry: any) => boolean, timeoutMs = 300_000): Promise<any> {
-	const deadline = Date.now() + timeoutMs;
-	for (;;) {
-		const found = read().find(match);
-		if (found) return found;
-		if (Date.now() > deadline) throw new Error("timed out waiting for the fork's completion message");
-		await new Promise((resolve) => setTimeout(resolve, 20));
-	}
-}
-
-/** Creates a spy and restores it when the test ends. */
-export function spyFor<T extends { mockRestore(): void }>(t: TestContext, create: () => T): T {
-	const spy = create();
-	t.onTestFinished(() => spy.mockRestore());
-	return spy;
 }

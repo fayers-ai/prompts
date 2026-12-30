@@ -678,6 +678,34 @@ class TestBuildReport:
         assert report.startswith("## Prompt size report")
         assert "No base" in report
 
+    def test_a_base_that_does_not_render_still_reports_the_head_sizes(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        base = _prompts_tree(
+            tmp_path / "base", "own.md", '{% if has_fai_tool("gone") %}x{% endif %}'
+        )
+        head = _prompts_tree(tmp_path / "head", "own.md", "x" * 150)
+        monkeypatch.setattr(size_report, "_size_guard_roots", lambda: [head])
+
+        note, report = build_report(base).split("\n", 1)
+
+        assert "The base prompts do not render with this code" in note
+        assert "'gone'" in note
+        assert "| rules/own.md | rule_bytes |" in report
+        assert "| 151 |" in report
+
+    def test_a_head_that_does_not_render_fails(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        base = _prompts_tree(tmp_path / "base", "own.md", "x")
+        head = _prompts_tree(
+            tmp_path / "head", "own.md", '{% if has_fai_tool("gone") %}x{% endif %}'
+        )
+        monkeypatch.setattr(size_report, "_size_guard_roots", lambda: [head])
+
+        with pytest.raises(LookupError, match="gone"):
+            build_report(base)
+
     def test_measures_base_with_its_own_prompts_and_head_overlays(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

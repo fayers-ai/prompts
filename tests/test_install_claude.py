@@ -296,6 +296,23 @@ class TestClaudeInstallLayout:
         recorded = json.loads(manifest.read_text(encoding="utf-8"))["agents"]
         assert str(rules_dir / "llm-prompts.md") in recorded["claude-code"]["files"]
 
+    def test_update_from_v1_removes_its_status_line(self, claude_home: Path) -> None:
+        script = claude_home / ".claude" / "llm-prompts-statusline.js"
+        script.parent.mkdir()
+        script.write_text("// status line", encoding="utf-8")
+        settings = script.with_name("settings.json")
+        line = {"type": "command", "command": f"node {script}"}
+        settings.write_text(
+            json.dumps({"statusLine": line, "theme": "mine"}), encoding="utf-8"
+        )
+
+        install_main([ClaudeCode.name])
+
+        assert not script.exists()
+        installed = json.loads(settings.read_text(encoding="utf-8"))
+        assert "statusLine" not in installed
+        assert installed["theme"] == "mine"
+
 
 class TestClaudeSkillPrune:
     @pytest.mark.parametrize("trusted", [True, False])

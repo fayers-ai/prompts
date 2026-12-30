@@ -166,10 +166,8 @@ jobs:
         tests/benchmark/test_bench_tool_dirs.py
         tests/benchmark/test_bench_variant.py
         tests/guards/test_fails_closed.py
-        tests/handoff/test_install_hc.py
         tests/install/test_claude_env.py
         tests/test_config_edit.py
-        tests/test_full_read.py
         tests/test_home.py
         tests/test_install_agents.py
         tests/test_install_antigravity.py
@@ -177,11 +175,9 @@ jobs:
         tests/test_install_codex.py
         tests/test_install_opencode.py
         tests/test_jsonfile.py
-        tests/test_retrospective_extract.py
         tests/test_uninstall.py
         tests/update/test_lock_wait.py
         tests/update/test_old_layout.py
-        tests/watch/sources/test_github_pr.py
 
   uat:
     needs: tested-tree

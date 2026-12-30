@@ -11,7 +11,6 @@ import pytest
 from support.frontends import new_frontend
 
 from llm_prompts import frontends
-from llm_prompts.github.review.brief import VERDICT_FORMAT, brief
 from llm_prompts.install import main as install_main
 from llm_prompts.render.template import (
     render_template,
@@ -120,25 +119,3 @@ def test_install_renders_an_agent_specific_rule_with_the_frontend_name(
 
     rules = home / ".claude" / "rules" / "llm-prompts.md"
     assert rules.read_text(encoding="utf-8").count(f"agent={ClaudeCode.name}") == 2
-
-
-def test_brief_returns_loop_then_checks_then_verdict_format_with_no_vars_json(
-    tmp_path: Path,
-) -> None:
-    skills = tmp_path / "prompts" / "shared" / "skills" / "pr-review"
-    skills.mkdir(parents=True)
-    (skills / "review-loop.md").write_text("LOOP-TEXT\n", encoding="utf-8")
-    (skills / "SKILL.md").write_text(
-        "# Skill\n\n## Rules\n\n- MUST CHECK-TEXT\n\n## Other\n", encoding="utf-8"
-    )
-
-    with patch(
-        "llm_prompts.github.review.brief.prompts_dir", return_value=tmp_path / "prompts"
-    ):
-        text = brief(tmp_path / "checkout")
-
-    assert (
-        text.index("LOOP-TEXT")
-        < text.index("MUST CHECK-TEXT")
-        < text.index(VERDICT_FORMAT)
-    )

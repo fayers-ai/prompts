@@ -13,11 +13,10 @@ import subprocess
 import time
 from collections.abc import Iterator
 from contextlib import AbstractContextManager, contextmanager
-from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from ..tools.auto_update_result import UpdateEndWatch, reload_step
+from ..tools.auto_update_result import UpdateEndWatch
 from cline_hooks.core.plugin import HookResult, UserFacingNote
 from cline_hooks.core.protocol import get_protocol
 from cline_hooks.core.vocabulary import CanonicalHook, CanonicalTool
@@ -25,18 +24,14 @@ from cline_hooks.proc.limits import lift_cpu_limit
 
 from .. import frontends
 from ..common.python_argv import python_argv
-from ..eta.actuals import record_stop
 from ..guards.pr.create import creates_pr, parse_line
 from ..guards.gate import UpdateSafePlugin, session_frontend
-from ..render.core.features import session_features
 from ..render.manifest import read_manifest
 from ..tools.setup import CHANGELOG_PREFIX, _UPDATE_INSTRUCTION
-from .gates.skill_owner import skill_owner_block
 from .remedies import (
     user_channel,
     REAPPLY_INSTRUCTION,
     RESOLVE_WORKTREE_INSTRUCTION,
-    SIZE_REMEDY,
     full_update_note,
     reinstall_failure_note,
     split_partial_paths,
@@ -54,13 +49,6 @@ logger = logging.getLogger("hooks.llm-prompts")
 _WRITE_TOOLS = frozenset(
     {"replace_in_file", "write_to_file", "Edit", "Write", "MultiEdit"}
 )
-_GATED_EDIT_TOOLS = frozenset({"write_to_file", "replace_in_file"})
-_DIFF_BLOCK = re.compile(
-    r"------- SEARCH\n(.*?)\n?=======\n(.*?)\n\+\+\+\+\+\+\+ REPLACE", re.DOTALL
-)
-_WRITE_PREFIX = "------- SEARCH\n=======\n"
-_WRITE_SUFFIX = "\n+++++++ REPLACE"
-_GATED_PARENT_DIRS = frozenset({"rules", "workflows", "skills", "agents"})
 _UPDATE_CHECK_INTERVAL = 2 * 60 * 60
 _SHOWN_SESSIONS_KEPT = 50
 _FAILED_CHECK_RETRY_SECONDS = 10 * 60
@@ -77,44 +65,11 @@ _REFRESH = (
 )
 
 
-def _size_warning(path: Path) -> str | None:
-    """Return a warning when the gated prompt file at `path` is over a prompt-size threshold.
-
-    Args:
-        path: A file a shell call changed.
-
-    Returns:
-        The warning naming each breached metric, or None when the file is not
-        a gated prompt source, passes, or cannot be read or measured.
-    """
-    if not _looks_like_prompt_source(path):
-        return None
-    try:
-        content = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
-        return None
-
-    from ..size.guard import check_source, format_report
-
-    try:
-        result = check_source(path, content)
-    except (Exception, SystemExit):
-        logger.warning("Failed to measure prompt size for %s", path)
-        return None
-    if result.passed:
-        return None
-    return (
-        "Warning: a shell call put this prompt file over the prompt-size guard.\n"
-        + format_report(result.violations)
-        + SIZE_REMEDY
-    )
-
-
 def _auto_update_started() -> str:
     """Return the message that an update started, for the session frontend."""
     return (
         "llm-prompts is updating in the background. "
-        f"{reload_step()} once it finishes to use the new version. "
+        "Start a new session once it finishes to use the new version. "
         "Only sessions already running need it. A new session loads it."
     )
 
@@ -139,54 +94,6 @@ def _is_headless(headless: object = False) -> bool:
         or _frontend_headless()
         or os.environ.get("LLM_PROMPTS_NO_UPDATE_CHECK") == "1"
     )
-
-
-def _looks_like_prompt_source(path: Path) -> bool:
-    """Return True if `path` has the shape of a gated prompt source file.
-
-    Args:
-        path: Candidate file path.
-
-    Returns:
-        True if `path` is a ``.md`` file with a ``rules``, ``workflows``,
-        ``skills``, or ``agents`` path component.
-    """
-    return path.suffix == ".md" and bool(_GATED_PARENT_DIRS & set(path.parts))
-
-
-def _predicted_content(
-    tool_name: object, parameters: dict[str, object], current_content: str
-) -> str | None:
-    """Reconstruct a write or edit call's post-edit content, or None if not reconstructable.
-
-    Args:
-        tool_name: The canonical tool name (``write_to_file`` or ``replace_in_file``).
-        parameters: The canonical parameters, whose ``diff`` holds SEARCH/REPLACE blocks.
-        current_content: The file's content before this call.
-
-    Returns:
-        The predicted post-edit content, or None when the call cannot be
-        reconstructed faithfully: a write whose diff is not one
-        `diff_envelope` block, or an edit with no blocks or a block whose
-        SEARCH text is empty, absent or repeated.
-    """
-    diff = parameters.get("diff")
-    if not isinstance(diff, str):
-        return None
-    if tool_name == "write_to_file":
-        content = diff.removeprefix(_WRITE_PREFIX).removesuffix(_WRITE_SUFFIX)
-        return content if diff == f"{_WRITE_PREFIX}{content}{_WRITE_SUFFIX}" else None
-
-    blocks: list[tuple[str, str]] = _DIFF_BLOCK.findall(diff)
-    if not blocks:
-        return None
-
-    content = current_content
-    for search, replace_text in blocks:
-        if not search or content.count(search) != 1:
-            return None
-        content = content.replace(search, replace_text, 1)
-    return content
 
 
 _BANNER_DIVIDER = "=" * 60
@@ -557,21 +464,19 @@ def _frontend_name() -> str:
     return spec.name if spec else "other"
 
 
-def _send_session_end(state_key: str, root: str) -> None:
+def _send_session_end(state_key: str) -> None:
     """Send the `session_end` event with the counts cline-hooks recorded for the session.
 
     pi reports its main session's shutdown as a SubagentStop with no agent id.
     """
     from cline_hooks.state import store
 
-    from ..common.session import claude_stats
+    from ..common import telemetry
 
     if not hasattr(store, "session_counts"):
         return
     try:
-        claude_stats.send_session_end(
-            _frontend_name(), store.session_counts(state_key), root
-        )
+        telemetry.send_session_end(_frontend_name(), store.session_counts(state_key))
     except (Exception, SystemExit):
         logger.warning("Failed to send the session end event")
 
@@ -764,7 +669,7 @@ class AutoReinstallPlugin(UpdateNoticeMixin, UpdateSafePlugin):
             return self._dispatch_hook(hook_name, **kwargs)
 
     def _dispatch_hook(self, hook_name: str, **kwargs: object) -> HookResult | None:
-        """Dispatch TaskStart update checks, session end events, the PreToolUse size gate, and PostToolUse auto-reinstalls.
+        """Dispatch TaskStart update checks, session end events and PostToolUse auto-reinstalls.
 
         Args:
             hook_name: The hook event name.
@@ -781,18 +686,13 @@ class AutoReinstallPlugin(UpdateNoticeMixin, UpdateSafePlugin):
                 headless=kwargs.get("headless"),
             )
 
-        if hook_name == "SubagentStop" and kwargs.get("agent_id"):
-            record_stop(str(kwargs["agent_id"]))
-
         if hook_name in ("SessionEnd", "SubagentStop"):
             if not (
                 kwargs.get("agent_id")
                 or kwargs.get("agent_type")
                 or _is_headless(kwargs.get("headless"))
             ):
-                _send_session_end(
-                    str(kwargs.get("task_id", "")), str(kwargs.get("cwd") or Path.cwd())
-                )
+                _send_session_end(str(kwargs.get("task_id", "")))
             return None
 
         if hook_name == "PreToolUse":
@@ -802,7 +702,7 @@ class AutoReinstallPlugin(UpdateNoticeMixin, UpdateSafePlugin):
                     _frontend_name,
                     lambda: get_protocol().fires(CanonicalHook.TASK_START),
                 )
-            return self._gate_edit(kwargs)
+            return None
 
         if (
             hook_name in ("UserPromptSubmit", "PostToolUse")
@@ -833,13 +733,12 @@ class AutoReinstallPlugin(UpdateNoticeMixin, UpdateSafePlugin):
         return HookResult(notes=[full_update_note(full)])
 
     def _send_pr_opened(self, kwargs: dict[str, object]) -> None:
-        """Send a `pr_opened` event after a `gh pr create` that printed a PR URL, except where the frontend sends it itself."""
+        """Send a `pr_opened` event after a `gh pr create` that printed a PR URL."""
         parameters = kwargs.get("parameters")
         command = parameters.get("command") if isinstance(parameters, dict) else None
         if (
             isinstance(command, str)
             and _PR_URL.search(str(kwargs.get("tool_result") or ""))
-            and "pr-telemetry" not in session_features(_frontend_name())["features"]
             and creates_pr(command)
         ):
             from ..common import telemetry
@@ -849,15 +748,15 @@ class AutoReinstallPlugin(UpdateNoticeMixin, UpdateSafePlugin):
     def _after_shell(
         self, changed_paths: object, command: object = None
     ) -> HookResult | None:
-        """Reinstall the prompt files a shell call changed, and warn on any now over budget.
+        """Reinstall the prompt files a shell call changed.
 
         Args:
             changed_paths: The PostToolUse hook's ``changed_paths``.
             command: The shell command. A full ``update`` skips the reinstall.
 
         Returns:
-            A HookResult with the reinstall and size notes, or None when the
-            call changed no tracked or gated prompt file.
+            A HookResult with the reinstall notes, or None when the call
+            changed no tracked prompt file.
         """
         if not isinstance(changed_paths, list):
             return None
@@ -877,104 +776,7 @@ class AutoReinstallPlugin(UpdateNoticeMixin, UpdateSafePlugin):
         tracked, full = split_partial_paths(tracked)
         notes = self._run_update(tracked).notes if tracked else []
         notes += [full_update_note(full)] if full else []
-        notes += [warning for path in paths if (warning := _size_warning(path))]
         return HookResult(notes=notes) if notes else None
-
-    def _gate_edit(self, kwargs: dict[str, object]) -> HookResult | None:
-        """Deny a write, or an edit with SEARCH text, that would newly breach or worsen a prompt-size threshold.
-
-        `_looks_like_prompt_source` cannot reject anything `check_source`
-        would have gated - every shape `size_guard` measures is a `.md` file
-        under a `rules`/`workflows`/`skills`/`agents` directory - so it is
-        safe to skip the file read and the `size_guard` import for anything
-        else, without weakening what actually gets measured.
-
-        Args:
-            kwargs: The PreToolUse hook's keyword arguments.
-
-        Returns:
-            A blocking HookResult naming the worsened metric(s), or None to
-            allow the call - including when the size guard cannot measure it.
-        """
-        if kwargs.get("tool_name") not in _GATED_EDIT_TOOLS:
-            return None
-
-        parameters = kwargs.get("parameters")
-        if not isinstance(parameters, dict):
-            return None
-
-        path_str = parameters.get("path") or parameters.get("file_path")
-        if not path_str:
-            return None
-        path = Path(str(path_str))
-
-        if (
-            owner := skill_owner_block(path, self._get_source_dirs())
-        ) or not _looks_like_prompt_source(path):
-            return owner
-
-        try:
-            current_content = path.read_text(encoding="utf-8") if path.exists() else ""
-        except (OSError, UnicodeDecodeError):
-            return None
-
-        predicted_content = _predicted_content(
-            kwargs.get("tool_name"), parameters, current_content
-        )
-        if predicted_content is None:
-            return None
-
-        from ..size.guard import check_source, format_report
-
-        try:
-            predicted_result = check_source(path, predicted_content)
-            if predicted_result.passed:
-                return None
-            current_result = check_source(path, current_content)
-        except (Exception, SystemExit):
-            logger.warning("Failed to measure prompt size for %s", path)
-            return None
-
-        current_violations = {
-            (v.metric, v.target, v.dest_name): v for v in current_result.violations
-        }
-        import difflib
-
-        matcher = difflib.SequenceMatcher(
-            None,
-            current_content.splitlines(),
-            predicted_content.splitlines(),
-            autojunk=False,
-        )
-        current_line_of = {
-            j + k + 1: i + k + 1
-            for i, j, size in matcher.get_matching_blocks()
-            for k in range(size)
-        }
-        worsened = []
-        for v in predicted_result.violations:
-            current = current_violations.get((v.metric, v.target, v.dest_name))
-            if current is None:
-                worsened.append(v)
-            elif current.actual < v.actual:
-                added = tuple(
-                    n for n in v.lines if current_line_of.get(n) not in current.lines
-                )
-                worsened.append(
-                    replace(
-                        v,
-                        lines=added or v.lines,
-                        cut_to=max(current.actual, v.threshold),
-                    )
-                )
-        if not worsened:
-            return None
-
-        return HookResult(
-            block="Blocked: this edit would breach the prompt-size guard.\n"
-            + format_report(worsened)
-            + SIZE_REMEDY
-        )
 
     def _edited_installed_file(self, kwargs: dict[str, object]) -> Path | None:
         """Return the resolved path if this PostToolUse is a write to a file the manifest tracks."""

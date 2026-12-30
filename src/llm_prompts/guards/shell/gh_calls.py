@@ -225,22 +225,3 @@ def node_repo(node_id: str) -> str | None:
     if out is None:
         return None
     return out if "/" in out else ""
-
-
-def write_repos(words: list[str], cwd: str) -> list[str]:
-    """Return the repos a `gh` write aims at.
-
-    A GraphQL mutation aims at the repos of its literal node IDs, else at the
-    checkout. Any other write aims at its repo, else at the checkout.
-
-    Returns:
-        The repos, or an empty list for a call that is no write or has no repo.
-    """
-    if not writes(words):
-        return []
-    if "graphql" in command(words):
-        repos = [r for node_id in node_ids(words) or [] if (r := node_repo(node_id))]
-        if repos:
-            return repos
-    found = repo(words) or checkout_repo(cwd)
-    return [found] if found else []

@@ -18,6 +18,7 @@ from llm_prompts.common.console import log
 from llm_prompts.home import tilde
 from llm_prompts.install.pi_shadow import nearest_pi_version, repoint_shadowing_pi
 from llm_prompts.render.template import _read_text, clear_read_cache
+from llm_prompts.tools.repos import repo_url
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -192,6 +193,6 @@ def _sync_pi_version(sources: Iterable[str]) -> None:
     else:
         message = (
             f"pi {installed} is newer than tested {pinned} - if extensions break, "
-            "report it with the llm-prompts skill (report-issue.md)"
+            f"report it at {repo_url('llm-prompts')}/issues"
         )
     print(paint(f"[fai-prompts] {message}", "grey"), file=sys.stderr)

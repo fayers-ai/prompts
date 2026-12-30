@@ -34,11 +34,7 @@ _EXCEPTION_CONTEXT = (
     *("command", "run_id", "flags", "agents", "outcome", "duration_s"),
     *("os", "python", "schema"),
 )
-_GITHUB_REQUEST = "llm_prompts.github.api.request"
-_SERVICES = {
-    "llm_prompts.render.mcp._post": "mcp",
-    _GITHUB_REQUEST: _GITHUB_REQUEST.split(".")[1],
-}
+_SERVICES = {"llm_prompts.render.mcp._post": "mcp"}
 _NOTICE = (
     "llm-prompts sends anonymous usage telemetry after each command. "
     "Nothing is sent on this run. To opt out, run "
@@ -48,23 +44,11 @@ _NOTICE = (
 )
 
 _PUBLIC_PI_PACKAGES = (
-    "@aliou/pi-processes",
     "@earendil-works/pi-coding-agent",
     "@gotgenes/pi-permission-system",
-    "pi-ask-user",
-    "pi-cache-insight",
-    "pi-compact-tools",
-    "pi-context-usage",
-    "pi-notify",
-    "pi-web-access",
-    "pi-zentui",
 )
 _SESSION_ROLES = ("main", "reader", "writer", "team")
-_PR_OPENED_VIA = ("contribute", "gh")
-_FORK_MODES = ("main", "warm", "cold", "from", "resume")
-_ROLES = "|".join((*(r for r in _SESSION_ROLES if r != "main"), "other"))
-_FORK_SUFFIXES = ("cold", "from")
-_KEPT_FORK = "kept"
+_PR_OPENED_VIA = ("gh",)
 _BUILT_IN_SUBAGENTS = (
     "general-purpose",
     "Plan",
@@ -73,18 +57,7 @@ _BUILT_IN_SUBAGENTS = (
     "claude-code-guide",
     "Explore",
 )
-_AGENT_CODE = re.compile(
-    rf"fork:({_ROLES}){''.join(f'(:{s})?' for s in _FORK_SUFFIXES)}"
-    rf"|fork_resume:({_ROLES}|{_KEPT_FORK})|spawn_agent|{'|'.join(_BUILT_IN_SUBAGENTS)}"
-)
-_CONTRIBUTE_SUBCOMMANDS = (
-    "list",
-    "sync",
-    "ready",
-    "update",
-    "check-body",
-    "prune-unrecorded",
-)
+_AGENT_CODES = ("spawn_agent", *_BUILT_IN_SUBAGENTS)
 _SESSION_START_SOURCES = {
     **dict.fromkeys(("", "startup", "new", "clear"), "fresh"),
     "resume": "resume",
@@ -92,21 +65,14 @@ _SESSION_START_SOURCES = {
 }
 
 
-SESSION_START_ENV = "LLM_PROMPTS_SESSION_START_MS"
-
-
-def _workflow_event(event: str, properties: dict[str, Any]) -> dict[str, Any]:
-    """Return ``event`` with ``properties``, the tool versions and platform fields."""
+def _send_workflow(event: str, properties: dict[str, Any]) -> None:
+    """Send ``event`` with ``properties``, the tool versions and platform fields, unless telemetry is off."""
+    if (install_id := telemetry_core.active_install_id()) is None:
+        return
     versions = telemetry_core.versions(read_config())
     properties |= {name.replace("-", "_"): v for name, v in versions.items()}
     properties |= telemetry_core.context(2)
-    return {"event": event, "properties": properties}
-
-
-def _send_workflow(event: str, properties: dict[str, Any]) -> None:
-    """Send ``event`` with ``properties``, the tool versions and platform fields, unless telemetry is off."""
-    if (install_id := telemetry_core.active_install_id()) is not None:
-        telemetry_core.send(_workflow_event(event, properties), install_id)
+    telemetry_core.send({"event": event, "properties": properties}, install_id)
 
 
 def _trigger(command: str, flags: list[str], caller: str | None) -> str:
@@ -126,104 +92,20 @@ def _role_and_tier(role: str, model: str) -> dict[str, str]:
     }
 
 
-def send_session(
-    stats: dict[str, Any] | None = None, spooled: str | None = None
-) -> None:
-    """Send one pi session's numbers or its opened PR unless telemetry is off, or flush the spool.
-
-    Args:
-        stats: The session's role, model and totals, ``{"event": "pr_opened", "model": ...}``,
-            or None to only flush. Any other event is ignored.
-        spooled: The uuid of the event the caller spooled. A dev run deletes it unsent.
-    """
-    if spooled and telemetry_core.dev_run():
-        telemetry_core.drop_spooled(spooled)
-    if stats is None:
-        telemetry_core.flush()
-    elif stats.get("event") == "pr_opened":
-        send_pr_opened(str(stats.get("via")), str(stats.get("model") or ""))
-    elif "event" not in stats:
-        _send_workflow("pi_session", _session_properties(stats))
-
-
-def session_event(stats: dict[str, Any]) -> dict[str, Any]:
-    """Return the `pi_session` event of one pi session's stats, as the session-telemetry pi extension spools them."""
-    return _workflow_event("pi_session", _session_properties(stats))
-
-
-def _session_properties(stats: dict[str, Any]) -> dict[str, Any]:
-    """Return a pi session's role, model tier and numbers."""
-    calls = int(stats["calls"])
-    cost = float(stats["cost"])
-    context = int(stats["context"])
-    wall_ms = float(stats["wallMs"])
-    return {
-        **({"$session_id": sid} if (sid := stats.get("sessionId")) else {}),
-        **_role_and_tier(stats["role"], str(stats["model"])),
-        "fork_mode": mode
-        if (mode := stats.get("forkMode")) in _FORK_MODES
-        else "other",
-        "calls": calls,
-        "cost": round(cost, 4),
-        "cost_per_call": round(cost / calls, 4) if calls else None,
-        "context_avg": round(context / calls) if calls else None,
-        "context_peak": int(stats["peak"]),
-        "cache_read_share": round(int(stats["cacheRead"]) / context, 3)
-        if context
-        else None,
-        "compactions": int(stats["compactions"]),
-        "wall_s": round(wall_ms / 1000, 1),
-    }
-
-
-def send_pr_opened(via: str, model: str | None = None) -> None:
-    """Send a `pr_opened` event with how the PR was opened, the time since the pi session started, its role and model tier.
+def send_pr_opened(via: str) -> None:
+    """Send a `pr_opened` event with how the PR was opened, its role and model tier.
 
     Args:
         via: One of `_PR_OPENED_VIA`, else "other".
-        model: The session's model, or None to read it from ``PI_MODEL``.
     """
-    started = os.environ.get(SESSION_START_ENV, "")
     _send_workflow(
         "pr_opened",
         {
             **_role_and_tier(
                 os.environ.get("PI_CONTEXT_ROLE", "main"),
-                model or os.environ.get("PI_MODEL", ""),
+                os.environ.get("PI_MODEL", ""),
             ),
             "via": via if via in _PR_OPENED_VIA else "other",
-            "time_to_pr_s": round(time.time() - int(started) / 1000)
-            if started.isdigit()
-            else None,
-        },
-    )
-
-
-def send_pr_review(
-    *,
-    rounds: int,
-    clean: bool,
-    deferred: int,
-    wall_s: float,
-    round_s: list[float],
-) -> None:
-    """Send a `pr_review` event for a finished review loop.
-
-    Args:
-        rounds: The fix rounds the loop ran.
-        clean: Whether the last review came back CLEAN.
-        deferred: The findings the last review deferred.
-        wall_s: The seconds the whole loop took.
-        round_s: The seconds each loop round took, review and fix together.
-    """
-    _send_workflow(
-        "pr_review",
-        {
-            "rounds": rounds,
-            "end": "clean" if clean else "escalated",
-            "deferred": deferred,
-            "wall_s": round(wall_s, 1),
-            "round_s": [round(seconds, 1) for seconds in round_s],
         },
     )
 
@@ -321,7 +203,7 @@ def send_session_end(frontend: str, counts: dict[str, dict[str, int]]) -> None:
     prompts, plugins = _public_names()
 
     def public_key(kind: str, name: str) -> str:
-        if kind == "agents" and _AGENT_CODE.fullmatch(name):
+        if kind == "agents" and name in _AGENT_CODES:
             return name
         if kind in ("blocks", "plugins"):
             return name if name.partition(":")[0] in plugins else "other"
@@ -380,7 +262,6 @@ class Run(AbstractContextManager["Run"]):
         self.error_kind: str | None = None
         self.failure: dict[str, Any] = {}
         self.components: list[dict[str, Any]] | None = None
-        self.subcommand: str | None = None
         self._installed_version = installed_version
         self._begun: dict[str, Any] | None = None
 
@@ -540,12 +421,6 @@ class Run(AbstractContextManager["Run"]):
             and telemetry_core.scrub(detail, config),
             "size_guard_files": self.failure.get("size_guard_files"),
             "failed_env": self.failure.get("failed_env"),
-            "subcommand": self.subcommand
-            and (
-                self.subcommand
-                if self.subcommand in _CONTRIBUTE_SUBCOMMANDS
-                else "other"
-            ),
             "duration_s": round(time.time() - begun["started_at"], 1),
             **telemetry_core.context(2),
         }

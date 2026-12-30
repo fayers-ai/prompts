@@ -1,2 +1,0 @@
-- MUST follow `{{SKILL_DIR}}/issue-rules.md` for content, label and success criteria. Search for related issues first and link them.
-- MUST NOT paste secrets, tokens, private paths or other private info.

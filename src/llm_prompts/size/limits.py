@@ -114,56 +114,6 @@ AGENT_BASE_DESCRIPTION_MAX_CHARS = FINALS[AGENT_DESCRIPTION_CHARS] - len(
 
 
 @dataclass(frozen=True)
-class ScheduleStep:
-    """One step of a metric's per-file descent schedule.
-
-    Args:
-        name: Step identifier (e.g. ``"W2"``, ``"S1"``, ``"D1"``).
-        threshold: Ceiling enforced on every name in ``files`` while this step
-            is the schedule's active step.
-        files: Destination filenames/skill names this step gates. A name can
-            appear in more than one step - some artifacts need several
-            successive cuts to reach the metric's final threshold.
-    """
-
-    name: str
-    threshold: int
-    files: frozenset[str]
-
-
-@dataclass(frozen=True)
-class Schedule:
-    """An ordered per-file descent schedule for one metric.
-
-    Args:
-        steps: Steps in the order they are meant to be worked through.
-        active_step: Name of the step currently enforced, or ``None`` before
-            the schedule is engaged. A name the schedule would otherwise gate
-            falls back to the metric's final until its step becomes active.
-    """
-
-    steps: tuple[ScheduleStep, ...]
-    active_step: str | None = None
-
-    def active_threshold_for(self, name: str) -> int | None:
-        """Return the active step's threshold if it gates ``name``.
-
-        Args:
-            name: Destination filename or skill name to check.
-
-        Returns:
-            The active step's threshold, or None if the schedule has not been
-            engaged, or its active step does not gate this name.
-        """
-        if self.active_step is None:
-            return None
-        for step in self.steps:
-            if step.name == self.active_step:
-                return step.threshold if name in step.files else None
-        return None
-
-
-@dataclass(frozen=True)
 class CollectionStep:
     """One step of the per-target collection-bytes schedule (M8).
 
@@ -181,12 +131,12 @@ class CollectionStep:
 class CollectionSchedule:
     """Hand-set per-target collection-byte descent schedule.
 
-    Unlike the per-file schedules, collection_bytes has no `final` to fall back
-    on - `FINALS` records the terminal step's target, not a ceiling in force -
-    so the active step is always the whole ceiling rather than an optional
-    tightening on top of one. The total is computable from sources alone; its
-    value depends on which roots are scanned, so this repo's own test suite
-    measures a smaller collection than an install that discovers overlays.
+    collection_bytes has no `final` to fall back on - `FINALS` records the
+    terminal step's target, not a ceiling in force - so the active step is
+    always the whole ceiling rather than an optional tightening on top of one.
+    The total is computable from sources alone; its value depends on which
+    roots are scanned, so this repo's own test suite measures a smaller
+    collection than an install that discovers overlays.
 
     Args:
         steps: Steps in the order they are meant to be worked through.
@@ -210,127 +160,6 @@ class CollectionSchedule:
                 return step.threshold
         raise KeyError(self.active_step)
 
-
-# Per-file schedules. Membership was computed by rendering/substituting each
-# artifact and comparing against the step's threshold; a name appears in every
-# step whose threshold it currently exceeds, so artifacts needing several
-# successive cuts (e.g. memory.md, coding.md) appear in more than one step.
-# `active_step` stays None until a metric's gated files are compressed and
-# verified; rule_lines and rule_bytes have their W2 step engaged, the rest do not.
-SCHEDULES: dict[str, Schedule] = {
-    RULE_LINES: Schedule(
-        steps=(ScheduleStep("W2", 200, frozenset({"memory.md"})),),
-        active_step="W2",
-    ),
-    RULE_BYTES: Schedule(
-        steps=(
-            ScheduleStep("W2", 13_000, frozenset({"agent-teams.md", "memory.md"})),
-            ScheduleStep(
-                "W3",
-                9_500,
-                frozenset(
-                    {
-                        "agent-teams.md",
-                        "memory.md",
-                        "planning.md",
-                        "delegation.md",
-                        "coding.md",
-                    }
-                ),
-            ),
-            ScheduleStep(
-                "W4",
-                5_000,
-                frozenset(
-                    {
-                        "agent-teams.md",
-                        "memory.md",
-                        "planning.md",
-                        "delegation.md",
-                        "coding.md",
-                    }
-                ),
-            ),
-        ),
-        active_step="W4",
-    ),
-    SKILL_BODY_BYTES: Schedule(
-        steps=(
-            ScheduleStep("S2", 8_000, frozenset({"tidy-code"})),
-            ScheduleStep(
-                "S3",
-                6_000,
-                frozenset({"tidy-code", "git-usage", "session-start"}),
-            ),
-            ScheduleStep(
-                "S4",
-                5_000,
-                frozenset(
-                    {
-                        "tidy-code",
-                        "git-usage",
-                        "session-start",
-                        "handoff",
-                        "session-end",
-                    }
-                ),
-            ),
-        ),
-    ),
-    SKILL_DESCRIPTION_CHARS: Schedule(
-        steps=(
-            ScheduleStep("D1", 260, frozenset({"handoff", "ask-codex"})),
-            ScheduleStep(
-                "D2",
-                230,
-                frozenset({"handoff", "ask-codex", "pickup"}),
-            ),
-            ScheduleStep(
-                "D3",
-                205,
-                frozenset(
-                    {
-                        "handoff",
-                        "ask-codex",
-                        "pickup",
-                        "todos",
-                        "tidy-code",
-                        "tdd",
-                    }
-                ),
-            ),
-            ScheduleStep(
-                "D4",
-                200,
-                frozenset(
-                    {
-                        "handoff",
-                        "ask-codex",
-                        "pickup",
-                        "todos",
-                        "tidy-code",
-                        "tdd",
-                    }
-                ),
-            ),
-        ),
-    ),
-    AGENT_DESCRIPTION_CHARS: Schedule(
-        steps=(
-            ScheduleStep(
-                "D1",
-                200,
-                frozenset(
-                    {
-                        "surveyor-sonnet-medium.md",
-                        "surveyor-sonnet-high.md",
-                        "surveyor-sonnet-low.md",
-                    }
-                ),
-            ),
-        ),
-    ),
-}
 
 COLLECTION_SCHEDULE = CollectionSchedule(
     steps=(

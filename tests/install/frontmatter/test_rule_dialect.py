@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-import shutil
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
@@ -13,6 +11,7 @@ from fai_core.definitions.ai.frontends.kiro import Kiro
 from fai_core.definitions.ai.frontends.pi import Pi
 import pytest
 from support.frontends import new_frontend
+from support.install.core_tree import write_tree
 
 from llm_prompts.install import (
     _linked_content,
@@ -21,28 +20,48 @@ from llm_prompts.install import (
 from llm_prompts.size.collection import _skill_bytes
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from fai_core import Frontend
 
 pytestmark = pytest.mark.usefixtures("bare_tree")
 
-_RULES = Path(__file__).parents[3] / "src/llm_prompts/prompts/shared/rules"
 _SHELL_RULE = "coding-shell.md"
 _SOURCES_RULE = "000-rule-sources.md"
 _SHELL_BLOCK = (
     "---\ninclusion: fileMatch\n"
     "fileMatchPattern: ['**/*.sh', '**/*.bash', '**/*.zsh']\n---\n"
 )
+_RULES = {
+    _SHELL_RULE: (
+        "---\n"
+        "description: Shell-specific coding guidelines\n"
+        "inclusion: fileMatch\n"
+        "soft_paths: '**/*.sh, **/*.bash, **/*.zsh'\n"
+        "roles: lead\n"
+        "---\n"
+        "\n"
+        "# Shell coding guidelines\n"
+    ),
+    _SOURCES_RULE: (
+        "---\n"
+        "roles: lead\n"
+        "paths: '**/prompts/**/*, **/.claude/rules/*.md, **/.claude/skills/**/*, "
+        "**/llm-prompts/config.toml'\n"
+        "inclusion: manual\n"
+        "---\n"
+        "\n"
+        "# Rule Sources\n"
+    ),
+}
 
 
 def _install(tmp_path: Path, frontend: type[Frontend]) -> Path:
-    """Install the shipped shell and rule-sources rules into a fake home."""
+    """Install synthetic shell and rule-sources rules into a fake home."""
     home = tmp_path / frontend.name / "home"
     home.mkdir(parents=True)
     overlay = tmp_path / "overlay"
-    rules = overlay / "shared" / "rules"
-    rules.mkdir(parents=True, exist_ok=True)
-    for name in (_SHELL_RULE, _SOURCES_RULE):
-        shutil.copy(_RULES / name, rules / name)
+    write_tree(overlay / "shared" / "rules", _RULES)
     with (
         patch(
             "llm_prompts.render.manifest.manifest_path",

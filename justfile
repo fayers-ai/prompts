@@ -48,7 +48,7 @@ _static: type-check type-check-ts test-scripts _static-core duplicates ts-duplic
 [parallel]
 _static-affected: test-scripts _static-core ts-lint _static-py-affected _static-ts-affected
 
-_static-core: check name-check validate-mods dead-code ascii-code file-length folder-limit
+_static-core: check name-check dead-code ascii-code file-length
 
 # Run mypy and pylint duplicate-code only when a Python file changed.
 [script('bash')]
@@ -88,10 +88,6 @@ ts-duplicates: _pnpm
 # Fail on a new source file since the merge base with origin/main that is over cline-hooks' MAX_FILE_LINES, or a changed one that grew past 10% over it.
 file-length: _uv
     {{quiet}} uv run python -m cline_hooks.quality.file_length
-
-# Fail where a file this branch adds takes a folder to the file limit, as the push check does.
-folder-limit: _uv
-    {{quiet}} uv run python -m llm_prompts.guards.folders.check
 
 # Lint the pi extensions. _pnpm installs first, so pnpm exec does not reinstall while other checks run.
 ts-lint: _pnpm
@@ -146,26 +142,13 @@ test-ts min_runs='1' *filters='': _pnpm _uv
     TS_TEST_CASE_TIMEOUT_MS={{ts_test_case_timeout_ms}} MIN_ACTIVE_RUNS={{min_runs}} NODE_OPTIONS=--max-old-space-size={{ts_test_heap_mb}} TEST_CORES={{test_cores}} {{slot}} {{low}} uv run python tests/worker_share.py node tests/ts/temp-root.mjs node tests/ts/run-with-timeout.mjs {{ts_test_timeout_seconds}} node_modules/.bin/vitest run --maxWorkers={share} ${TEST_SHARD:+--shard=$TEST_SHARD} {{filters}}
 
 test-scripts:
-    {{low}} node tests/ts/temp-root.mjs node --test --test-reporter=./tests/ts/run/quiet-reporter.mjs .github/scripts/*.test.js .github/scripts/*/*.test.js .github/scripts/*/*/*.test.js
-
+    {{low}} node tests/ts/temp-root.mjs node --test --test-reporter=./tests/ts/run/quiet-reporter.mjs .github/scripts/*.test.js .github/scripts/*/*.test.js
 check: _uv
     {{low}} {{quiet}} uv run fai-prompts dev check
 
 # Run the CI name check from fayers-ai/ci. It skips with one line where the fetch fails.
 name-check: _uv
     uv run python tests/support/run/ci/name_check.py
-
-# Validate the Claude Code mod plugins with claude, each with the shared core copied in as the installer does. It skips where claude is not on PATH.
-[script('bash')]
-validate-mods:
-    command -v claude > /dev/null || { echo 'validate-mods: claude is not on PATH, skipping.'; exit 0; }
-    scratch="$(mktemp -d)"
-    trap 'rm -r "$scratch"' EXIT
-    for plugin in src/llm_prompts/prompts/claude-code/mods/*/; do
-        cp -r "${plugin%/}" "$scratch/"
-        cp -r src/llm_prompts/prompts/pi/extensions/core "$scratch/$(basename "$plugin")/core"
-        {{quiet}} claude plugin validate --strict "$scratch/$(basename "$plugin")" || exit 1
-    done
 
 # Install llm-prompts for pi into a temporary home, launch pi against a stub model, and check the rules, skills and extensions load. It needs the network for npm and spends no model tokens.
 uat-pi: _pnpm _uv
@@ -181,11 +164,11 @@ uat-codex: _pnpm _uv
 
 # Install llm-prompts for OpenCode into a temporary home, launch OpenCode against a stub model, and check the rules and skills load. It needs the network for npm and spends no model tokens.
 uat-opencode: _pnpm _uv
-    {{quiet}} uv run python tests/uat/opencode_core.py
+    {{quiet}} uv run python -m tests.uat.opencode_core
 
 # Install llm-prompts for Antigravity into a temporary home, launch the real agy CLI against a stub Gemini server, and check the rules and skills reach the request. It downloads the CLI and spends no model tokens.
 uat-antigravity: _uv
-    {{quiet}} uv run python tests/uat/antigravity_core.py
+    {{quiet}} uv run python -m tests.uat.antigravity_core
 
 # Install llm-prompts for a new-frontend copy of pi into a temporary home, launch pi against a stub model, and check the shared rules and skills load. It needs the network for npm and spends no model tokens.
 uat-frontend: _pnpm _uv
@@ -230,6 +213,7 @@ upgrade-smoke: _uv
     # Skills embed their own install path.
     find "$rendered/.claude" -type f -exec env FROM="$rendered" perl -pi -e 's/\Q$ENV{FROM}\E/$ENV{HOME}/g' {} +
     for dir in rules agents; do
+        [ -e "$rendered/.claude/$dir" ] || [ -e "$HOME/.claude/$dir" ] || continue
         diff -r "$rendered/.claude/$dir" "$HOME/.claude/$dir" \
             || fail "~/.claude/$dir does not match what this checkout builds."
     done

@@ -474,8 +474,7 @@ def test_every_light_scenario_caps_time_and_turns() -> None:
         assert {"max_time", "max_turns"} <= kinds, scenario.id
 
 
-def test_shipped_scenarios_cover_only_unpinned_shared_rules() -> None:
-    rules = Path(__file__).parents[2] / "src/llm_prompts/prompts/shared/rules"
+def test_shipped_scenarios_cover_only_unpinned_rules() -> None:
     covered = {
         name
         for path in Path(scenarios.DATA_DIR).glob("**/*.toml")
@@ -483,7 +482,6 @@ def test_shipped_scenarios_cover_only_unpinned_shared_rules() -> None:
     }
 
     assert covered
-    assert all((rules / f"{name}.md").is_file() for name in covered)
     assert not covered & PINNED_RULES
 
 
