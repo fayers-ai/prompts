@@ -24,7 +24,7 @@ def _text(path: Path) -> str:
     """Return the text of ``path``, "" where it cannot be read."""
     try:
         return path.read_text(encoding="utf-8")
-    except OSError:
+    except (OSError, UnicodeDecodeError):
         return ""
 
 

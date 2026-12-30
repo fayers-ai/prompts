@@ -22,7 +22,7 @@ from urllib.parse import unquote, urlparse
 from .. import home, telemetry_core
 from ..common.exit_reason import ExitReason, Reason, ToolInstallFailed, exception_type
 from ..common.python_argv import python_argv
-from ..config.file import config_path, load_config
+from ..config.file import config_path, describe_error, in_hook, load_config
 from ..git.network import run_with_retries
 from . import repos
 from .env.uv_dir import (
@@ -901,12 +901,19 @@ def _last_good(env: SharedEnv, *, dry_run: bool) -> Iterator[Callable[[], None]]
 
 
 def read_config() -> dict[str, Any]:
-    """Return the parsed config file, or an empty dict when it does not exist."""
+    """Return the parsed config file, or an empty dict when it does not exist.
+
+    A broken file counts as empty inside a hook, so the guards run on their defaults.
+    """
     try:
         return load_config(config_path())
-    except tomllib.TOMLDecodeError as error:
+    except (OSError, ValueError) as error:
+        if in_hook():
+            return {}
+        if not isinstance(error, tomllib.TOMLDecodeError):
+            raise
         raise ExitReason(
-            "config_invalid", f"{config_path()} is not valid TOML: {error}"
+            "config_invalid", describe_error(config_path(), error)
         ) from None
 
 
@@ -936,7 +943,8 @@ def _load_config(config: dict[str, Any] | None = None) -> list[dict[str, Any]]:
         raise ExitReason("config_missing")
     tools = (read_config() if config is None else config).get("tools", [])
     if not isinstance(tools, list) or not tools:
-        print(_NO_TOOLS_ERROR, file=sys.stderr)
+        if not in_hook():
+            print(_NO_TOOLS_ERROR, file=sys.stderr)
         raise ExitReason("config_no_tools")
     return tools
 
