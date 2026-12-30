@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.33.7](https://github.com/fayers-ai/prompts/compare/v0.33.6...v0.33.7) (2026-12-30)
+
+
+### Bug Fixes
+
+#### benchmark
+
+* skip sockets when copying a cell ([#4530](https://github.com/fayers-ai/prompts/issues/4530)) ([86ceb92](https://github.com/fayers-ai/prompts/commit/86ceb92bfe87d2aa84e3b2c76da3019292125fb9))
+
+#### guards
+
+* keep the guards on when the config file is broken ([#4554](https://github.com/fayers-ai/prompts/issues/4554)) ([3364a65](https://github.com/fayers-ai/prompts/commit/3364a6585b207fb804bf4529baefb5f59d2be221))
+
+#### install
+
+* follow an overlay that moves a frontend's base folder (+1 more) ([#4531](https://github.com/fayers-ai/prompts/issues/4531)) ([d85a493](https://github.com/fayers-ai/prompts/commit/d85a4934dc4469b68a49e1b86188655525accbcf))
+
+
+### Miscellaneous Chores
+
+#### deps
+
+* update all non-major dependencies ([#4533](https://github.com/fayers-ai/prompts/issues/4533)) ([d061f3e](https://github.com/fayers-ai/prompts/commit/d061f3ec5793c0f92cfdf826e05aa143c667844b))
+* update pi extensions ([#4532](https://github.com/fayers-ai/prompts/issues/4532)) ([353b7d2](https://github.com/fayers-ai/prompts/commit/353b7d2d4c1085b9244a297ac0ddcbc90b5cab81))
+
 ## [0.33.6](https://github.com/fayers-ai/prompts/compare/v0.33.5...v0.33.6) (2026-12-28)
 
 

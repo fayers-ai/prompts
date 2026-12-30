@@ -471,7 +471,7 @@ wheels = [
 
 [[package]]
 name = "llm-prompts"
-version = "0.33.6"
+version = "0.33.7"
 source = { editable = "." }
 dependencies = [
     { name = "bashlex" },
